@@ -1,0 +1,18 @@
+package model
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// {{.Name}} 实体。
+type {{.Name}} struct {
+	ID        uint           `json:"id" gorm:"primaryKey"`
+{{- range .Fields}}
+	{{.Name}} {{.Type}} `json:"{{.Column}}" gorm:"column:{{.Column}}"`
+{{- end}}
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
+}

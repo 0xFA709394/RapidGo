@@ -1,0 +1,125 @@
+// Package orm 封装 GORM：多驱动接入（sqlite/mysql/postgres）、连接池、
+// 启动时 Ping 与可选 AutoMigrate，实现 rapidgo.Component。
+package orm
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
+	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/logx"
+)
+
+// DB GORM 数据库组件。内嵌 *gorm.DB，可直接作为业务层的查询入口。
+type DB struct {
+	*gorm.DB
+	cfg    config.DB
+	log    *slog.Logger
+	models []any
+}
+
+// Open 打开数据库连接。
+func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	if !cfg.Enabled {
+		return nil, fmt.Errorf("orm: db disabled in config")
+	}
+	gl := gormlogger.Default.LogMode(gormlogger.Warn)
+	var g *gorm.DB
+	var err error
+	switch cfg.Driver {
+	case "sqlite":
+		// 确保本地文件目录存在。
+		if dir := filepath.Dir(cfg.DSN); dir != "" && dir != "." {
+			_ = os.MkdirAll(dir, 0o755)
+		}
+		g, err = gorm.Open(sqlite.Open(cfg.DSN), &gorm.Config{Logger: gl})
+	case "mysql":
+		g, err = gorm.Open(mysql.Open(cfg.DSN), &gorm.Config{Logger: gl})
+	case "postgres":
+		g, err = gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{Logger: gl})
+	default:
+		return nil, fmt.Errorf("orm: unsupported driver %q (sqlite|mysql|postgres)", cfg.Driver)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("orm: open %s: %w", cfg.Driver, err)
+	}
+	if sqlDB, err := g.DB(); err == nil {
+		if cfg.MaxOpenConns > 0 {
+			sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+		}
+		if cfg.MaxIdleConns > 0 {
+			sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
+		}
+		if cfg.ConnMaxLifetime > 0 {
+			sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
+		}
+	}
+	return &DB{DB: g, cfg: cfg, log: logx.Component(log, "db")}, nil
+}
+
+// AutoMigrate 登记模型，在组件 Start 时统一建表。
+func (d *DB) AutoMigrate(models ...any) *DB {
+	d.models = append(d.models, models...)
+	return d
+}
+
+// Name 组件名。
+func (d *DB) Name() string { return "db" }
+
+// Start 连接探活；若登记了模型则自动建表。
+func (d *DB) Start(ctx context.Context) error {
+	sqlDB, err := d.DB.DB()
+	if err != nil {
+		return fmt.Errorf("orm: get sql db: %w", err)
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(pingCtx); err != nil {
+		return fmt.Errorf("orm: ping: %w", err)
+	}
+	if d.cfg.AutoMigrate && len(d.models) > 0 {
+		if err := d.DB.WithContext(ctx).AutoMigrate(d.models...); err != nil {
+			return fmt.Errorf("orm: auto migrate: %w", err)
+		}
+		d.log.Info("auto migrate done", "models", len(d.models))
+	}
+	d.log.Info("ready", "driver", d.cfg.Driver)
+	return nil
+}
+
+// Stop 关闭连接池。
+func (d *DB) Stop(ctx context.Context) error {
+	sqlDB, err := d.DB.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
+}
+
+// Page 为查询附加分页条件；size 上限 100，page 从 1 开始。
+// 排序由调用方自行追加。
+func Page(q *gorm.DB, page, size int) *gorm.DB {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 20
+	}
+	if size > 100 {
+		size = 100
+	}
+	return q.Offset((page - 1) * size).Limit(size)
+}

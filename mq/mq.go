@@ -1,0 +1,234 @@
+// Package mq 消息总线抽象：Publish/Subscribe 接口 + memory（进程内，默认）
+// 与 kafka（segmentio/kafka-go）两种实现。
+//
+// 语义差异说明：
+//   - memory：广播语义，每个 Subscribe 调用都会收到消息副本（适合开发/单机）
+//   - kafka：消费组语义，同 group 的多个实例分摊消息（横向扩容）
+package mq
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+
+	kafka "github.com/segmentio/kafka-go"
+
+	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/logx"
+)
+
+// Message 消息体。
+type Message struct {
+	Topic   string
+	Key     []byte // 分区键（kafka 用）
+	Value   []byte
+	Headers map[string]string
+}
+
+// Handler 消费处理函数；kafka 下返回 error 不提交位移（重试语义由业务保证）。
+type Handler func(ctx context.Context, msg Message) error
+
+// SubscribeOptions 订阅参数。
+type SubscribeOptions struct {
+	Topic           string
+	Group           string // kafka 消费组；为空则各订阅者独立位点（广播）
+	StartFromNewest bool   // kafka 且无 Group 时生效：从最新消息开始（跳过历史）
+	Concurrency     int    // 消费并发度（kafka reader 数量），默认 1
+}
+
+// Bus 消息总线。
+type Bus interface {
+	Publish(ctx context.Context, msg Message) error
+	// Subscribe 开始消费，阻塞至 ctx 取消或致命错误；返回 stop 用于提前停止。
+	Subscribe(ctx context.Context, opts SubscribeOptions, handler Handler) (stop func(), err error)
+}
+
+// NewBus 按配置创建总线。
+func NewBus(cfg config.MQ, log *slog.Logger) (Bus, error) {
+	switch cfg.Driver {
+	case "", "memory":
+		return NewMemoryBus(log), nil
+	case "kafka":
+		return NewKafkaBus(cfg.Brokers, log)
+	default:
+		return nil, fmt.Errorf("mq: unsupported driver %q (memory|kafka)", cfg.Driver)
+	}
+}
+
+// ---- memory 实现 ----
+
+// MemoryBus 进程内广播总线：每个订阅者独立队列，Publish 扇出到全部订阅者。
+type MemoryBus struct {
+	mu     sync.Mutex
+	subs   map[string][]*memorySub // topic -> subs
+	closed bool
+	log    *slog.Logger
+}
+
+type memorySub struct {
+	topic string
+	ch    chan Message
+}
+
+// NewMemoryBus 创建进程内总线。
+func NewMemoryBus(log *slog.Logger) *MemoryBus {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &MemoryBus{
+		subs: map[string][]*memorySub{},
+		log:  logx.Component(log, "mq-memory"),
+	}
+}
+
+// Publish 扇出消息到该 topic 的全部订阅者（非阻塞，队列满丢弃并告警）。
+func (b *MemoryBus) Publish(_ context.Context, msg Message) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return fmt.Errorf("mq: bus closed")
+	}
+	for _, sub := range b.subs[msg.Topic] {
+		select {
+		case sub.ch <- msg:
+		default:
+			b.log.Warn("subscriber queue full, message dropped", "topic", msg.Topic)
+		}
+	}
+	return nil
+}
+
+// Subscribe 注册订阅者并开始消费；handler 在独立 goroutine 中顺序执行。
+func (b *MemoryBus) Subscribe(ctx context.Context, opts SubscribeOptions, handler Handler) (func(), error) {
+	sub := &memorySub{topic: opts.Topic, ch: make(chan Message, 1024)}
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return nil, fmt.Errorf("mq: bus closed")
+	}
+	b.subs[opts.Topic] = append(b.subs[opts.Topic], sub)
+	b.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg, ok := <-sub.ch:
+				if !ok {
+					return
+				}
+				if err := handler(ctx, msg); err != nil {
+					b.log.Error("handler error", "topic", msg.Topic, "err", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		b.mu.Lock()
+		subs := b.subs[opts.Topic]
+		for i, s := range subs {
+			if s == sub {
+				b.subs[opts.Topic] = append(subs[:i], subs[i+1:]...)
+				break
+			}
+		}
+		b.mu.Unlock()
+	}, nil
+}
+
+// Close 关闭总线（后续 Publish/Subscribe 返回错误）。
+func (b *MemoryBus) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	return nil
+}
+
+// ---- kafka 实现 ----
+
+// KafkaBus Kafka 总线。
+type KafkaBus struct {
+	brokers []string
+	log     *slog.Logger
+}
+
+// NewKafkaBus 创建 Kafka 总线。
+func NewKafkaBus(brokers []string, log *slog.Logger) (*KafkaBus, error) {
+	if len(brokers) == 0 {
+		return nil, fmt.Errorf("mq: kafka brokers required")
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &KafkaBus{brokers: brokers, log: logx.Component(log, "mq-kafka")}, nil
+}
+
+// Publish 发布消息（按 Key 分区）。
+func (b *KafkaBus) Publish(ctx context.Context, msg Message) error {
+	w := &kafka.Writer{
+		Addr:     kafka.TCP(b.brokers...),
+		Topic:    msg.Topic,
+		Balancer: &kafka.Hash{},
+	}
+	defer w.Close()
+	kmsg := kafka.Message{Key: msg.Key, Value: msg.Value}
+	for k, v := range msg.Headers {
+		kmsg.Headers = append(kmsg.Headers, kafka.Header{Key: k, Value: []byte(v)})
+	}
+	return w.WriteMessages(ctx, kmsg)
+}
+
+// Subscribe 以消费组模式消费 topic；handler 成功后提交位移。
+// concurrency 控制 reader 数量（kafka 组内再均衡）。
+func (b *KafkaBus) Subscribe(ctx context.Context, opts SubscribeOptions, handler Handler) (func(), error) {
+	concurrency := opts.Concurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	readers := make([]*kafka.Reader, 0, concurrency)
+	for i := 0; i < concurrency; i++ {
+		rc := kafka.ReaderConfig{
+			Brokers:  b.brokers,
+			GroupID:  opts.Group,
+			Topic:    opts.Topic,
+			MinBytes: 1,
+			MaxBytes: 10e6,
+		}
+		if opts.Group == "" && opts.StartFromNewest {
+			rc.StartOffset = kafka.LastOffset
+		}
+		r := kafka.NewReader(rc)
+		readers = append(readers, r)
+		go func(r *kafka.Reader) {
+			for {
+				m, err := r.FetchMessage(ctx)
+				if err != nil {
+					return // ctx 取消或致命错误
+				}
+				hmsg := Message{Topic: m.Topic, Key: m.Key, Value: m.Value}
+				for _, h := range m.Headers {
+					if hmsg.Headers == nil {
+						hmsg.Headers = map[string]string{}
+					}
+					hmsg.Headers[h.Key] = string(h.Value)
+				}
+				if err := handler(ctx, hmsg); err == nil {
+					if err := r.CommitMessages(ctx, m); err != nil {
+						b.log.Error("commit failed", "topic", m.Topic, "err", err)
+					}
+				} else {
+					b.log.Error("handler error", "topic", m.Topic, "err", err)
+				}
+			}
+		}(r)
+	}
+	return func() {
+		for _, r := range readers {
+			_ = r.Close()
+		}
+	}, nil
+}

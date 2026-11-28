@@ -1,0 +1,108 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestDefault(t *testing.T) {
+	cfg := Default()
+	if !cfg.HTTP.Enabled || cfg.HTTP.Addr != ":8080" {
+		t.Fatalf("unexpected http defaults: %+v", cfg.HTTP)
+	}
+	if cfg.DB.Driver != "sqlite" || cfg.MQ.Driver != "memory" {
+		t.Fatalf("expected sqlite + memory defaults, got db=%s mq=%s", cfg.DB.Driver, cfg.MQ.Driver)
+	}
+	if cfg.JWT.TTL != 24*time.Hour {
+		t.Fatalf("unexpected jwt ttl: %v", cfg.JWT.TTL)
+	}
+}
+
+func TestLoadYAMLOverridesDefaults(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	content := `
+app:
+  name: myapp
+  env: prod
+http:
+  addr: ":9000"
+  read_timeout: 3s
+log:
+  level: debug
+db:
+  driver: mysql
+  dsn: "user:pass@tcp(127.0.0.1:3306)/x"
+mq:
+  driver: kafka
+  brokers:
+    - b1:9092
+    - b2:9092
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Name != "myapp" || cfg.App.Env != "prod" {
+		t.Fatalf("app section not loaded: %+v", cfg.App)
+	}
+	if cfg.HTTP.Addr != ":9000" || cfg.HTTP.ReadTimeout != 3*time.Second {
+		t.Fatalf("http section not loaded: %+v", cfg.HTTP)
+	}
+	if cfg.Log.Level != "debug" {
+		t.Fatalf("log level not loaded")
+	}
+	if cfg.DB.Driver != "mysql" || cfg.DB.DSN != "user:pass@tcp(127.0.0.1:3306)/x" {
+		t.Fatalf("db section not loaded: %+v", cfg.DB)
+	}
+	if len(cfg.MQ.Brokers) != 2 || cfg.MQ.Brokers[0] != "b1:9092" {
+		t.Fatalf("mq brokers not loaded: %+v", cfg.MQ.Brokers)
+	}
+	// 未覆盖字段保持默认
+	if cfg.HTTP.Enabled != true || cfg.JWT.TTL != 24*time.Hour {
+		t.Fatalf("defaults lost after yaml load")
+	}
+}
+
+func TestEnvOverride(t *testing.T) {
+	t.Setenv("RAPIDGO_HTTP_ADDR", ":7777")
+	t.Setenv("RAPIDGO_LOG_LEVEL", "warn")
+	t.Setenv("RAPIDGO_DB_DRIVER", "postgres")
+	t.Setenv("RAPIDGO_HTTP_READ_TIMEOUT", "250ms")
+	t.Setenv("RAPIDGO_MQ_BROKERS", "a:9092, b:9092")
+	t.Setenv("RAPIDGO_HTTP_ENABLED", "false")
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HTTP.Addr != ":7777" {
+		t.Fatalf("env addr not applied: %s", cfg.HTTP.Addr)
+	}
+	if cfg.Log.Level != "warn" {
+		t.Fatalf("env log level not applied")
+	}
+	if cfg.DB.Driver != "postgres" {
+		t.Fatalf("env db driver not applied")
+	}
+	if cfg.HTTP.ReadTimeout != 250*time.Millisecond {
+		t.Fatalf("env duration not applied: %v", cfg.HTTP.ReadTimeout)
+	}
+	if len(cfg.MQ.Brokers) != 2 || cfg.MQ.Brokers[1] != "b:9092" {
+		t.Fatalf("env brokers not applied: %v", cfg.MQ.Brokers)
+	}
+	if cfg.HTTP.Enabled != false {
+		t.Fatalf("env bool not applied")
+	}
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	if _, err := Load(filepath.Join(t.TempDir(), "nope.yaml")); err == nil {
+		t.Fatal("expected error for missing file")
+	}
+}

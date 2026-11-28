@@ -1,0 +1,10 @@
+module {{.Module}}
+
+go {{.GoVersion}}
+
+require {{.Framework}} v0.0.0
+{{- if .FrameworkRel}}
+
+// 本地联调：指向框架源码目录；发布时删除该行并使用正式版本号
+replace {{.Framework}} => {{.FrameworkRel}}
+{{- end}}

@@ -1,0 +1,110 @@
+package handler
+
+import (
+	"strconv"
+
+	"{{.Framework}}/errorsx"
+	"{{.Framework}}/httpx"
+	"{{.Framework}}/orm"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/model"
+)
+
+// {{.Name}}Handler {{.NameLower}} CRUD。
+type {{.NameLower}}Handler struct {
+	db *gorm.DB
+}
+
+// New{{.Name}}Handler 创建处理器。
+func New{{.Name}}Handler(db *gorm.DB) *{{.NameLower}}Handler {
+	return &{{.NameLower}}Handler{db: db}
+}
+
+// Register 注册路由（挂载在 /api/v1 分组下）。
+func (h *{{.NameLower}}Handler) Register(g *httpx.Group) {
+	g.POST("/{{.NameLower}}s", h.Create)
+	g.GET("/{{.NameLower}}s", h.List)
+	g.GET("/{{.NameLower}}s/{id}", h.Get)
+	g.PUT("/{{.NameLower}}s/{id}", h.Update)
+	g.DELETE("/{{.NameLower}}s/{id}", h.Delete)
+}
+
+type {{.NameLower}}Req struct {
+{{- range .Fields}}
+	{{.Name}} {{.Type}} `json:"{{.Column}}"`
+{{- end}}
+}
+
+func (h *{{.NameLower}}Handler) Create(c *httpx.Ctx) error {
+	var req {{.NameLower}}Req
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	m := model.{{.Name}}{
+{{- range .Fields}}
+		{{.Name}}: req.{{.Name}},
+{{- end}}
+	}
+	if err := h.db.Create(&m).Error; err != nil {
+		return errorsx.Wrap(err, errorsx.CodeDB, "create {{.NameLower}} failed")
+	}
+	return c.OK(m)
+}
+
+func (h *{{.NameLower}}Handler) List(c *httpx.Ctx) error {
+	page := c.QueryInt("page", 1)
+	size := c.QueryInt("size", 20)
+
+	var total int64
+	q := h.db.Model(&model.{{.Name}}{})
+	if err := q.Count(&total).Error; err != nil {
+		return errorsx.Wrap(err, errorsx.CodeDB, "count {{.NameLower}} failed")
+	}
+	var list []model.{{.Name}}
+	if err := orm.Page(q, page, size).Order("id DESC").Find(&list).Error; err != nil {
+		return errorsx.Wrap(err, errorsx.CodeDB, "list {{.NameLower}} failed")
+	}
+	return c.PageOK(list, total)
+}
+
+func (h *{{.NameLower}}Handler) Get(c *httpx.Ctx) error {
+	id, _ := strconv.Atoi(c.Param("id"))
+	var m model.{{.Name}}
+	if err := h.db.First(&m, id).Error; err != nil {
+		return errorsx.Wrap(err, errorsx.CodeNotFound, "{{.NameLower}} not found")
+	}
+	return c.OK(m)
+}
+
+func (h *{{.NameLower}}Handler) Update(c *httpx.Ctx) error {
+	id, _ := strconv.Atoi(c.Param("id"))
+	var req {{.NameLower}}Req
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	res := h.db.Model(&model.{{.Name}}{}).Where("id = ?", id).Updates(map[string]any{
+{{- range .Fields}}
+		"{{.Column}}": req.{{.Name}},
+{{- end}}
+	})
+	if res.Error != nil {
+		return errorsx.Wrap(res.Error, errorsx.CodeDB, "update {{.NameLower}} failed")
+	}
+	if res.RowsAffected == 0 {
+		return errorsx.New(errorsx.CodeNotFound, "{{.NameLower}} not found")
+	}
+	return c.OK(nil)
+}
+
+func (h *{{.NameLower}}Handler) Delete(c *httpx.Ctx) error {
+	id, _ := strconv.Atoi(c.Param("id"))
+	res := h.db.Delete(&model.{{.Name}}{}, id)
+	if res.Error != nil {
+		return errorsx.Wrap(res.Error, errorsx.CodeDB, "delete {{.NameLower}} failed")
+	}
+	if res.RowsAffected == 0 {
+		return errorsx.New(errorsx.CodeNotFound, "{{.NameLower}} not found")
+	}
+	return c.OK(nil)
+}

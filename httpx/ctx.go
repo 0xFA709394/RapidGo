@@ -1,0 +1,179 @@
+// Package httpx 基于标准库 net/http（Go 1.22+ 增强路由）的 HTTP 服务组件：
+// 路由分组、中间件链、统一响应格式 {"code","msg","data"}、请求绑定与校验。
+package httpx
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"sync"
+
+	"github.com/rapidgo/rapidgo/errorsx"
+	"github.com/rapidgo/rapidgo/logx"
+
+	"github.com/go-playground/validator/v10"
+)
+
+// HandlerFunc 框架统一处理函数签名：返回 error 即按统一错误格式响应。
+type HandlerFunc func(c *Ctx) error
+
+// Middleware 标准 HTTP 中间件类型。
+type Middleware func(http.Handler) http.Handler
+
+// Ctx 单次请求上下文：包装 http.ResponseWriter / *http.Request。
+type Ctx struct {
+	W         http.ResponseWriter
+	R         *http.Request
+	wrote     bool
+	reqLogger *slog.Logger
+}
+
+// ---- 请求上下文键 ----
+
+type ctxKeyReqID struct{}
+
+// WithRequestID 将请求 ID 存入 context（middleware 包调用）。
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, ctxKeyReqID{}, id)
+}
+
+// RequestIDFrom 从 context 取请求 ID；不存在返回空串。
+func RequestIDFrom(ctx context.Context) string {
+	if v, ok := ctx.Value(ctxKeyReqID{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
+func newCtx(w http.ResponseWriter, r *http.Request) *Ctx {
+	return &Ctx{W: w, R: r}
+}
+
+// Param 返回路由路径参数（Go 1.22 通配符，如 {id}）。
+func (c *Ctx) Param(name string) string { return c.R.PathValue(name) }
+
+// Query 返回 URL 查询参数。
+func (c *Ctx) Query(name string) string { return c.R.URL.Query().Get(name) }
+
+// QueryInt 返回整型查询参数，缺失或非法时返回 fallback。
+func (c *Ctx) QueryInt(name string, fallback int) int {
+	s := c.Query(name)
+	if s == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+// Bind 解析 JSON 请求体并执行 validate 校验（标签 validate）。
+// 空 body 视为不绑定内容，仅校验。
+func (c *Ctx) Bind(v any) error {
+	if c.R.Body != nil {
+		data, err := io.ReadAll(io.LimitReader(c.R.Body, maxBodyBytes))
+		if err != nil {
+			return errorsx.Wrap(err, errorsx.CodeBadRequest, "read body failed")
+		}
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, v); err != nil {
+				return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid json body")
+			}
+		}
+	}
+	if err := getValidator().Struct(v); err != nil {
+		return validationError(err)
+	}
+	return nil
+}
+
+const maxBodyBytes = 8 << 20 // 8MB
+
+var (
+	validateOnce sync.Once
+	validate     *validator.Validate
+)
+
+func getValidator() *validator.Validate {
+	validateOnce.Do(func() {
+		validate = validator.New(validator.WithRequiredStructEnabled())
+	})
+	return validate
+}
+
+func validationError(err error) error {
+	var ve validator.ValidationErrors
+	if errors.As(err, &ve) {
+		msg := ""
+		for i, fe := range ve {
+			if i > 0 {
+				msg += "; "
+			}
+			msg += fmt.Sprintf("%s %s", fe.Field(), fe.Tag())
+		}
+		return errorsx.New(errorsx.CodeValidation, msg)
+	}
+	return errorsx.Wrap(err, errorsx.CodeValidation, "validation failed")
+}
+
+// Wrote 报告响应是否已写出。
+func (c *Ctx) Wrote() bool { return c.wrote }
+
+// Log 返回带请求上下文的 logger（由中间件注入，含 request id）。
+func (c *Ctx) Log() *slog.Logger {
+	if c.reqLogger != nil {
+		return c.reqLogger
+	}
+	return logx.FromContext(c.R.Context())
+}
+
+// ---- 响应 ----
+
+// envelope 统一响应结构。
+type envelope struct {
+	Code int    `json:"code"`
+	Msg  string `json:"msg"`
+	Data any    `json:"data"`
+}
+
+// JSON 以指定状态码写出 JSON。
+func (c *Ctx) JSON(status int, v any) error {
+	return writeJSON(c.W, status, v, &c.wrote)
+}
+
+// OK 写出成功响应：{"code":0,"msg":"ok","data":data}。
+func (c *Ctx) OK(data any) error {
+	return WriteEnvelope(c.W, http.StatusOK, errorsx.CodeOK, "ok", data, &c.wrote)
+}
+
+// PageOK 写出分页成功响应：data 为 {"list":..., "total":...}。
+func (c *Ctx) PageOK(list any, total int64) error {
+	return c.OK(map[string]any{"list": list, "total": total})
+}
+
+// writeJSON 编码并写出 JSON。
+func writeJSON(w http.ResponseWriter, status int, v any, wrote *bool) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if wrote != nil {
+		*wrote = true
+	}
+	return json.NewEncoder(w).Encode(v)
+}
+
+// WriteEnvelope 写出统一格式响应；供本包与 middleware 复用。
+func WriteEnvelope(w http.ResponseWriter, status, code int, msg string, data any, wrote *bool) error {
+	return writeJSON(w, status, envelope{Code: code, Msg: msg, Data: data}, wrote)
+}
+
+// WriteError 按业务错误写出响应。
+func WriteError(w http.ResponseWriter, err error, wrote *bool) {
+	e := errorsx.From(err)
+	_ = WriteEnvelope(w, e.HTTPStatus(), e.Code, e.Msg, nil, wrote)
+}

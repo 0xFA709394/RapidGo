@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RapidGo IM 聊天演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: #f0f2f5; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  .chat { width: 420px; height: 640px; background: #fff; border-radius: 12px;
+          box-shadow: 0 4px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; overflow: hidden; }
+  .head { padding: 14px 18px; background: #4f6ef7; color: #fff; }
+  .head b { font-size: 16px; }
+  .head .status { font-size: 12px; opacity: .85; margin-top: 4px; }
+  #msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 78%; padding: 8px 12px; border-radius: 10px; font-size: 14px; line-height: 1.45; word-break: break-all; }
+  .msg .meta { font-size: 11px; opacity: .6; margin-top: 2px; }
+  .msg.me { align-self: flex-end; background: #4f6ef7; color: #fff; border-bottom-right-radius: 2px; }
+  .msg.other { align-self: flex-start; background: #f1f3f5; color: #222; border-bottom-left-radius: 2px; }
+  .sys { align-self: center; font-size: 12px; color: #999; background: none; }
+  .input { display: flex; padding: 12px; border-top: 1px solid #eee; gap: 8px; }
+  .input input { flex: 1; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; }
+  .input input:focus { border-color: #4f6ef7; }
+  .input button { padding: 10px 18px; background: #4f6ef7; color: #fff; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .input button:disabled { background: #b8c0f9; cursor: not-allowed; }
+  .login { position: absolute; background: rgba(255,255,255,.98); z-index: 2; width: 420px; height: 640px;
+           border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+           box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+  .login h2 { font-size: 20px; }
+  .login input { width: 280px; padding: 12px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; text-align: center; outline: none; }
+  .login button { width: 280px; padding: 12px; background: #4f6ef7; color: #fff; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; }
+  .login .hint { font-size: 12px; color: #999; }
+</style>
+</head>
+<body>
+<div class="login" id="login">
+  <h2>RapidGo IM</h2>
+  <input id="uid" placeholder="输入昵称（如 alice）" maxlength="32">
+  <input id="room" placeholder="房间号（默认 lobby）" value="lobby" maxlength="32">
+  <button id="joinBtn">进入聊天</button>
+  <div class="hint">开两个浏览器标签页，用不同昵称互发消息</div>
+</div>
+<div class="chat" id="chat" style="display:none">
+  <div class="head">
+    <b id="title">聊天室</b>
+    <div class="status" id="status">连接中…</div>
+  </div>
+  <div id="msgs"></div>
+  <div class="input">
+    <input id="text" placeholder="输入消息，回车发送" onkeydown="if(event.key==='Enter') send()">
+    <button id="sendBtn" onclick="send()">发送</button>
+  </div>
+</div>
+<script>
+var ws = null, myUid = '', myRoom = '';
+
+function el(id) { return document.getElementById(id); }
+function setStatus(s) { el('status').textContent = s; }
+function ts(t) {
+  if (!t) return '';
+  var d = new Date(t);
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function addMsg(cls, html) {
+  var box = el('msgs');
+  var div = document.createElement('div');
+  div.className = 'msg ' + cls;
+  div.innerHTML = html;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+el('joinBtn').onclick = function () {
+  myUid = el('uid').value.trim();
+  myRoom = el('room').value.trim() || 'lobby';
+  if (!myUid) { alert('请输入昵称'); return; }
+  el('login').style.display = 'none';
+  el('chat').style.display = 'flex';
+  el('title').textContent = myRoom + ' · ' + myUid;
+  connect();
+};
+
+function connect() {
+  var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(proto + '://' + location.host + '/im/ws?uid=' + encodeURIComponent(myUid));
+  setStatus('连接中…');
+
+  ws.onopen = function () {
+    setStatus('已连接');
+    sendFrame({ type: 'join', room: myRoom });
+  };
+  ws.onclose = function () {
+    setStatus('已断开，3 秒后重连…');
+    setTimeout(connect, 3000);
+  };
+  ws.onerror = function () { setStatus('连接异常'); };
+
+  ws.onmessage = function (ev) {
+    var m = JSON.parse(ev.data);
+    switch (m.type) {
+      case 'message': {
+        var d = typeof m.data === 'string' ? JSON.parse(m.data) : m.data;
+        var p = d.payload ? (typeof d.payload === 'string' ? JSON.parse(d.payload) : d.payload) : {};
+        var mine = m.from === myUid;
+        addMsg(mine ? 'me' : 'other',
+          escapeHtml(p.content || '') +
+          '<div class="meta">' + escapeHtml(m.from) + ' · ' + ts(d.ts || m.ts) + '</div>');
+        break;
+      }
+      case 'presence': {
+        var pp = parse(m.data);
+        addMsg('sys', escapeHtml(pp.user_id) + (pp.event === 'online' ? ' 进入房间' : ' 离开房间'));
+        break;
+      }
+      case 'sync': {
+        var sp = parse(m.data);
+        (sp.messages || []).forEach(function (sm) {
+          var pay = typeof sm.payload === 'string' ? JSON.parse(sm.payload) : sm.payload;
+          var mine = sm.from === myUid;
+          addMsg(mine ? 'me' : 'other',
+            escapeHtml(pay.content || '') +
+            '<div class="meta">' + escapeHtml(sm.from) + ' · ' + ts(sm.created_at ? Date.parse(sm.created_at) : '') + '</div>');
+        });
+        if ((sp.messages || []).length) addMsg('sys', '已同步 ' + sp.messages.length + ' 条历史消息');
+        break;
+      }
+      case 'error': {
+        var ep = parse(m.data);
+        addMsg('sys', '错误 ' + ep.code + ': ' + escapeHtml(ep.msg));
+        break;
+      }
+      case 'bye':
+        addMsg('sys', '服务已停机');
+        break;
+    }
+  };
+}
+
+function parse(x) { return typeof x === 'string' ? JSON.parse(x) : x; }
+
+function sendFrame(o) { ws.send(JSON.stringify(o)); }
+
+function send() {
+  var t = el('text');
+  var content = t.value.trim();
+  if (!content || !ws || ws.readyState !== 1) return;
+  sendFrame({ type: 'chat', room: myRoom, data: { content: content } });
+  // 乐观渲染：服务端跳过发送者回显，本地立即上屏
+  addMsg('me', escapeHtml(content) +
+    '<div class="meta">' + escapeHtml(myUid) + ' · ' + ts(Date.now()) + '</div>');
+  t.value = '';
+  t.focus();
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+</script>
+</body>
+</html>

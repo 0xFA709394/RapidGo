@@ -1,0 +1,52 @@
+# demo 配置：默认零外部依赖可运行（sqlite + memory 总线）。
+# 生产环境按需切换 mysql/postgres、redis、kafka，敏感信息用环境变量覆盖
+# （RAPIDGO_<段>_<字段>，如 RAPIDGO_DB_DSN）。
+app:
+  name: demo
+  env: dev
+
+http:
+  enabled: true
+  addr: ":8080"
+  static_dir: "static"
+  cors_allow_origins: []   # 空=允许所有来源
+  access_log: true
+
+grpc:
+  enabled: false
+  addr: ":9090"
+  reflect: true
+
+log:
+  level: info
+  format: console
+
+db:
+  enabled: true
+  driver: sqlite
+  dsn: "./data/demo.db"
+  auto_migrate: true
+
+redis:
+  enabled: false
+  addr: "127.0.0.1:6379"
+
+cron:
+  enabled: true
+  # timezone: "Asia/Shanghai"
+
+jwt:
+  secret: ""          # 生产环境务必通过 RAPIDGO_JWT_SECRET 注入
+  ttl: 24h
+  issuer: demo
+
+mq:
+  driver: memory
+  # brokers:
+  #   - "127.0.0.1:9092"
+
+im:
+  enabled: true
+  path: "/im/ws"
+  history: true
+  max_history_per_room: 50

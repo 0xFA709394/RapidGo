@@ -1,0 +1,179 @@
+package httpx
+
+import (
+	"net/http"
+	"strings"
+)
+
+// Router 基于 http.ServeMux 的路由器，支持全局中间件、路由分组与
+// Go 1.22 增强路由模式（"GET /users/{id}"）。
+type Router struct {
+	mux *http.ServeMux
+	gm  []Middleware // 全局中间件
+}
+
+// NewRouter 创建路由器。
+func NewRouter() *Router {
+	return &Router{mux: http.NewServeMux()}
+}
+
+// Use 注册全局中间件（对包括 404/405 在内的所有请求生效）。
+func (r *Router) Use(mws ...Middleware) { r.gm = append(r.gm, mws...) }
+
+// Group 创建路由分组。
+func (r *Router) Group(prefix string, mws ...Middleware) *Group {
+	return &Group{r: r, prefix: normalizePrefix(prefix), mws: mws}
+}
+
+// ServeHTTP 应用全局中间件后交给 ServeMux。
+// 注意：全局中间件只在此处应用一次；路由级链（handle/wrapRaw）
+// 不再叠加 r.gm，否则中间件会被双重包裹（曾导致 Timeout 响应互抢）。
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	var h http.Handler = r.mux
+	for i := len(r.gm) - 1; i >= 0; i-- {
+		h = r.gm[i](h)
+	}
+	h.ServeHTTP(w, req)
+}
+
+// ---- 顶层便捷方法（无分组）----
+
+func (r *Router) GET(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodGet, p, h, nil, mws)
+}
+func (r *Router) POST(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodPost, p, h, nil, mws)
+}
+func (r *Router) PUT(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodPut, p, h, nil, mws)
+}
+func (r *Router) PATCH(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodPatch, p, h, nil, mws)
+}
+func (r *Router) DELETE(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodDelete, p, h, nil, mws)
+}
+
+// HandleFileServer 注册静态文件服务（挂载于 path 前缀下）。
+func (r *Router) HandleFileServer(path, dir string) {
+	if path == "" || dir == "" {
+		return
+	}
+	fs := http.FileServer(http.Dir(dir))
+	r.mux.Handle(http.MethodGet+" "+path, http.StripPrefix(strings.TrimSuffix(path, "/"), fs))
+}
+
+func (r *Router) handle(method, path string, h HandlerFunc, g *Group, extra []Middleware) {
+	full := joinPath(groupPrefix(g), path)
+	var chain []Middleware
+	if g != nil {
+		chain = append(chain, g.mws...)
+	}
+	chain = append(chain, extra...)
+	r.mux.HandleFunc(method+" "+full, adapt(h, chain))
+}
+
+// adapt 将框架 HandlerFunc 与中间件链转换为标准 http.HandlerFunc。
+func adapt(h HandlerFunc, chain []Middleware) http.HandlerFunc {
+	var base http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		c := newCtx(w, req)
+		if err := h(c); err != nil {
+			WriteError(w, err, &c.wrote)
+		} else if !c.wrote {
+			_ = c.OK(nil)
+		}
+	})
+	for i := len(chain) - 1; i >= 0; i-- {
+		base = chain[i](base)
+	}
+	return base.ServeHTTP
+}
+
+// ---- Group ----
+
+// Group 路由分组：共享前缀与中间件，可嵌套。
+type Group struct {
+	r      *Router
+	prefix string
+	mws    []Middleware
+}
+
+// Group 嵌套分组：新分组的中间件叠加在父分组之后。
+func (g *Group) Group(prefix string, mws ...Middleware) *Group {
+	return &Group{
+		r:      g.r,
+		prefix: joinPath(g.prefix, prefix),
+		mws:    append(append([]Middleware{}, g.mws...), mws...),
+	}
+}
+
+func (g *Group) GET(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodGet, p, h, g, mws)
+}
+func (g *Group) POST(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodPost, p, h, g, mws)
+}
+func (g *Group) PUT(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodPut, p, h, g, mws)
+}
+func (g *Group) PATCH(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodPatch, p, h, g, mws)
+}
+func (g *Group) DELETE(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodDelete, p, h, g, mws)
+}
+
+// Handle 注册非 JSON 场景的原始 http.Handler（如 WebSocket 升级端点）。
+func (g *Group) Handle(method, p string, h http.Handler) {
+	g.r.mux.Handle(method+" "+joinPath(groupPrefix(g), p), wrapRaw(h, g))
+}
+
+// HandleRaw 在顶层注册原始 http.Handler。
+func (r *Router) HandleRaw(method, p string, h http.Handler) {
+	r.mux.Handle(method+" "+joinPath("", p), wrapRaw(h, nil))
+}
+
+func wrapRaw(h http.Handler, g *Group) http.Handler {
+	var chain []Middleware
+	if g != nil {
+		chain = append(chain, g.mws...)
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		h = chain[i](h)
+	}
+	return h
+}
+
+// ---- 路径工具 ----
+
+func normalizePrefix(p string) string {
+	if p == "" || p == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return strings.TrimSuffix(p, "/")
+}
+
+func joinPath(a, b string) string {
+	a = normalizePrefix(a)
+	b = strings.TrimSuffix(strings.TrimPrefix(b, "/"), "/")
+	if b == "" {
+		if a == "" {
+			return "/"
+		}
+		return a
+	}
+	if a == "" {
+		return "/" + b
+	}
+	return a + "/" + b
+}
+
+func groupPrefix(g *Group) string {
+	if g == nil {
+		return ""
+	}
+	return g.prefix
+}

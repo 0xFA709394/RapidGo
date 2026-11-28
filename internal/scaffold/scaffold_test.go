@@ -1,0 +1,164 @@
+package scaffold
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseFields(t *testing.T) {
+	fields, err := ParseFields("name:string,age:int,bio:text,weight:float,ok:bool,born:time")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 6 {
+		t.Fatalf("expected 6 fields, got %d", len(fields))
+	}
+	if fields[0].Name != "Name" || fields[0].Column != "name" || fields[0].Type != "string" {
+		t.Fatalf("unexpected field: %+v", fields[0])
+	}
+	if fields[1].Name != "Age" || fields[1].Type != "int" {
+		t.Fatalf("unexpected field: %+v", fields[1])
+	}
+	if fields[5].Type != "time.Time" {
+		t.Fatalf("time type: %+v", fields[5])
+	}
+
+	if _, err := ParseFields("bad"); err == nil {
+		t.Fatal("expected error for missing type")
+	}
+	if _, err := ParseFields("x:unknown"); err == nil {
+		t.Fatal("expected error for unknown type")
+	}
+	if _, err := ParseFields(""); err == nil {
+		t.Fatal("expected error for empty spec")
+	}
+}
+
+func TestCreateProject(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "myapp")
+	data := ProjectData{
+		Name:         "myapp",
+		Module:       "example.com/myapp",
+		Framework:    "github.com/rapidgo/rapidgo",
+		FrameworkRel: "../rapidgo",
+		GoVersion:    "1.22",
+	}
+	if err := CreateProject(dir, data); err != nil {
+		t.Fatal(err)
+	}
+
+	// 关键文件存在
+	for _, f := range []string{
+		"go.mod",
+		"cmd/server/main.go",
+		"configs/config.yaml",
+		"internal/router/router.go",
+		"internal/handler/user.go",
+		"internal/model/user.go",
+		"internal/job/job.go",
+		"internal/consumer/consumer.go",
+		"static/chat.html",
+		"Dockerfile",
+		"Makefile",
+		"README.md",
+		".gitignore",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatalf("missing %s: %v", f, err)
+		}
+	}
+
+	// go.mod 渲染正确
+	gomod, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+	s := string(gomod)
+	if !strings.Contains(s, "module example.com/myapp") {
+		t.Fatalf("module not rendered: %s", s)
+	}
+	if !strings.Contains(s, "replace github.com/rapidgo/rapidgo => ../rapidgo") {
+		t.Fatalf("replace not rendered: %s", s)
+	}
+	if !strings.Contains(s, "go 1.22") {
+		t.Fatalf("go version not rendered: %s", s)
+	}
+
+	// config.yaml 渲染了项目名
+	cfg, _ := os.ReadFile(filepath.Join(dir, "configs/config.yaml"))
+	if !strings.Contains(string(cfg), "name: myapp") {
+		t.Fatalf("app name not rendered: %s", string(cfg))
+	}
+
+	// 模板残留未渲染变量检查
+	walk := func(root string) {
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasSuffix(path, ".tmpl") {
+				return nil
+			}
+			data, _ := os.ReadFile(path)
+			if strings.Contains(string(data), "{{.Name}}") || strings.Contains(string(data), "{{.Module}}") {
+				t.Errorf("unrendered template var in %s", path)
+			}
+			return nil
+		})
+	}
+	walk(dir)
+}
+
+func TestInsertRouterRegistration(t *testing.T) {
+	routerSrc := `package router
+
+func Register() {
+	// ---- gen crud registration marker ----
+	// existing
+}
+`
+	f := filepath.Join(t.TempDir(), "router.go")
+	if err := os.WriteFile(f, []byte(routerSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	snippet := "\t// Order CRUD\n\tNewOrderHandler(db).Register(api)\n"
+	out, changed, err := InsertRouterRegistration(f, snippet)
+	if err != nil || !changed {
+		t.Fatalf("insert: changed=%v err=%v", changed, err)
+	}
+	if !strings.Contains(out, "NewOrderHandler") {
+		t.Fatalf("snippet missing: %s", out)
+	}
+	// 写回后再插入应幂等（CLI 负责写文件，函数只读改）
+	if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, changed, err = InsertRouterRegistration(f, snippet)
+	if err != nil || changed {
+		t.Fatalf("idempotency: changed=%v err=%v", changed, err)
+	}
+}
+
+func TestRenderCrud(t *testing.T) {
+	fields, _ := ParseFields("title:string,amount:float")
+	data := CrudData{
+		Name: "Order", NameLower: "order", Table: "orders",
+		Module: "example.com/app", Framework: "github.com/rapidgo/rapidgo",
+		Fields: fields,
+	}
+	files, reg, err := RenderCrud(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modelSrc := string(files["internal/model/order.go"])
+	handlerSrc := string(files["internal/handler/order.go"])
+	for _, want := range []string{"type Order struct", "Title string", `json:"title"`} {
+		if !strings.Contains(modelSrc, want) {
+			t.Fatalf("model missing %q:\n%s", want, modelSrc)
+		}
+	}
+	for _, want := range []string{"NewOrderHandler", "/orders", "orderReq struct", "Amount"} {
+		if !strings.Contains(handlerSrc, want) {
+			t.Fatalf("handler missing %q", want)
+		}
+	}
+	if !strings.Contains(reg, "handler.NewOrderHandler(deps.DB).Register(api)") {
+		t.Fatalf("registration snippet wrong: %s", reg)
+	}
+}
