@@ -1,0 +1,84 @@
+package metrics_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rapidgo/rapidgo/httpx"
+	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/metrics"
+)
+
+func newMetrics(t *testing.T) *metrics.Metrics {
+	t.Helper()
+	m := metrics.New("testapp")
+	if m == nil {
+		t.Fatal("nil metrics")
+	}
+	return m
+}
+
+func TestHTTPMetricsRecorded(t *testing.T) {
+	m := newMetrics(t)
+	r := httpx.NewRouter()
+	r.Use(middleware.Metrics(m))
+	r.GET("/api/v1/users/{id}", func(c *httpx.Ctx) error { return c.OK("hi") })
+
+	ts := httptest.NewServer(r)
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/v1/users/42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`testapp_http_requests_total{method="GET",route="GET /api/v1/users/{id}",status="200"}`,
+		"testapp_http_request_duration_seconds",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics missing %q\nbody:\n%s", want, body)
+		}
+	}
+}
+
+func TestHTTPMetricsUnmatchedRoute(t *testing.T) {
+	m := newMetrics(t)
+	r := httpx.NewRouter()
+	r.Use(middleware.Metrics(m))
+	r.GET("/known", func(c *httpx.Ctx) error { return c.OK(nil) })
+	ts := httptest.NewServer(r)
+	defer ts.Close()
+
+	resp, _ := http.Get(ts.URL + "/nope")
+	resp.Body.Close()
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `route="unmatched"`) {
+		t.Fatalf("unmatched route not labeled:\n%s", rec.Body.String())
+	}
+}
+
+func TestRecordGRPCAndWS(t *testing.T) {
+	m := newMetrics(t)
+	m.RecordGRPC("/pkg.Svc/Method", "OK", 10*time.Millisecond)
+	m.SetWSConns(3)
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `grpc_requests_total{code="OK",method="/pkg.Svc/Method"}`) {
+		t.Fatalf("grpc metric missing:\n%s", body)
+	}
+	if !strings.Contains(body, "ws_connections 3") {
+		t.Fatalf("ws gauge missing:\n%s", body)
+	}
+}

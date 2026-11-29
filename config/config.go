@@ -27,6 +27,97 @@ type Config struct {
 	JWT   JWT   `yaml:"jwt"`
 	MQ    MQ    `yaml:"mq"`
 	IM    IM    `yaml:"im"`
+	Trace Trace `yaml:"trace"`
+}
+
+// Validate 校验配置；strict=true（生产环境）时对安全相关项做强制检查。
+// 返回错误列表聚合 error；nil 表示通过。
+func (c *Config) Validate(strict bool) error {
+	var errs []string
+	add := func(format string, args ...any) {
+		errs = append(errs, fmt.Sprintf(format, args...))
+	}
+
+	if c.App.Name == "" {
+		add("app.name 不能为空")
+	}
+	switch c.App.Env {
+	case "dev", "test", "prod", "":
+	default:
+		add("app.env %q 不合法（dev|test|prod）", c.App.Env)
+	}
+	switch c.Log.Level {
+	case "debug", "info", "warn", "error", "":
+	default:
+		add("log.level %q 不合法（debug|info|warn|error）", c.Log.Level)
+	}
+	switch c.Log.Format {
+	case "console", "json", "":
+	default:
+		add("log.format %q 不合法（console|json）", c.Log.Format)
+	}
+
+	if c.HTTP.Enabled {
+		if c.HTTP.Addr == "" {
+			add("http.addr 不能为空")
+		}
+		if (c.HTTP.TLS.CertFile == "") != (c.HTTP.TLS.KeyFile == "") {
+			add("http.tls: cert_file 与 key_file 必须同时配置")
+		}
+	}
+
+	if c.DB.Enabled {
+		switch c.DB.Driver {
+		case "sqlite":
+			if c.DB.DSN == "" {
+				add("db.dsn 不能为空")
+			}
+		case "mysql", "postgres":
+			if c.DB.DSN == "" {
+				add("db.dsn 不能为空（driver=%s）", c.DB.Driver)
+			}
+		default:
+			add("db.driver %q 不合法（sqlite|mysql|postgres）", c.DB.Driver)
+		}
+	}
+
+	if c.Redis.Enabled && c.Redis.Addr == "" {
+		add("redis.addr 不能为空")
+	}
+
+	if c.MQ.Driver == "kafka" && len(c.MQ.Brokers) == 0 {
+		add("mq.driver=kafka 时 mq.brokers 不能为空")
+	}
+
+	if c.IM.Enabled {
+		switch c.IM.AuthMode {
+		case "query", "token", "":
+		default:
+			add("im.auth_mode %q 不合法（query|token）", c.IM.AuthMode)
+		}
+	}
+
+	if c.Trace.Enabled && c.Trace.Endpoint == "" {
+		add("trace.enabled=true 时 trace.endpoint 不能为空")
+	}
+
+	// 生产环境强制项
+	if strict {
+		if c.JWT.Secret == "" && (c.HTTP.Enabled || c.IM.Enabled) {
+			add("生产环境必须配置 jwt.secret（建议通过 RAPIDGO_JWT_SECRET 环境变量注入）")
+		}
+		if c.IM.Enabled && c.IM.AuthMode == "query" {
+			add("生产环境 im.auth_mode=query 不安全（任何人可伪造 uid），请配置鉴权器并使用 token 模式")
+		}
+		if c.Log.Level == "debug" {
+			add("生产环境不建议 log.level=debug")
+		}
+	}
+
+	if len(errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("config: %d 项校验失败:\n  - %s", len(errs), strings.Join(errs, "\n  - "))
 }
 
 type App struct {
@@ -44,6 +135,14 @@ type HTTP struct {
 	StaticDir        string        `yaml:"static_dir"`         // 静态文件目录，空则不启用
 	CORSAllowOrigins []string      `yaml:"cors_allow_origins"` // 空=允许所有
 	AccessLog        bool          `yaml:"access_log"`
+	TLS              TLS           `yaml:"tls"`
+	PprofEnabled     bool          `yaml:"pprof_enabled"`   // /debug/pprof（仅内网/排查用）
+	MetricsEnabled   bool          `yaml:"metrics_enabled"` // /metrics Prometheus 端点
+}
+
+type TLS struct {
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
 }
 
 type GRPC struct {
@@ -54,18 +153,24 @@ type GRPC struct {
 }
 
 type Log struct {
-	Level  string `yaml:"level"`
-	Format string `yaml:"format"` // console|json
+	Level      string `yaml:"level"`
+	Format     string `yaml:"format"`      // console|json
+	Output     string `yaml:"output"`      // stdout 或文件路径（自动轮转）
+	MaxSizeMB  int    `yaml:"max_size_mb"` // 单文件上限 MB，默认 100
+	MaxBackups int    `yaml:"max_backups"` // 保留历史文件数，默认 7
+	MaxAgeDays int    `yaml:"max_age_days"`
+	Compress   bool   `yaml:"compress"`
 }
 
 type DB struct {
-	Enabled         bool          `yaml:"enabled"`
-	Driver          string        `yaml:"driver"` // sqlite|mysql|postgres
-	DSN             string        `yaml:"dsn"`
-	MaxOpenConns    int           `yaml:"max_open_conns"`
-	MaxIdleConns    int           `yaml:"max_idle_conns"`
-	ConnMaxLifetime time.Duration `yaml:"conn_max_lifetime"`
-	AutoMigrate     bool          `yaml:"auto_migrate"` // App 启动时自动建表
+	Enabled            bool          `yaml:"enabled"`
+	Driver             string        `yaml:"driver"` // sqlite|mysql|postgres
+	DSN                string        `yaml:"dsn"`
+	MaxOpenConns       int           `yaml:"max_open_conns"`
+	MaxIdleConns       int           `yaml:"max_idle_conns"`
+	ConnMaxLifetime    time.Duration `yaml:"conn_max_lifetime"`
+	AutoMigrate        bool          `yaml:"auto_migrate"`         // App 启动时自动建表
+	SlowQueryThreshold time.Duration `yaml:"slow_query_threshold"` // 慢查询阈值，默认 200ms
 }
 
 type Redis struct {
@@ -96,6 +201,17 @@ type IM struct {
 	Path              string `yaml:"path"`                 // WebSocket 端点，默认 /im/ws
 	History           bool   `yaml:"history"`              // 消息是否落库
 	MaxHistoryPerRoom int    `yaml:"max_history_per_room"` // 拉取离线消息单房间上限
+	AuthMode          string `yaml:"auth_mode"`            // query|token：query=调试用 uid 参数；token=header/query 携带 token 交由 Authenticator 校验
+	MaxConns          int    `yaml:"max_conns"`            // 全局连接上限，0=不限
+	MaxConnsPerUser   int    `yaml:"max_conns_per_user"`   // 单用户连接上限，0=不限
+	MsgRate           int    `yaml:"msg_rate"`             // 单用户每秒上行消息上限，0=不限
+}
+
+type Trace struct {
+	Enabled     bool    `yaml:"enabled"`
+	Endpoint    string  `yaml:"endpoint"`     // OTLP gRPC 端点，如 localhost:4317
+	SampleRatio float64 `yaml:"sample_ratio"` // 0-1，默认 1.0
+	Insecure    bool    `yaml:"insecure"`     // OTLP 是否禁用 TLS，默认 true
 }
 
 // Default 返回内置默认配置：开箱即可运行（sqlite + memory MQ，HTTP 开、其余按需）。
@@ -110,22 +226,25 @@ func Default() *Config {
 			IdleTimeout:     60 * time.Second,
 			ShutdownTimeout: 5 * time.Second,
 			AccessLog:       true,
+			MetricsEnabled:  true,
 		},
 		GRPC: GRPC{Enabled: false, Addr: ":9090", Reflect: true},
 		Log:  Log{Level: "info", Format: "console"},
 		DB: DB{
-			Enabled:      true,
-			Driver:       "sqlite",
-			DSN:          "./data/app.db",
-			MaxOpenConns: 20,
-			MaxIdleConns: 5,
-			AutoMigrate:  true,
+			Enabled:            true,
+			Driver:             "sqlite",
+			DSN:                "./data/app.db",
+			MaxOpenConns:       20,
+			MaxIdleConns:       5,
+			AutoMigrate:        true,
+			SlowQueryThreshold: 200 * time.Millisecond,
 		},
 		Redis: Redis{Enabled: false, Addr: "127.0.0.1:6379"},
 		Cron:  Cron{Enabled: false},
 		JWT:   JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
 		MQ:    MQ{Driver: "memory"},
-		IM:    IM{Enabled: false, Path: "/im/ws", History: true, MaxHistoryPerRoom: 200},
+		IM:    IM{Enabled: false, Path: "/im/ws", History: true, MaxHistoryPerRoom: 200, AuthMode: "query", MsgRate: 10},
+		Trace: Trace{SampleRatio: 1.0, Insecure: true},
 	}
 }
 

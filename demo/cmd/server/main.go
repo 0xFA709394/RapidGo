@@ -9,29 +9,39 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/rapidgo/rapidgo"
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/cronx"
 	"github.com/rapidgo/rapidgo/grpcx"
+	"github.com/rapidgo/rapidgo/health"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/im"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/mq"
 	"github.com/rapidgo/rapidgo/orm"
+	"google.golang.org/grpc"
+
+	"github.com/rapidgo/rapidgo/tracing"
+
+	"github.com/rapidgo/rapidgo"
 
 	"demo/internal/consumer"
+	"demo/internal/grpcsvc"
 	"demo/internal/job"
 	"demo/internal/model"
+	pb "demo/internal/pb/order/v1"
 	"demo/internal/router"
 )
 
 // 组件装配清单（按需增删）：
 //
+//	tracing   OTel 链路追踪（默认关闭，config.trace 开启）
 //	db        GORM 数据库（默认 sqlite，配置切换 mysql/postgres）
+//	bus       消息总线（默认 memory 进程内，配置切换 kafka）
 //	im        即时消息（WebSocket + 跨节点广播 + 历史消息）
-//	consumer  MQ 消费者（默认 memory 总线，配置切换 kafka）
+//	consumer  MQ 消费者
 //	cron      定时任务
 //	grpc      gRPC 服务（health + reflection 默认开启）
-//	http      REST API + 静态资源
+//	http      REST API + 静态资源 + /metrics + /readyz
 func main() {
 	cfgPath := flag.String("config", "configs/config.yaml", "配置文件路径")
 	flag.Parse()
@@ -49,7 +59,17 @@ func main() {
 	}
 	log := app.Logger()
 
-	// 消息总线（memory/kafka）
+	// 链路追踪（未启用时为空操作）
+	traceShutdown, err := tracing.Init(context.Background(), cfg.App.Name, cfg.Trace)
+	if err != nil {
+		fatal(log, err)
+	}
+
+	// 指标与探活注册
+	m := metrics.New(cfg.App.Name)
+	healthReg := health.New()
+
+	// 消息总线
 	bus, err := mq.NewBus(cfg.MQ, log)
 	if err != nil {
 		fatal(log, err)
@@ -61,28 +81,38 @@ func main() {
 		fatal(log, err)
 	}
 	db.AutoMigrate(
-		&model.User{},
 		&model.Order{},
+		&model.User{},
 		&im.StoredMessage{},
 	)
+	healthReg.Register("db", db)
 
 	// IM 服务（WebSocket 端点挂载见 router）
 	imServer := im.NewServer(cfg.IM, bus, log,
 		im.WithStore(im.NewGORMMessageStore(db.DB)),
+		im.WithMetrics(m),
 	)
 
 	// HTTP 服务与路由
-	httpServer := httpx.NewServer(cfg.HTTP, log)
+	httpServer := httpx.NewServer(cfg.HTTP, log).
+		WithMetricsEndpoint(m.Handler())
 	router.Register(httpServer.Router(), router.Deps{
-		Cfg: cfg,
-		Log: log,
-		DB:  db.DB,
-		IM:  imServer,
+		Cfg:     cfg,
+		Log:     log,
+		DB:      db.DB,
+		IM:      imServer,
+		Health:  healthReg,
+		Metrics: m,
 	})
 
-	// gRPC 服务：业务服务在此注册
-	// grpcServer.Register(func(gs *grpc.Server) { pb.RegisterXxxServer(gs, &xxx{}) })
-	grpcServer := grpcx.NewServer(cfg.GRPC, log)
+	// gRPC 业务服务（示例见 internal/grpcsvc 与 cmd/grpcclient）
+	grpcServer := grpcx.NewServer(cfg.GRPC, log,
+		grpcx.WithUnaryInterceptor(grpcx.NewUnaryMetrics(m)),
+		grpcx.WithServerOption(tracing.GRPCServerHandler(tracing.TracerProvider())),
+	)
+	grpcServer.Register(func(gs *grpc.Server) {
+		pb.RegisterOrderServiceServer(gs, grpcsvc.NewOrderServer(db.DB))
+	})
 
 	// 定时任务
 	cronServer := cronx.NewServer(cfg.Cron, log)
@@ -96,7 +126,9 @@ func main() {
 
 	// 注册组件：启动顺序即注册顺序，停机按相反顺序
 	app.Register(
+		rapidgo.NewFuncComponent("tracing", nil, traceShutdown),
 		db,
+		mq.NewBusComponent(bus),
 		imServer,
 		noticeConsumer,
 		cronServer,

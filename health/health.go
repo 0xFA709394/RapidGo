@@ -1,0 +1,92 @@
+// Package health 健康检查聚合：liveness（/healthz，进程存活）与
+// readiness（/readyz，依赖探活聚合）。业务组件实现 Checker 并注册后，
+// /readyz 会对全部依赖逐项探活，任一失败返回 503。
+package health
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// Checker 依赖探活接口。orm.DB 与 cache.Client 已内置实现。
+type Checker interface {
+	HealthCheck(ctx context.Context) error
+}
+
+// CheckerFunc 函数式适配。
+type CheckerFunc func(ctx context.Context) error
+
+// HealthCheck 实现 Checker 接口。
+func (f CheckerFunc) HealthCheck(ctx context.Context) error { return f(ctx) }
+
+// Registry 探活注册中心。
+type Registry struct {
+	mu    sync.RWMutex
+	items map[string]Checker
+}
+
+// New 创建注册中心。
+func New() *Registry {
+	return &Registry{items: map[string]Checker{}}
+}
+
+// Register 登记依赖探活项（如 "db"、"cache"）。
+func (r *Registry) Register(name string, c Checker) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.items[name] = c
+}
+
+// Check 逐项探活（单次调用总超时 5s）。
+func (r *Registry) Check(ctx context.Context) map[string]error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	r.mu.RLock()
+	items := make(map[string]Checker, len(r.items))
+	for k, v := range r.items {
+		items[k] = v
+	}
+	r.mu.RUnlock()
+
+	results := make(map[string]error, len(items))
+	for name, c := range items {
+		results[name] = c.HealthCheck(ctx)
+	}
+	return results
+}
+
+// LiveHandler liveness 探针：进程存活即返回 200。
+func (r *Registry) LiveHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+}
+
+// ReadyHandler readiness 探针：全部依赖探活通过返回 200，否则 503 并列出失败项。
+func (r *Registry) ReadyHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		results := r.Check(req.Context())
+		failed := map[string]string{}
+		for name, err := range results {
+			if err != nil {
+				failed[name] = err.Error()
+			}
+		}
+		if len(failed) > 0 {
+			writeJSON(w, http.StatusServiceUnavailable,
+				map[string]any{"status": "unavailable", "failed": failed})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rapidgo/rapidgo/httpx"
 
 	"github.com/gorilla/websocket"
 
@@ -80,6 +83,7 @@ func readMsg(t *testing.T, c *websocket.Conn, timeout time.Duration) imMessage {
 type imMessage struct {
 	Type string          `json:"type"`
 	Room string          `json:"room,omitempty"`
+	To   string          `json:"to,omitempty"`
 	From string          `json:"from,omitempty"`
 	Data json.RawMessage `json:"data,omitempty"`
 }
@@ -256,5 +260,104 @@ func TestMessageIDOrdering(t *testing.T) {
 		if ids[i] <= ids[i-1] {
 			t.Fatalf("IDs not ascending at %d: %s vs %s", i, ids[i-1], ids[i])
 		}
+	}
+}
+
+func TestIMPrivateChat(t *testing.T) {
+	_, ts := newIM(t, false)
+	alice := dialIM(t, ts, "alice")
+	bob := dialIM(t, ts, "bob")
+
+	// 私聊无需进房：alice -> bob
+	content, _ := json.Marshal(im.ChatPayload{Content: "private hi"})
+	_ = alice.WriteJSON(imMessage{Type: im.TypeChat, To: "bob", Data: content})
+	ack := readMsg(t, alice, 2*time.Second)
+	if ack.Type != im.TypeAck {
+		t.Fatalf("expected ack, got %s", ack.Type)
+	}
+	var ackData map[string]any
+	if err := json.Unmarshal(ack.Data, &ackData); err != nil {
+		t.Fatal(err)
+	}
+	if ackData["delivered_local"] != true {
+		t.Fatalf("bob should be delivered locally: %+v", ackData)
+	}
+
+	m := readMsg(t, bob, 2*time.Second)
+	if m.Type != im.TypeMessage || m.From != "alice" {
+		t.Fatalf("expected private message from alice, got %+v", m)
+	}
+
+	// 不给自己发
+	_ = alice.WriteJSON(imMessage{Type: im.TypeChat, To: "alice", Data: content})
+	m = readMsg(t, alice, 2*time.Second)
+	if m.Type != im.TypeError {
+		t.Fatalf("self message should error, got %s", m.Type)
+	}
+
+	// 未知类型
+	_ = alice.WriteJSON(imMessage{Type: "bogus"})
+	m = readMsg(t, alice, 2*time.Second)
+	if m.Type != im.TypeError {
+		t.Fatalf("bogus type should error")
+	}
+}
+
+func TestIMAdminRoutes(t *testing.T) {
+	bus := mq.NewMemoryBus(nil)
+	cfg := config.IM{Enabled: true, Path: "/im/ws"}
+	srv := im.NewServer(cfg, bus, testLogger())
+	ctx := context.Background()
+	if err := srv.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Stop(ctx) })
+
+	// 管理路由挂在测试路由器上
+	r := httpx.NewRouter()
+	srv.RegisterAdminRoutes(r, "/im/admin")
+	ts := httptest.NewServer(r)
+	t.Cleanup(ts.Close)
+
+	wsTs := httptest.NewServer(srv.Handler())
+	t.Cleanup(wsTs.Close)
+
+	alice := dialIM(t, wsTs, "alice")
+	bob := dialIM(t, wsTs, "bob")
+	_ = alice.WriteJSON(imMessage{Type: im.TypeJoin, Room: "admin-room"})
+	_ = bob.WriteJSON(imMessage{Type: im.TypeJoin, Room: "admin-room"})
+	readMsg(t, alice, 2*time.Second)
+	readMsg(t, bob, 2*time.Second)
+
+	resp, err := http.Get(ts.URL + "/im/admin/rooms/admin-room/members")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			Users []string `json:"users"`
+			Conns int      `json:"conns"`
+		} `json:"data"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	if len(body.Data.Users) != 2 || body.Data.Conns != 2 {
+		t.Fatalf("members: %+v", body.Data)
+	}
+
+	resp2, err2 := http.Get(ts.URL + "/im/admin/online")
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	defer resp2.Body.Close()
+	var body2 struct {
+		Data struct {
+			Conns int `json:"conns"`
+		} `json:"data"`
+	}
+	_ = json.NewDecoder(resp2.Body).Decode(&body2)
+	if body2.Data.Conns != 2 {
+		t.Fatalf("online conns: %d", body2.Data.Conns)
 	}
 }

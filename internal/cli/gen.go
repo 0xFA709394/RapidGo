@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -89,12 +90,20 @@ func newGenCrudCmd() *cobra.Command {
 				fmt.Println("已更新:", routerFile)
 			}
 
-			// 提示：登记模型自动建表
-			modelFile := filesKeys(files, "model")
+			// 自动登记 AutoMigrate（启动时自动建表）
+			mainFile := filepath.Join("cmd", "server", "main.go")
+			if updated, changed, err := scaffold.InsertAutoMigrate(mainFile, data.Name); err != nil {
+				fmt.Fprintf(os.Stderr, "⚠️ 未能自动登记 AutoMigrate（%v），请手动在 cmd/server/main.go 的 db.AutoMigrate 中添加 &model.%s{}\n", err, data.Name)
+			} else if changed {
+				if err := os.WriteFile(mainFile, []byte(updated), 0o644); err != nil {
+					return err
+				}
+				fmt.Println("已更新:", mainFile)
+			}
+
 			fmt.Printf(`
-完成。别忘了在 cmd/server/main.go 中为 db.AutoMigrate 登记模型（如 &model.%s{}）。
+完成。模型 %s 已生成；如需扩展业务逻辑，将处理逻辑从 handler 下沉到 internal/service。
 `, data.Name)
-			_ = modelFile
 			return nil
 		},
 	}
@@ -128,44 +137,66 @@ func newGenModuleCmd() *cobra.Command {
 	}
 }
 
-// newGenProtoCmd gRPC proto 生成辅助（检查工具链并给出命令）。
+// newGenProtoCmd 生成 gRPC 代码：工具链齐备时实际执行 protoc。
 func newGenProtoCmd() *cobra.Command {
-	var protoDir string
 	cmd := &cobra.Command{
 		Use:   "proto <file.proto>",
-		Short: "生成 gRPC 代码（需已安装 protoc 与插件）",
+		Short: "生成 gRPC 代码到 internal/pb（需已安装 protoc 与插件）",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := os.Stat(args[0]); err != nil {
 				return fmt.Errorf("proto 文件不存在: %s", args[0])
 			}
 			missing := []string{}
-			if _, err := lookPath("protoc"); err != nil {
-				missing = append(missing, "protoc")
-			}
-			if _, err := lookPath("protoc-gen-go"); err != nil {
-				missing = append(missing, "protoc-gen-go")
-			}
-			if _, err := lookPath("protoc-gen-go-grpc"); err != nil {
-				missing = append(missing, "protoc-gen-go-grpc")
+			for _, tool := range []string{"protoc", "protoc-gen-go", "protoc-gen-go-grpc"} {
+				if _, err := lookPath(tool); err != nil {
+					missing = append(missing, tool)
+				}
 			}
 			if len(missing) > 0 {
 				fmt.Printf("缺少工具: %s\n\n安装：\n", strings.Join(missing, ", "))
 				fmt.Println("  macOS:  brew install protoc && go install google.golang.org/protobuf/cmd/protoc-gen-go@latest && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest")
 				return fmt.Errorf("工具链不完整")
 			}
-			_ = protoDir
-			out := "internal/pb"
-			if err := os.MkdirAll(out, 0o755); err != nil {
+
+			module, err := readModulePath("go.mod")
+			if err != nil {
 				return err
 			}
-			gencmd := fmt.Sprintf("protoc --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative %s && mv %s %s/ 2>/dev/null || true",
-				args[0], strings.TrimSuffix(args[0], ".proto")+"*.pb.go", out)
-			fmt.Println("执行：\n  " + gencmd)
+			outDir := "internal/pb"
+			if err := os.MkdirAll(outDir, 0o755); err != nil {
+				return err
+			}
+
+			cmdArgs := []string{
+				"--go_out=" + outDir, "--go_opt=paths=source_relative",
+				"--go-grpc_out=" + outDir, "--go-grpc_opt=paths=source_relative",
+			}
+			// proto 未声明 go_package 时用 module 路径补齐
+			if !protoHasGoPackage(args[0]) {
+				cmdArgs = append(cmdArgs, "--go_package="+module+"/"+outDir)
+			}
+			cmdArgs = append(cmdArgs, args[0])
+
+			c := exec.Command("protoc", cmdArgs...)
+			c.Stdout, c.Stderr = os.Stdout, os.Stderr
+			if err := c.Run(); err != nil {
+				return fmt.Errorf("protoc 执行失败: %w", err)
+			}
+			fmt.Println("✅ 已生成:", outDir)
 			return nil
 		},
 	}
 	return cmd
+}
+
+// protoHasGoPackage 检查 proto 文件是否已声明 go_package。
+func protoHasGoPackage(file string) bool {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "go_package")
 }
 
 // ---- 工具函数 ----

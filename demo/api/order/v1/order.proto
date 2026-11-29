@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option go_package = "demo/internal/pb/order/v1;pb";
+
+// OrderService 订单服务（gRPC 业务服务示例）。
+service OrderService {
+  rpc CreateOrder(CreateOrderRequest) returns (Order);
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  rpc CancelOrder(CancelOrderRequest) returns (google.protobuf.Empty);
+}
+
+message Order {
+  uint64 id = 1;
+  string title = 2;
+  double amount = 3;
+  string status = 4; // created | cancelled
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message CreateOrderRequest {
+  string title = 1;
+  double amount = 2;
+}
+
+message GetOrderRequest {
+  uint64 id = 1;
+}
+
+message ListOrdersRequest {
+  int32 page = 1;  // 从 1 开始
+  int32 size = 2;  // 上限 100
+}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+  int64 total = 2;
+}
+
+message CancelOrderRequest {
+  uint64 id = 1;
+}

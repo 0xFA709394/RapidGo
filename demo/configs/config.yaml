@@ -11,6 +11,11 @@ http:
   static_dir: "static"
   cors_allow_origins: []   # 空=允许所有来源
   access_log: true
+  metrics_enabled: true    # /metrics Prometheus 端点
+  pprof_enabled: false     # /debug/pprof（仅排查用）
+  # tls:
+  #   cert_file: "cert.pem"
+  #   key_file: "key.pem"
 
 grpc:
   enabled: false
@@ -26,6 +31,7 @@ db:
   driver: sqlite
   dsn: "./data/demo.db"
   auto_migrate: true
+  slow_query_threshold: 200ms
 
 redis:
   enabled: false
@@ -50,3 +56,13 @@ im:
   path: "/im/ws"
   history: true
   max_history_per_room: 50
+  auth_mode: query         # 生产环境用 token + 自定义 Authenticator
+  msg_rate: 10             # 单用户每秒上行消息上限
+  # max_conns: 10000
+  # max_conns_per_user: 5
+
+trace:
+  enabled: false           # OTel 链路追踪（OTLP gRPC）
+  # endpoint: "localhost:4317"
+  sample_ratio: 1.0
+  insecure: true

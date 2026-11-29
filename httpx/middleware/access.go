@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +37,7 @@ func RequestID(base *slog.Logger) httpx.Middleware {
 	}
 }
 
-// AccessLog 输出访问日志：方法、路径、状态、耗时。
+// AccessLog 输出访问日志：客户端 IP、方法、路径、状态、耗时。
 func AccessLog(log *slog.Logger) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +46,7 @@ func AccessLog(log *slog.Logger) httpx.Middleware {
 			next.ServeHTTP(sw, r)
 			l := logx.FromContext(r.Context())
 			l.Info("access",
+				"client_ip", ClientIP(r),
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", sw.status,
@@ -51,6 +54,24 @@ func AccessLog(log *slog.Logger) httpx.Middleware {
 			)
 		})
 	}
+}
+
+// ClientIP 提取客户端真实 IP：优先代理头（X-Forwarded-For 取第一个 /
+// X-Real-IP），回退 RemoteAddr。仅当接入层可信时启用代理头解析。
+func ClientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if i := strings.IndexByte(xff, ','); i > 0 {
+			return strings.TrimSpace(xff[:i])
+		}
+		return strings.TrimSpace(xff)
+	}
+	if xri := r.Header.Get("X-Real-IP"); xri != "" {
+		return strings.TrimSpace(xri)
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // CORS 跨域中间件；allowOrigins 为空表示允许所有来源。

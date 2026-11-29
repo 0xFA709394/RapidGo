@@ -1,0 +1,56 @@
+package orm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+)
+
+// slogLogger 把 GORM 日志桥接到 slog：错误与慢查询可观测，
+// 普通 SQL 追踪仅在 debug 级别输出。
+type slogLogger struct {
+	l    *slog.Logger
+	slow time.Duration
+}
+
+func newSlogLogger(l *slog.Logger, slow time.Duration) gormlogger.Interface {
+	if l == nil {
+		l = slog.Default()
+	}
+	if slow <= 0 {
+		slow = 200 * time.Millisecond
+	}
+	return &slogLogger{l: l, slow: slow}
+}
+
+func (s *slogLogger) LogMode(gormlogger.LogLevel) gormlogger.Interface { return s }
+
+func (s *slogLogger) Info(_ context.Context, format string, args ...any) {
+	s.l.Info(fmt.Sprintf(format, args...))
+}
+
+func (s *slogLogger) Warn(_ context.Context, format string, args ...any) {
+	s.l.Warn(fmt.Sprintf(format, args...))
+}
+
+func (s *slogLogger) Error(_ context.Context, format string, args ...any) {
+	s.l.Error(fmt.Sprintf(format, args...))
+}
+
+func (s *slogLogger) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
+	sql, rows := fc()
+	elapsed := time.Since(begin)
+	switch {
+	case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
+		s.l.Error("db error", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows, "err", err)
+	case s.slow > 0 && elapsed > s.slow:
+		s.l.Warn("slow query", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows)
+	default:
+		s.l.Debug("sql", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows)
+	}
+}

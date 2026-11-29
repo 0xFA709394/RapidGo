@@ -7,21 +7,32 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 ## 特性
 
 - **统一 App 生命周期**：一个进程托管多种组件（HTTP/gRPC/cron/IM/MQ 消费者），
-  按注册顺序启动、逆序优雅停机，信号（SIGINT/SIGTERM）驱动。
+  按注册顺序启动、逆序优雅停机，信号（SIGINT/SIGTERM）驱动；HTTP 监听同步建立
+  （地址冲突启动即报错）。
 - **标准库 HTTP 内核**：基于 Go 1.22+ `net/http` 增强路由（`GET /users/{id}`），
   路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验。
 - **内置中间件**：Recovery、RequestID、AccessLog、CORS、Timeout（竞态安全）、
-  RateLimit、JWT。
-- **多驱动 ORM**：GORM 封装，sqlite/mysql/postgres 一键切换，启动自动建表。
-- **gRPC 组件**：默认 health + reflection，recovery/访问日志/token 鉴权拦截器。
-- **定时任务**：robfig/cron 封装，任务级 recover、防重入、时区配置。
-- **WebSocket / IM**：连接中心（房间、心跳、广播）+ 完整 IM 服务层
-  （join/leave/chat/ack/presence/sync 协议、消息落库与历史同步、Redis/内存在线状态、
-  基于 MQ 的跨节点扇出，可横向扩容）。
-- **消息总线**：统一 `Bus` 接口，memory（默认，广播）与 kafka（消费组）两种实现，
-  消费者即组件。
+  RateLimit、JWT、SecurityHeaders。
+- **多驱动 ORM**：GORM 封装，sqlite/mysql/postgres 一键切换，启动自动建表，
+  慢查询日志、事务助手（`db.Tx`）、请求上下文传播（`db.WithCtx`）。
+- **gRPC 组件**：默认 health + reflection，recovery/访问日志/token 鉴权/
+  Prometheus 指标/OTel 追踪拦截器。
+- **定时任务**：robfig/cron 封装，任务级 recover、防重入、任务超时、
+  Redis 分布式锁（多实例单节点执行）。
+- **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限）+ 完整 IM 服务层
+  （协议、鉴权器接口、用户级上行限流、消息落库与历史同步、Redis/内存在线状态、
+  ping 心跳续期、基于 MQ 的跨节点扇出，可横向扩容）。详见 [docs/im.md](docs/im.md)。
+- **消息总线**：统一 `Bus` 接口，memory（默认，广播）与 kafka（消费组、writer
+  连接复用）两种实现，消费者即组件。
+- **可观测性**：Prometheus 指标（HTTP/gRPC/WS，路由模式低基数标签）、
+  `/healthz` liveness + `/readyz` readiness 依赖探活聚合、OpenTelemetry 链路追踪
+  （OTLP，未启用零开销）、pprof、慢查询/处理器错误分级日志。
+  详见 [docs/observability.md](docs/observability.md)。
+- **安全**：TLS 支持、SecurityHeaders、生产环境启动强制校验（JWT 密钥、IM 鉴权
+  模式、日志级别等违规即拒绝启动）。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
-  model + handler 并自动注册路由。
+  model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen proto` 执行
+  protoc 生成 gRPC 代码。
 - **配置系统**：YAML + `RAPIDGO_<段>_<字段>` 环境变量覆盖，敏感信息不进仓库。
 
 ## 快速开始
@@ -43,7 +54,8 @@ go run ./cmd/server
 | 能力 | 地址 |
 |---|---|
 | REST API（用户 CRUD 示例） | http://127.0.0.1:8080/api/v1/users |
-| 探活 | http://127.0.0.1:8080/healthz |
+| liveness / readiness | http://127.0.0.1:8080/healthz · /readyz |
+| Prometheus 指标 | http://127.0.0.1:8080/metrics |
 | IM 聊天演示页 | http://127.0.0.1:8080/chat.html |
 | gRPC health（配置开启后） | :9090 |
 
@@ -166,4 +178,4 @@ go test ./... -race       # 框架全部包（含 IM 双节点、WS、HTTP 端�
 
 ## 版本
 
-v0.1.0（Go >= 1.22）
+v0.2.0（Go >= 1.22）

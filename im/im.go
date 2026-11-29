@@ -14,14 +14,17 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/time/rate"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/mq"
 	"github.com/rapidgo/rapidgo/wsx"
 )
@@ -35,6 +38,8 @@ const (
 	TypeMessage  = "message"  // 服务端 -> 客户端：房间消息投递
 	TypePresence = "presence" // 服务端 -> 客户端：成员上下线通知
 	TypeSync     = "sync"     // 服务端 -> 客户端：进房历史同步
+	TypePing     = "ping"     // 客户端 -> 服务端：应用层心跳（presence 续期）
+	TypePong     = "pong"     // 服务端 -> 客户端：心跳应答
 	TypeError    = "error"    // 服务端 -> 客户端：错误
 	TypeBye      = "bye"      // 服务端 -> 客户端：服务停机通知
 )
@@ -83,6 +88,20 @@ type envelope struct {
 
 func fanoutTopic() string { return "im.fanout" }
 
+// Authenticator 连接鉴权器：token -> 用户 ID。
+// 生产环境必须实现并通过 WithAuthenticator 注入（如复用 JWT 中间件的密钥）。
+type Authenticator interface {
+	Authenticate(ctx context.Context, token string) (userID string, err error)
+}
+
+// AuthenticatorFunc 函数式鉴权器适配。
+type AuthenticatorFunc func(ctx context.Context, token string) (userID string, err error)
+
+// Authenticate 实现 Authenticator 接口。
+func (f AuthenticatorFunc) Authenticate(ctx context.Context, token string) (string, error) {
+	return f(ctx, token)
+}
+
 // ---- Server ----
 
 // Server IM 服务组件：挂载 WebSocket 端点 + 总线订阅，实现 rapidgo.Component。
@@ -93,8 +112,15 @@ type Server struct {
 	bus      mq.Bus
 	store    MessageStore // nil 表示不落库
 	presence PresenceStore
+	auth     Authenticator // nil 且 auth_mode=query 时使用 query uid（仅限开发）
 	nodeID   string
 	log      *slog.Logger
+	metrics  *metrics.Metrics
+
+	limiterMu sync.Mutex
+	limiter   map[string]*rate.Limiter // 用户上行限流
+
+	connOpts []wsx.Option
 
 	mu     sync.Mutex
 	stopFn func()
@@ -109,6 +135,22 @@ func WithStore(s MessageStore) Option { return func(srv *Server) { srv.store = s
 // WithPresence 设置在线状态存储（默认进程内实现）。
 func WithPresence(p PresenceStore) Option { return func(srv *Server) { srv.presence = p } }
 
+// WithAuthenticator 设置连接鉴权器（token 模式必需）。
+func WithAuthenticator(a Authenticator) Option { return func(srv *Server) { srv.auth = a } }
+
+// WithMetrics 注入指标集合，上报 WebSocket 在线连接数。
+func WithMetrics(m *metrics.Metrics) Option { return func(srv *Server) { srv.metrics = m } }
+
+// WithMaxConns 设置全局连接上限（透传 wsx）。
+func WithMaxConns(n int) Option {
+	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithMaxConns(n)) }
+}
+
+// WithMaxConnsPerUser 设置单用户连接上限（透传 wsx）。
+func WithMaxConnsPerUser(n int) Option {
+	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithMaxConnsPerUser(n)) }
+}
+
 // NewServer 创建 IM 服务。bus 用于跨节点广播，单机部署传 memory 总线即可。
 func NewServer(cfg config.IM, bus mq.Bus, log *slog.Logger, opts ...Option) *Server {
 	if log == nil {
@@ -119,12 +161,13 @@ func NewServer(cfg config.IM, bus mq.Bus, log *slog.Logger, opts ...Option) *Ser
 		bus:      bus,
 		nodeID:   uuid.NewString()[:8],
 		presence: NewMemoryPresence(),
+		limiter:  map[string]*rate.Limiter{},
 		log:      logx.Component(log, "im"),
 	}
 	for _, o := range opts {
 		o(s)
 	}
-	s.ws = wsx.NewServer(log, serverHandler{s})
+	s.ws = wsx.NewServer(log, serverHandler{s}, s.connOpts...)
 	s.hub = s.ws.Hub()
 	return s
 }
@@ -167,15 +210,48 @@ func (s *Server) Stop(_ context.Context) error {
 	return nil
 }
 
+// presenceTTL 在线状态 TTL；客户端需周期性 ping 续期。
+const presenceTTL = 90 * time.Second
+
 // ---- wsx.Handler 实现（经 serverHandler 适配）----
 
 func (s *Server) onConnect(c *wsx.Conn) error {
-	if c.UserID == "" {
+	// token 模式：从 query token 或 Authorization 头取 token 鉴权，
+	// 鉴权结果覆盖 c.UserID（防伪造身份）。
+	if s.cfg.AuthMode == "token" {
+		if s.auth == nil {
+			return errorsx.New(errorsx.CodeInternal, "auth_mode=token 但未配置鉴权器")
+		}
+		token := c.R.URL.Query().Get("token")
+		if token == "" {
+			if h := c.R.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+				token = strings.TrimPrefix(h, "Bearer ")
+			}
+		}
+		if token == "" {
+			return errorsx.New(errorsx.CodeUnauthorized, "token required")
+		}
+		actx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		uid, err := s.auth.Authenticate(actx, token)
+		if err != nil {
+			return errorsx.Wrap(err, errorsx.CodeUnauthorized, "authentication failed")
+		}
+		if uid == "" {
+			return errorsx.New(errorsx.CodeUnauthorized, "authentication failed")
+		}
+		c.UserID = uid
+	} else if c.UserID == "" {
+		// query 模式（开发/单机）：缺省取 query uid
 		return errorsx.New(errorsx.CodeUnauthorized, "uid query param required")
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_ = s.presence.SetOnline(ctx, c.UserID, s.nodeID, 90*time.Second)
+	_ = s.presence.SetOnline(ctx, c.UserID, s.nodeID, presenceTTL)
+	if s.metrics != nil {
+		s.metrics.SetWSConns(s.hub.OnlineCount())
+	}
 	s.log.Info("connected", "user", c.UserID, "conn", c.ID[:8])
 	return nil
 }
@@ -187,20 +263,49 @@ func (s *Server) onDisconnect(c *wsx.Conn, rooms []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = s.presence.SetOffline(ctx, c.UserID)
+	if s.metrics != nil {
+		s.metrics.SetWSConns(s.hub.OnlineCount())
+	}
 	s.log.Info("disconnected", "user", c.UserID, "conn", c.ID[:8])
 }
 
 func (s *Server) onMessage(c *wsx.Conn, msg wsx.Message) {
 	switch msg.Type {
+	case TypePing:
+		// 应用层心跳：pong 应答 + presence 续期
+		c.SendJSON(wsx.Message{Type: TypePong, Ts: time.Now().UnixMilli()})
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = s.presence.SetOnline(ctx, c.UserID, s.nodeID, presenceTTL)
+		return
 	case TypeJoin:
 		s.handleJoin(c, msg)
 	case TypeLeave:
 		s.handleLeave(c, msg)
 	case TypeChat:
+		if !s.allowMessage(c.UserID) {
+			s.sendError(c, msg.Room, errorsx.New(errorsx.CodeTooManyRequests, "message rate limit exceeded"))
+			return
+		}
 		s.handleChat(c, msg)
 	default:
 		s.sendError(c, msg.Room, errorsx.New(errorsx.CodeBadRequest, "unknown type: "+msg.Type))
 	}
+}
+
+// allowMessage 用户级上行限流（令牌桶，突发为速率的 2 倍）。
+func (s *Server) allowMessage(userID string) bool {
+	if s.cfg.MsgRate <= 0 {
+		return true
+	}
+	s.limiterMu.Lock()
+	defer s.limiterMu.Unlock()
+	lim, ok := s.limiter[userID]
+	if !ok {
+		lim = rate.NewLimiter(rate.Limit(s.cfg.MsgRate), 2*s.cfg.MsgRate)
+		s.limiter[userID] = lim
+	}
+	return lim.Allow()
 }
 
 // serverHandler 把 wsx.Handler 回调转发给 Server（避免暴露回调方法签名）。
@@ -253,15 +358,22 @@ func (s *Server) handleLeave(c *wsx.Conn, msg wsx.Message) {
 	s.broadcastPresence(c.UserID, msg.Room, "offline", c.ID)
 }
 
-// handleChat 房间消息：发号 → 落库 → ack 发送者 → 本地广播 + 总线扇出。
+// handleChat 消息发送：To 非空走私聊（直投 + 总线定向扇出），
+// 否则为房间消息（落库 → ack 发送者 → 本地广播 + 总线扇出）。
 func (s *Server) handleChat(c *wsx.Conn, msg wsx.Message) {
-	if msg.Room == "" {
-		s.sendError(c, "", errorsx.New(errorsx.CodeBadRequest, "room required"))
-		return
-	}
 	var payload ChatPayload
 	if err := json.Unmarshal(msg.Data, &payload); err != nil || payload.Content == "" {
 		s.sendError(c, msg.Room, errorsx.New(errorsx.CodeValidation, "content required"))
+		return
+	}
+
+	if msg.To != "" {
+		s.handlePrivateChat(c, msg)
+		return
+	}
+
+	if msg.Room == "" {
+		s.sendError(c, "", errorsx.New(errorsx.CodeBadRequest, "room or to required"))
 		return
 	}
 
@@ -299,6 +411,45 @@ func (s *Server) handleChat(c *wsx.Conn, msg wsx.Message) {
 	s.publishFanout(msg.Room, deliver, c.ID)
 }
 
+// handlePrivateChat 私聊：直投目标用户（本地 SendToUser + 总线定向扇出），
+// 不落库不进房间。接收方离线时 ack 返回 delivered=false。
+func (s *Server) handlePrivateChat(c *wsx.Conn, msg wsx.Message) {
+	if msg.To == c.UserID {
+		s.sendError(c, "", errorsx.New(errorsx.CodeBadRequest, "cannot message yourself"))
+		return
+	}
+	id := NewMessageID()
+	deliver := wsx.Message{
+		Type: TypeMessage,
+		To:   msg.To,
+		From: c.UserID,
+		Ts:   time.Now().UnixMilli(),
+		Data: mustJSON(MessageData{ID: id, From: c.UserID, Payload: msg.Data, Ts: time.Now().UnixMilli()}),
+	}
+
+	deliveredLocal := s.hub.SendToUser(msg.To, mustJSON(deliver)) > 0
+
+	env := mustJSON(envelope{NodeID: s.nodeID, Room: "", Msg: deliver})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.bus.Publish(ctx, mq.Message{Topic: fanoutTopic(), Key: []byte(msg.To), Value: env}); err != nil {
+		s.log.Error("publish private fanout", "err", err)
+	}
+
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel2()
+	online, _ := s.presence.IsOnline(ctx2, msg.To)
+
+	c.SendJSON(wsx.Message{Type: TypeAck, Room: "", Ts: time.Now().UnixMilli(),
+		Data: mustJSON(map[string]any{
+			"action":           "sent",
+			"id":               id,
+			"to":               msg.To,
+			"delivered_local":  deliveredLocal,
+			"recipient_online": online,
+		})})
+}
+
 // onBusMessage 总线消息：投递给本地房间成员（自环节点跳过）。
 func (s *Server) onBusMessage(_ context.Context, m mq.Message) error {
 	var env envelope
@@ -308,6 +459,11 @@ func (s *Server) onBusMessage(_ context.Context, m mq.Message) error {
 	}
 	if env.NodeID == s.nodeID {
 		return nil // 本节点已直投
+	}
+	if env.Msg.To != "" {
+		// 私聊：各节点尝试投递本地该用户（只有持有者连接的节点真正送达）
+		s.hub.SendToUser(env.Msg.To, mustJSON(env.Msg))
+		return nil
 	}
 	s.hub.BroadcastRoom(env.Room, mustJSON(env.Msg), "")
 	return nil

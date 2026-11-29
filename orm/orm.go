@@ -14,7 +14,6 @@ import (
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
@@ -36,7 +35,7 @@ func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
 	if !cfg.Enabled {
 		return nil, fmt.Errorf("orm: db disabled in config")
 	}
-	gl := gormlogger.Default.LogMode(gormlogger.Warn)
+	gl := newSlogLogger(logx.Component(log, "db"), cfg.SlowQueryThreshold)
 	var g *gorm.DB
 	var err error
 	switch cfg.Driver {
@@ -122,4 +121,25 @@ func Page(q *gorm.DB, page, size int) *gorm.DB {
 		size = 100
 	}
 	return q.Offset((page - 1) * size).Limit(size)
+}
+
+// WithCtx 返回携带请求上下文的会话（取消/超时随请求传播）。
+func (d *DB) WithCtx(ctx context.Context) *gorm.DB {
+	return d.DB.WithContext(ctx)
+}
+
+// Tx 在事务中执行 fn；fn 返回 error 或 panic 时回滚，否则提交。
+func (d *DB) Tx(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	return d.DB.WithContext(ctx).Transaction(fn)
+}
+
+// HealthCheck 连接探活（实现健康检查接口，供 /readyz 聚合）。
+func (d *DB) HealthCheck(ctx context.Context) error {
+	sqlDB, err := d.DB.DB()
+	if err != nil {
+		return err
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return sqlDB.PingContext(pingCtx)
 }

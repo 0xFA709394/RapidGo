@@ -4,6 +4,7 @@ package wsx
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -19,6 +20,7 @@ import (
 type Message struct {
 	Type string          `json:"type"`           // 消息类型，由上层协议定义
 	Room string          `json:"room,omitempty"` // 目标房间
+	To   string          `json:"to,omitempty"`   // 私聊目标用户（room 为空时生效）
 	From string          `json:"from,omitempty"` // 发送者（服务端填充）
 	Data json.RawMessage `json:"data,omitempty"` // 业务载荷
 	Ts   int64           `json:"ts"`             // 服务端时间戳（毫秒）
@@ -27,7 +29,9 @@ type Message struct {
 // Conn 单个 WebSocket 连接。
 type Conn struct {
 	ID     string
-	UserID string // 认证后的用户标识
+	UserID string // 认证后的用户标识（上层可在 OnConnect 中覆盖）
+
+	R *http.Request // 升级请求（token 模式下供鉴权读取 header/query）
 
 	hub  *Hub
 	ws   *websocket.Conn
@@ -87,7 +91,10 @@ type Hub struct {
 	conns map[string]*Conn            // connID -> conn
 	users map[string]map[string]*Conn // userID -> connID -> conn
 	rooms map[string]map[string]*Conn // room -> connID -> conn
-	log   *slog.Logger
+
+	maxConns        int // 全局连接上限，0=不限
+	maxConnsPerUser int // 单用户连接上限，0=不限
+	log             *slog.Logger
 }
 
 // NewHub 创建 Hub。
@@ -103,10 +110,16 @@ func NewHub(log *slog.Logger) *Hub {
 	}
 }
 
-// Register 注册连接。
-func (h *Hub) Register(c *Conn) {
+// Register 注册连接；超过连接上限时返回错误（调用方应拒绝连接）。
+func (h *Hub) Register(c *Conn) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.maxConns > 0 && len(h.conns) >= h.maxConns {
+		return fmt.Errorf("wsx: max conns reached (%d)", h.maxConns)
+	}
+	if c.UserID != "" && h.maxConnsPerUser > 0 && len(h.users[c.UserID]) >= h.maxConnsPerUser {
+		return fmt.Errorf("wsx: max conns per user %s reached (%d)", c.UserID, h.maxConnsPerUser)
+	}
 	h.conns[c.ID] = c
 	if c.UserID != "" {
 		if h.users[c.UserID] == nil {
@@ -114,6 +127,7 @@ func (h *Hub) Register(c *Conn) {
 		}
 		h.users[c.UserID][c.ID] = c
 	}
+	return nil
 }
 
 // Leave 注销连接并退出其所在全部房间。
@@ -215,6 +229,21 @@ func (h *Hub) RoomCount(room string) int {
 	return len(h.rooms[room])
 }
 
+// RoomUsers 房间内去重后的用户 ID 列表（管理端点用）。
+func (h *Hub) RoomUsers(room string) []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range h.rooms[room] {
+		if c.UserID != "" && !seen[c.UserID] {
+			seen[c.UserID] = true
+			out = append(out, c.UserID)
+		}
+	}
+	return out
+}
+
 // BroadcastRoom 向房间内所有连接广播（跳过 skipConnID，如消息发起者）。
 func (h *Hub) BroadcastRoom(room string, data []byte, skipConnID string) {
 	for _, c := range h.RoomMembers(room) {
@@ -238,8 +267,8 @@ func (h *Hub) BroadcastAll(data []byte) {
 	}
 }
 
-// SendToUser 向某用户的全部连接发送。
-func (h *Hub) SendToUser(userID string, data []byte) {
+// SendToUser 向某用户的全部连接发送，返回送达的连接数（0 表示该用户不在线）。
+func (h *Hub) SendToUser(userID string, data []byte) int {
 	h.mu.RLock()
 	ids := make([]string, 0)
 	if m := h.users[userID]; m != nil {
@@ -248,14 +277,17 @@ func (h *Hub) SendToUser(userID string, data []byte) {
 		}
 	}
 	h.mu.RUnlock()
+	n := 0
 	for _, id := range ids {
 		h.mu.RLock()
 		c := h.conns[id]
 		h.mu.RUnlock()
 		if c != nil {
 			c.Send(data)
+			n++
 		}
 	}
+	return n
 }
 
 // OnlineCount 当前连接总数。
@@ -290,6 +322,16 @@ type Server struct {
 
 // Option 服务可选参数。
 type Option func(*Server)
+
+// WithMaxConns 设置全局连接上限（0=不限）。超出时新连接被拒绝。
+func WithMaxConns(n int) Option {
+	return func(s *Server) { s.hub.maxConns = n }
+}
+
+// WithMaxConnsPerUser 设置单用户连接上限（0=不限）。
+func WithMaxConnsPerUser(n int) Option {
+	return func(s *Server) { s.hub.maxConnsPerUser = n }
+}
 
 // WithPing 设置心跳间隔与 pong 超时（默认 30s / 60s）。
 func WithPing(interval, timeout time.Duration) Option {
@@ -332,22 +374,32 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c := &Conn{
 		ID:     uuid.NewString(),
-		UserID: r.URL.Query().Get("uid"), // 默认以 query uid 标识；上层可在 OnConnect 中校验覆盖
+		UserID: r.URL.Query().Get("uid"), // 默认以 query uid 标识；token 模式由上层鉴权后覆盖
+		R:      r,
 		hub:    s.hub,
 		ws:     ws,
 		send:   make(chan []byte, 256),
 		rooms:  map[string]bool{},
 	}
 	if err := s.handler.OnConnect(c); err != nil {
-		_ = ws.WriteControl(websocket.CloseMessage,
-			websocket.FormatCloseMessage(websocket.ClosePolicyViolation, err.Error()),
-			time.Now().Add(time.Second))
-		_ = ws.Close()
+		s.reject(ws, err.Error())
 		return
 	}
-	s.hub.Register(c)
+	if err := s.hub.Register(c); err != nil {
+		s.log.Warn("conn rejected", "conn", c.ID, "err", err)
+		s.reject(ws, "connection limit reached")
+		return
+	}
 	go s.writePump(c, c.send) // 传入局部引用，避免与 Leave 置 nil 的字段竞态
 	go s.readPump(c)
+}
+
+// reject 发送策略违规关闭帧后断开。
+func (s *Server) reject(ws *websocket.Conn, reason string) {
+	_ = ws.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.ClosePolicyViolation, reason),
+		time.Now().Add(time.Second))
+	_ = ws.Close()
 }
 
 // CloseAll 停机时关闭全部连接。

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	kafka "github.com/segmentio/kafka-go"
 
@@ -150,10 +151,14 @@ func (b *MemoryBus) Close() error {
 
 // ---- kafka 实现 ----
 
-// KafkaBus Kafka 总线。
+// KafkaBus Kafka 总线。按 topic 复用底层 writer（连接复用 + 内部批量），
+// 应用停机时应调用 Close 释放全部生产者连接。
 type KafkaBus struct {
 	brokers []string
 	log     *slog.Logger
+
+	mu      sync.Mutex
+	writers map[string]*kafka.Writer
 }
 
 // NewKafkaBus 创建 Kafka 总线。
@@ -164,22 +169,54 @@ func NewKafkaBus(brokers []string, log *slog.Logger) (*KafkaBus, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &KafkaBus{brokers: brokers, log: logx.Component(log, "mq-kafka")}, nil
+	return &KafkaBus{
+		brokers: brokers,
+		log:     logx.Component(log, "mq-kafka"),
+		writers: map[string]*kafka.Writer{},
+	}, nil
+}
+
+// writer 获取（或创建）topic 对应的共享 writer。
+func (b *KafkaBus) writer(topic string) *kafka.Writer {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if w, ok := b.writers[topic]; ok {
+		return w
+	}
+	w := &kafka.Writer{
+		Addr:         kafka.TCP(b.brokers...),
+		Topic:        topic,
+		Balancer:     &kafka.Hash{},
+		BatchTimeout: 50 * time.Millisecond,
+		BatchSize:    100,
+		RequiredAcks: kafka.RequireOne,
+	}
+	b.writers[topic] = w
+	return w
 }
 
 // Publish 发布消息（按 Key 分区）。
 func (b *KafkaBus) Publish(ctx context.Context, msg Message) error {
-	w := &kafka.Writer{
-		Addr:     kafka.TCP(b.brokers...),
-		Topic:    msg.Topic,
-		Balancer: &kafka.Hash{},
-	}
-	defer w.Close()
+	w := b.writer(msg.Topic)
 	kmsg := kafka.Message{Key: msg.Key, Value: msg.Value}
 	for k, v := range msg.Headers {
 		kmsg.Headers = append(kmsg.Headers, kafka.Header{Key: k, Value: []byte(v)})
 	}
 	return w.WriteMessages(ctx, kmsg)
+}
+
+// Close 关闭全部共享 writer（App 停机时调用；mq.NewBusBusComponent 会托管）。
+func (b *KafkaBus) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var firstErr error
+	for topic, w := range b.writers {
+		if err := w.Close(); err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("close writer %s: %w", topic, err)
+		}
+	}
+	b.writers = map[string]*kafka.Writer{}
+	return firstErr
 }
 
 // Subscribe 以消费组模式消费 topic；handler 成功后提交位移。

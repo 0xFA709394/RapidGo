@@ -1,8 +1,12 @@
 package httpx
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/rapidgo/rapidgo/errorsx"
+	"github.com/rapidgo/rapidgo/logx"
 )
 
 // Router 基于 http.ServeMux 的路由器，支持全局中间件、路由分组与
@@ -10,11 +14,19 @@ import (
 type Router struct {
 	mux *http.ServeMux
 	gm  []Middleware // 全局中间件
+	log *slog.Logger // 处理器错误日志（NewServer 时注入）
 }
 
 // NewRouter 创建路由器。
 func NewRouter() *Router {
-	return &Router{mux: http.NewServeMux()}
+	return &Router{mux: http.NewServeMux(), log: slog.Default()}
+}
+
+// SetLogger 设置处理器错误日志 logger（由 Server 注入）。
+func (r *Router) SetLogger(l *slog.Logger) {
+	if l != nil {
+		r.log = l
+	}
 }
 
 // Use 注册全局中间件（对包括 404/405 在内的所有请求生效）。
@@ -70,15 +82,28 @@ func (r *Router) handle(method, path string, h HandlerFunc, g *Group, extra []Mi
 		chain = append(chain, g.mws...)
 	}
 	chain = append(chain, extra...)
-	r.mux.HandleFunc(method+" "+full, adapt(h, chain))
+	r.mux.HandleFunc(method+" "+full, adapt(h, chain, r.log))
 }
 
-// adapt 将框架 HandlerFunc 与中间件链转换为标准 http.HandlerFunc。
-func adapt(h HandlerFunc, chain []Middleware) http.HandlerFunc {
+// adapt 将框架 HandlerFunc 与中间件链转换为标准 http.HandlerFunc；
+// 处理器返回错误时按级别记录日志（>=500 error、其余 warn），携带请求上下文。
+func adapt(h HandlerFunc, chain []Middleware, log *slog.Logger) http.HandlerFunc {
 	var base http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		c := newCtx(w, req)
 		if err := h(c); err != nil {
 			WriteError(w, err, &c.wrote)
+			e := errorsx.From(err)
+			l := logx.FromContext(req.Context())
+			if e.HTTPStatus() >= 500 {
+				l.Error("handler error",
+					"method", req.Method, "path", req.Pattern,
+					"status", e.HTTPStatus(), "code", e.Code, "msg", e.Msg,
+					"cause", e.Unwrap())
+			} else {
+				l.Warn("handler error",
+					"method", req.Method, "path", req.Pattern,
+					"status", e.HTTPStatus(), "code", e.Code, "msg", e.Msg)
+			}
 		} else if !c.wrote {
 			_ = c.OK(nil)
 		}

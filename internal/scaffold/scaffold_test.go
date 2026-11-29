@@ -135,6 +135,42 @@ func Register() {
 	}
 }
 
+func TestInsertAutoMigrate(t *testing.T) {
+	mainSrc := `package main
+
+func main() {
+	db.AutoMigrate(
+		&model.User{},
+		&im.StoredMessage{},
+	)
+}
+`
+	f := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(f, []byte(mainSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, changed, err := InsertAutoMigrate(f, "Order")
+	if err != nil || !changed {
+		t.Fatalf("insert: changed=%v err=%v", changed, err)
+	}
+	if !strings.Contains(out, "&model.Order{},") {
+		t.Fatalf("entry missing: %s", out)
+	}
+	// 写回后幂等
+	if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, changed, err = InsertAutoMigrate(f, "Order")
+	if err != nil || changed {
+		t.Fatalf("idempotency: changed=%v err=%v", changed, err)
+	}
+	// 已有 User 登记时不重复
+	out, changed, err = InsertAutoMigrate(f, "User")
+	if err != nil || changed {
+		t.Fatalf("existing model: changed=%v err=%v", changed, err)
+	}
+}
+
 func TestRenderCrud(t *testing.T) {
 	fields, _ := ParseFields("title:string,amount:float")
 	data := CrudData{

@@ -28,14 +28,34 @@ type Server struct {
 	gs         *grpc.Server
 	lis        net.Listener
 	registrars []func(*grpc.Server)
+
+	extraInterceptors []grpc.UnaryServerInterceptor
+	extraOptions      []grpc.ServerOption
 }
 
+// ServerOption gRPC 组件可选参数。
+type ServerOption func(*Server)
+
 // NewServer 创建组件；服务通过 Register 注册。
-func NewServer(cfg config.GRPC, log *slog.Logger) *Server {
+func NewServer(cfg config.GRPC, log *slog.Logger, opts ...ServerOption) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{cfg: cfg, log: logx.Component(log, "grpc")}
+	s := &Server{cfg: cfg, log: logx.Component(log, "grpc")}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
+
+// WithUnaryInterceptor 追加业务 unary 拦截器（如指标）。
+func WithUnaryInterceptor(ic grpc.UnaryServerInterceptor) ServerOption {
+	return func(s *Server) { s.extraInterceptors = append(s.extraInterceptors, ic) }
+}
+
+// WithServerOption 追加原始 grpc.ServerOption（如 OTel StatsHandler）。
+func WithServerOption(opt grpc.ServerOption) ServerOption {
+	return func(s *Server) { s.extraOptions = append(s.extraOptions, opt) }
 }
 
 // Register 登记服务注册函数，在 Start 时统一执行。
@@ -51,15 +71,16 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.lis = lis
 
-	opts := []grpc.ServerOption{
-		grpc.ChainUnaryInterceptor(
-			NewUnaryRecovery(s.log),
-			NewUnaryAccessLog(s.log),
-		),
+	ics := []grpc.UnaryServerInterceptor{
+		NewUnaryRecovery(s.log),
+		NewUnaryAccessLog(s.log),
 	}
+	ics = append(ics, s.extraInterceptors...)
+	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...)}
 	if s.cfg.AuthToken != "" {
 		opts = append(opts, grpc.ChainUnaryInterceptor(NewUnaryAuth(s.cfg.AuthToken)))
 	}
+	opts = append(opts, s.extraOptions...)
 	s.gs = grpc.NewServer(opts...)
 
 	// health 探针默认可用

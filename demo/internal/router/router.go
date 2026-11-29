@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/health"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
 	"github.com/rapidgo/rapidgo/im"
+	"github.com/rapidgo/rapidgo/metrics"
 	"gorm.io/gorm"
 
 	"demo/internal/handler"
@@ -16,10 +18,12 @@ import (
 
 // Deps 路由装配依赖。
 type Deps struct {
-	Cfg *config.Config
-	Log *slog.Logger
-	DB  *gorm.DB
-	IM  *im.Server
+	Cfg     *config.Config
+	Log     *slog.Logger
+	DB      *gorm.DB
+	IM      *im.Server
+	Health  *health.Registry
+	Metrics *metrics.Metrics
 }
 
 // Register 注册全局中间件与全部 HTTP 路由。
@@ -29,13 +33,20 @@ func Register(r *httpx.Router, deps Deps) {
 		middleware.RequestID(deps.Log),
 		middleware.AccessLog(deps.Log),
 		middleware.CORS(deps.Cfg.HTTP.CORSAllowOrigins),
+		middleware.SecurityHeaders(),
 		middleware.Timeout(10*time.Second),
+		middleware.Metrics(deps.Metrics),
 	)
 
-	// 探活
-	r.GET("/healthz", func(c *httpx.Ctx) error {
-		return c.OK(map[string]string{"status": "ok", "app": deps.Cfg.App.Name})
-	})
+	// liveness 探针：进程存活即 200
+	r.HandleRaw(http.MethodGet, "/healthz", deps.Health.LiveHandler())
+	// readiness 探针：聚合依赖探活（db 等），失败返回 503
+	r.HandleRaw(http.MethodGet, "/readyz", deps.Health.ReadyHandler())
+
+	// pprof（仅排查用，生产建议内网隔离）
+	if deps.Cfg.HTTP.PprofEnabled {
+		httpx.RegisterPprof(r, "/debug/pprof")
+	}
 
 	// 静态资源（含 IM 聊天演示页 static/chat.html）
 	if deps.Cfg.HTTP.StaticDir != "" {
@@ -55,8 +66,6 @@ func Register(r *httpx.Router, deps Deps) {
 	// ---- gen crud registration marker ----
 	// order CRUD
 	handler.NewOrderHandler(deps.DB).Register(api)
-
-	// order CRUD
 
 	// 用户 CRUD（示例）
 	handler.NewUserHandler(deps.DB).Register(api)

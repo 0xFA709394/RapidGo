@@ -33,7 +33,7 @@ func (h *orderHandler) Register(g *httpx.Group) {
 type orderReq struct {
 	Title  string  `json:"title"`
 	Amount float64 `json:"amount"`
-	Remark string  `json:"remark"`
+	Status string  `json:"status"`
 }
 
 func (h *orderHandler) Create(c *httpx.Ctx) error {
@@ -44,7 +44,7 @@ func (h *orderHandler) Create(c *httpx.Ctx) error {
 	m := model.Order{
 		Title:  req.Title,
 		Amount: req.Amount,
-		Remark: req.Remark,
+		Status: req.Status,
 	}
 	if err := h.db.Create(&m).Error; err != nil {
 		return errorsx.Wrap(err, errorsx.CodeDB, "create order failed")
@@ -86,7 +86,7 @@ func (h *orderHandler) Update(c *httpx.Ctx) error {
 	res := h.db.Model(&model.Order{}).Where("id = ?", id).Updates(map[string]any{
 		"title":  req.Title,
 		"amount": req.Amount,
-		"remark": req.Remark,
+		"status": req.Status,
 	})
 	if res.Error != nil {
 		return errorsx.Wrap(res.Error, errorsx.CodeDB, "update order failed")

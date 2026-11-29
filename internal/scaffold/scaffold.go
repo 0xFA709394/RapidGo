@@ -201,6 +201,31 @@ func InsertRouterRegistration(routerFile string, snippet string) (string, bool, 
 // RouterMarker 路由文件中的插入标记。
 const RouterMarker = "// ---- gen crud registration marker ----"
 
+// InsertAutoMigrate 将模型登记插入 cmd/server/main.go 的 db.AutoMigrate(...) 块内。
+// 已存在时返回 changed=false（幂等）。
+func InsertAutoMigrate(mainFile, goTypeName string) (string, bool, error) {
+	content, err := os.ReadFile(mainFile)
+	if err != nil {
+		return "", false, err
+	}
+	src := string(content)
+	entry := "&model." + goTypeName + "{},"
+	if strings.Contains(src, entry) {
+		return src, false, nil // 已登记
+	}
+	idx := strings.Index(src, "db.AutoMigrate(")
+	if idx < 0 {
+		return src, false, fmt.Errorf("db.AutoMigrate not found in %s", mainFile)
+	}
+	nl := strings.Index(src[idx:], "\n")
+	if nl < 0 {
+		return src, false, fmt.Errorf("malformed AutoMigrate block in %s", mainFile)
+	}
+	insertAt := idx + nl + 1
+	out := src[:insertAt] + "\t\t" + entry + "\n" + src[insertAt:]
+	return out, true, nil
+}
+
 func mustTemplate(path string) *template.Template {
 	content, err := templatesFS.ReadFile(path)
 	if err != nil {

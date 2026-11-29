@@ -6,6 +6,8 @@ import (
 	"os/exec"
 
 	"github.com/spf13/cobra"
+
+	"github.com/rapidgo/rapidgo"
 )
 
 func execLookPath(name string) (string, error) {
@@ -36,7 +38,7 @@ func NewVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "显示版本",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("rapidgo v0.1.0")
+			fmt.Println("rapidgo " + rapidgo.Version)
 		},
 	}
 }

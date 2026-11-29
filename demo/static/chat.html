@@ -52,7 +52,7 @@
   </div>
 </div>
 <script>
-var ws = null, myUid = '', myRoom = '';
+var ws = null, myUid = '', myRoom = '', pingTimer = null;
 
 function el(id) { return document.getElementById(id); }
 function setStatus(s) { el('status').textContent = s; }
@@ -89,9 +89,15 @@ function connect() {
   ws.onopen = function () {
     setStatus('已连接');
     sendFrame({ type: 'join', room: myRoom });
+    // 应用层心跳：保持在线状态续期
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = setInterval(function () {
+      if (ws && ws.readyState === 1) sendFrame({ type: 'ping' });
+    }, 30000);
   };
   ws.onclose = function () {
     setStatus('已断开，3 秒后重连…');
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     setTimeout(connect, 3000);
   };
   ws.onerror = function () { setStatus('连接异常'); };

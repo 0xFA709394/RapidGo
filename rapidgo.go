@@ -37,7 +37,14 @@ type App struct {
 
 type Option func(*App) error
 
+// Version 框架版本号（发布时更新；可用 ldflags 注入 GitCommit）。
+const Version = "0.2.0"
+
+// GitCommit 构建时通过 -ldflags 注入。
+var GitCommit string
+
 // New 创建 App。WithConfig/WithConfigFile 之外的组件需通过 Register 注册。
+// 生产环境（app.env=prod）自动执行严格配置校验，安全项缺失时启动失败。
 func New(opts ...Option) (*App, error) {
 	a := &App{
 		cfg:         config.Default(),
@@ -48,8 +55,19 @@ func New(opts ...Option) (*App, error) {
 			return nil, err
 		}
 	}
+	if err := a.cfg.Validate(a.cfg.App.Env == "prod"); err != nil {
+		return nil, err
+	}
 	if a.log == nil {
-		a.log = logx.New(logx.Options{Level: a.cfg.Log.Level, Format: a.cfg.Log.Format})
+		a.log = logx.New(logx.Options{
+			Level:      a.cfg.Log.Level,
+			Format:     a.cfg.Log.Format,
+			Output:     a.cfg.Log.Output,
+			MaxSizeMB:  a.cfg.Log.MaxSizeMB,
+			MaxBackups: a.cfg.Log.MaxBackups,
+			MaxAgeDays: a.cfg.Log.MaxAgeDays,
+			Compress:   a.cfg.Log.Compress,
+		})
 	}
 	return a, nil
 }
@@ -141,6 +159,8 @@ func (a *App) Run(ctx context.Context) error {
 	a.log.Info("app started",
 		"name", a.cfg.App.Name,
 		"env", a.cfg.App.Env,
+		"version", Version,
+		"commit", GitCommit,
 		"components", fmt.Sprintf("%v", names),
 	)
 

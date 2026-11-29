@@ -1,5 +1,6 @@
 // Package logx 提供基于标准库 log/slog 的结构化日志封装。
-// 支持 console/json 两种输出格式、级别控制、组件级 logger 与请求上下文传递。
+// 支持 console/json 两种输出格式、级别控制、文件输出与按大小/时间轮转
+// （lumberjack）、组件级 logger 与请求上下文传递。
 package logx
 
 import (
@@ -8,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 // Options 日志配置项，与 config.Log 对应。
@@ -16,9 +19,19 @@ type Options struct {
 	Level string `yaml:"level"`
 	// Format 输出格式：console（文本）| json，默认 console。
 	Format string `yaml:"format"`
+	// Output 输出目标：stdout（默认）或文件路径（自动按大小轮转）。
+	Output string `yaml:"output"`
+	// MaxSizeMB 单文件上限（MB），默认 100。
+	MaxSizeMB int `yaml:"max_size_mb"`
+	// MaxBackups 保留的历史文件数，默认 7。
+	MaxBackups int `yaml:"max_backups"`
+	// MaxAgeDays 历史文件保留天数，0=永久。
+	MaxAgeDays int `yaml:"max_age_days"`
+	// Compress 是否压缩历史文件。
+	Compress bool `yaml:"compress"`
 }
 
-// New 创建根 logger，输出到 stdout。
+// New 创建根 logger；Output 为空或 "stdout" 时输出到标准输出。
 func New(opts Options) *slog.Logger {
 	if opts.Level == "" {
 		opts.Level = "info"
@@ -26,17 +39,47 @@ func New(opts Options) *slog.Logger {
 	if opts.Format == "" {
 		opts.Format = "console"
 	}
+
+	var w *os.File
+	if opts.Output == "" || opts.Output == "stdout" {
+		w = os.Stdout
+	} else {
+		w = nil // 文件由 lumberjack 管理 writer
+	}
 	hopts := &slog.HandlerOptions{
 		Level:       parseLevel(opts.Level),
 		ReplaceAttr: replaceAttr,
 	}
+
 	var h slog.Handler
-	if opts.Format == "json" {
-		h = slog.NewJSONHandler(os.Stdout, hopts)
+	if opts.Output != "" && opts.Output != "stdout" {
+		lj := &lumberjack.Logger{
+			Filename:   opts.Output,
+			MaxSize:    maxValue(opts.MaxSizeMB, 100),
+			MaxBackups: maxValue(opts.MaxBackups, 7),
+			MaxAge:     opts.MaxAgeDays,
+			Compress:   opts.Compress,
+			LocalTime:  true,
+		}
+		h = newHandler(lj, opts.Format, hopts)
 	} else {
-		h = slog.NewTextHandler(os.Stdout, hopts)
+		h = newHandler(w, opts.Format, hopts)
 	}
 	return slog.New(h)
+}
+
+func newHandler(w interface{ Write([]byte) (int, error) }, format string, hopts *slog.HandlerOptions) slog.Handler {
+	if format == "json" {
+		return slog.NewJSONHandler(w, hopts)
+	}
+	return slog.NewTextHandler(w, hopts)
+}
+
+func maxValue(v, def int) int {
+	if v <= 0 {
+		return def
+	}
+	return v
 }
 
 func parseLevel(s string) slog.Level {

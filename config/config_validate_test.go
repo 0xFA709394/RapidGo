@@ -1,0 +1,92 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func devConfig() *Config {
+	return Default()
+}
+
+func TestValidateDevPasses(t *testing.T) {
+	if err := devConfig().Validate(false); err != nil {
+		t.Fatalf("dev default should pass: %v", err)
+	}
+}
+
+func TestValidateStrictRequiresJWT(t *testing.T) {
+	cfg := devConfig()
+	cfg.App.Env = "prod"
+	err := cfg.Validate(true)
+	if err == nil {
+		t.Fatal("prod without jwt.secret should fail")
+	}
+	if !strings.Contains(err.Error(), "jwt.secret") {
+		t.Fatalf("should mention jwt.secret: %v", err)
+	}
+}
+
+func TestValidateStrictIMQueryAuth(t *testing.T) {
+	cfg := devConfig()
+	cfg.JWT.Secret = "x"
+	cfg.IM.Enabled = true
+	cfg.IM.AuthMode = "query"
+	err := cfg.Validate(true)
+	if err == nil || !strings.Contains(err.Error(), "auth_mode") {
+		t.Fatalf("prod query auth should be rejected: %v", err)
+	}
+}
+
+func TestValidateKafkaBrokers(t *testing.T) {
+	cfg := devConfig()
+	cfg.MQ.Driver = "kafka"
+	err := cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "brokers") {
+		t.Fatalf("kafka without brokers should fail: %v", err)
+	}
+	cfg.MQ.Brokers = []string{"b:9092"}
+	if err := cfg.Validate(false); err != nil {
+		t.Fatalf("kafka with brokers should pass: %v", err)
+	}
+}
+
+func TestValidateTLSAndTrace(t *testing.T) {
+	cfg := devConfig()
+	cfg.HTTP.TLS.CertFile = "/tmp/cert.pem"
+	err := cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "cert_file") {
+		t.Fatalf("partial tls should fail: %v", err)
+	}
+
+	cfg.HTTP.TLS.KeyFile = "/tmp/key.pem"
+	cfg.Trace.Enabled = true
+	err = cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "trace.endpoint") {
+		t.Fatalf("trace without endpoint should fail: %v", err)
+	}
+}
+
+func TestValidateBadEnum(t *testing.T) {
+	cfg := devConfig()
+	cfg.App.Env = "staging9"
+	cfg.Log.Format = "xml"
+	err := cfg.Validate(false)
+	if err == nil {
+		t.Fatal("bad enums should fail")
+	}
+	if !strings.Contains(err.Error(), "app.env") || !strings.Contains(err.Error(), "log.format") {
+		t.Fatalf("should mention both fields: %v", err)
+	}
+}
+
+func TestValidateSlowQueryDefault(t *testing.T) {
+	cfg := devConfig()
+	if cfg.DB.SlowQueryThreshold != 200*time.Millisecond {
+		t.Fatalf("slow query default: %v", cfg.DB.SlowQueryThreshold)
+	}
+	if cfg.IM.MsgRate != 10 || cfg.HTTP.MetricsEnabled != true {
+		t.Fatalf("new defaults not set: %+v %+v", cfg.IM, cfg.HTTP)
+	}
+}
