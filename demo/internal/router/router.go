@@ -60,13 +60,17 @@ func Register(r *httpx.Router, deps Deps) {
 
 	api := r.Group("/api/v1")
 
-	// 受 JWT 保护的路由示例：
-	// authed := api.Group("", middleware.JWT(deps.Cfg.JWT.Secret))
+	auth := handler.NewAuthHandler(deps.Cfg.JWT)
+	auth.RegisterLogin(api) // 登录端点（公开）
+
+	// 受 JWT 保护的路由
+	authed := api.Group("", middleware.JWT(deps.Cfg.JWT.Secret))
+	auth.RegisterProtected(authed)
 
 	// ---- gen crud registration marker ----
 	// order CRUD
 	handler.NewOrderHandler(deps.DB).Register(api)
 
 	// 用户 CRUD（示例）
-	handler.NewUserHandler(deps.DB).Register(api)
+	handler.NewUserHandler(deps.DB).Register(authed)
 }

@@ -89,6 +89,39 @@ func (s *OrderServer) ListOrders(ctx context.Context, req *pb.ListOrdersRequest)
 	return resp, nil
 }
 
+// StreamOrders 服务端流：分批遍历全部订单持续推送。
+func (s *OrderServer) StreamOrders(req *pb.StreamOrdersRequest, stream pb.OrderService_StreamOrdersServer) error {
+	batch := int(req.Batch)
+	if batch <= 0 {
+		batch = 50
+	}
+	if batch > 200 {
+		batch = 200
+	}
+	lastID := uint64(0)
+	for {
+		var list []model.Order
+		q := s.db.WithContext(stream.Context()).
+			Where("id > ?", lastID).
+			Order("id ASC").Limit(batch)
+		if err := q.Find(&list).Error; err != nil {
+			return status.Error(codes.Internal, "stream query failed")
+		}
+		if len(list) == 0 {
+			return nil
+		}
+		for i := range list {
+			if err := stream.Send(toPB(&list[i])); err != nil {
+				return err
+			}
+			lastID = uint64(list[i].ID)
+		}
+		if len(list) < batch {
+			return nil // 末批
+		}
+	}
+}
+
 // CancelOrder 取消订单（幂等：已取消直接返回成功）。
 func (s *OrderServer) CancelOrder(ctx context.Context, req *pb.CancelOrderRequest) (*emptypb.Empty, error) {
 	res := s.db.WithContext(ctx).Model(&model.Order{}).

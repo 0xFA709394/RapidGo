@@ -361,3 +361,84 @@ func TestIMAdminRoutes(t *testing.T) {
 		t.Fatalf("online conns: %d", body2.Data.Conns)
 	}
 }
+
+func TestIMPrivateOfflineSync(t *testing.T) {
+	_, ts := newIM(t, true) // 启用历史落库
+
+	// alice 连接后断开（离线）
+	alice1 := dialIM(t, ts, "alice")
+	_ = alice1.WriteJSON(imMessage{Type: im.TypePing})
+	readMsg(t, alice1, 2*time.Second) // pong
+	_ = alice1.Close()
+	time.Sleep(150 * time.Millisecond)
+
+	// bob 向离线的 alice 发私聊
+	bob := dialIM(t, ts, "bob")
+	_ = bob.WriteJSON(imMessage{Type: im.TypePing})
+	readMsg(t, bob, 2*time.Second) // pong
+	content, _ := json.Marshal(im.ChatPayload{Content: "offline msg"})
+	_ = bob.WriteJSON(imMessage{Type: im.TypeChat, To: "alice", Data: content})
+	ack := readMsg(t, bob, 2*time.Second)
+	var ackData map[string]any
+	if err := json.Unmarshal(ack.Data, &ackData); err != nil {
+		t.Fatal(err)
+	}
+	if ackData["delivered_local"] != false {
+		t.Fatalf("alice offline: delivered_local should be false: %+v", ackData)
+	}
+
+	// alice 重新连接 -> sync 帧收到离线私聊
+	alice2 := dialIM(t, ts, "alice")
+	m := readMsg(t, alice2, 3*time.Second)
+	if m.Type != im.TypeSync {
+		t.Fatalf("expected private sync on connect, got %s", m.Type)
+	}
+	var sp im.SyncPayload
+	if err := json.Unmarshal(m.Data, &sp); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, msg := range sp.Messages {
+		if msg.From == "bob" && msg.To == "alice" {
+			var p im.ChatPayload
+			_ = json.Unmarshal([]byte(msg.Payload), &p)
+			if p.Content == "offline msg" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("offline private message not in sync: %+v", sp.Messages)
+	}
+}
+
+func newIMDebug(t *testing.T, withStore bool) (*im.Server, *httptest.Server) {
+	t.Helper()
+	bus := mq.NewMemoryBus(nil)
+	opts := []im.Option{}
+	if withStore {
+		db, err := orm.Open(config.DB{
+			Enabled: true, Driver: "sqlite",
+			DSN:         filepath.Join(t.TempDir(), "im-debug.db"),
+			AutoMigrate: true,
+		}, slog.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AutoMigrate(&im.StoredMessage{}).Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Stop(context.Background()) })
+		opts = append(opts, im.WithStore(im.NewGORMMessageStore(db.DB)))
+	}
+	cfg := config.IM{Enabled: true, Path: "/im/ws", History: withStore, MaxHistoryPerRoom: 50}
+	srv := im.NewServer(cfg, bus, slog.Default(), opts...)
+	ctx := context.Background()
+	if err := srv.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Stop(ctx) })
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return srv, ts
+}

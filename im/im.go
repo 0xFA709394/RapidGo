@@ -249,6 +249,23 @@ func (s *Server) onConnect(c *wsx.Conn) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = s.presence.SetOnline(ctx, c.UserID, s.nodeID, presenceTTL)
+
+	// 私聊离线同步：拉取与该用户相关的最近私聊消息
+	if s.cfg.History && s.store != nil {
+		sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer scancel()
+		limit := s.cfg.MaxHistoryPerRoom
+		if limit <= 0 {
+			limit = 50
+		}
+		if msgs, err := s.store.FetchPrivate(sctx, c.UserID, limit); err != nil {
+			s.log.Error("fetch private history", "user", c.UserID, "err", err)
+		} else if len(msgs) > 0 {
+			c.SendJSON(wsx.Message{Type: TypeSync, Ts: time.Now().UnixMilli(),
+				Data: mustJSON(SyncPayload{Room: "", Messages: msgs})})
+		}
+	}
+
 	if s.metrics != nil {
 		s.metrics.SetWSConns(s.hub.OnlineCount())
 	}
@@ -322,6 +339,10 @@ func (h serverHandler) OnDisconnect(c *wsx.Conn, rooms []string) {
 func (s *Server) handleJoin(c *wsx.Conn, msg wsx.Message) {
 	if msg.Room == "" {
 		s.sendError(c, "", errorsx.New(errorsx.CodeBadRequest, "room required"))
+		return
+	}
+	if s.cfg.MaxRoomMembers > 0 && s.hub.RoomCount(msg.Room) >= s.cfg.MaxRoomMembers {
+		s.sendError(c, msg.Room, errorsx.New(errorsx.CodeTooManyRequests, "room is full"))
 		return
 	}
 	s.hub.JoinRoom(c, msg.Room)
@@ -411,8 +432,17 @@ func (s *Server) handleChat(c *wsx.Conn, msg wsx.Message) {
 	s.publishFanout(msg.Room, deliver, c.ID)
 }
 
-// handlePrivateChat 私聊：直投目标用户（本地 SendToUser + 总线定向扇出），
-// 不落库不进房间。接收方离线时 ack 返回 delivered=false。
+// privateRoom 合成私聊房间名：按字典序拼接双方（去重查询用）。
+func privateRoom(a, b string) string {
+	if a > b {
+		a, b = b, a
+	}
+	return "p:" + a + ":" + b
+}
+
+// handlePrivateChat 私聊：落库（合成房间）→ 直投目标用户（本地 SendToUser +
+// 总线定向扇出）。接收方离线时 ack 返回 delivered_local=false，消息保留在
+// 私聊历史中，接收者下次连接时通过 sync 帧拉取。
 func (s *Server) handlePrivateChat(c *wsx.Conn, msg wsx.Message) {
 	if msg.To == c.UserID {
 		s.sendError(c, "", errorsx.New(errorsx.CodeBadRequest, "cannot message yourself"))
@@ -425,6 +455,26 @@ func (s *Server) handlePrivateChat(c *wsx.Conn, msg wsx.Message) {
 		From: c.UserID,
 		Ts:   time.Now().UnixMilli(),
 		Data: mustJSON(MessageData{ID: id, From: c.UserID, Payload: msg.Data, Ts: time.Now().UnixMilli()}),
+	}
+
+	// 私聊历史（离线可拉取）
+	if s.cfg.History && s.store != nil {
+		stored := &StoredMessage{
+			ID:        id,
+			Room:      privateRoom(c.UserID, msg.To),
+			From:      c.UserID,
+			To:        msg.To,
+			Payload:   string(msg.Data),
+			CreatedAt: time.Now(),
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := s.store.Save(ctx, stored); err != nil {
+			cancel()
+			s.log.Error("save private message", "err", err)
+			s.sendError(c, "", errorsx.Wrap(err, errorsx.CodeDB, "save failed"))
+			return
+		}
+		cancel()
 	}
 
 	deliveredLocal := s.hub.SendToUser(msg.To, mustJSON(deliver)) > 0

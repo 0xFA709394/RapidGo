@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.4.0（2026-11-29）
+
+### 新增
+- **JWT 完整登录流程**：demo 内置 login 端点（签发 token）+ 受保护路由组
+  （users CRUD 移入 JWT 保护，`/api/v1/me` 返回当前身份），
+  无 token 访问返回 40100。
+- **IM 私聊离线消息**：私聊落库（合成房间 `p:<双方>`，接收者列
+  recipient——避开 SQLite 保留字），接收者下次连接时经 `sync` 帧拉取
+  最近私聊历史；ack 携带 `delivered_local` / `recipient_online`。
+- **gRPC 服务端流**：`StreamOrders` 分批遍历推送（batch 上限 200），
+  客户端流式消费验证；proto 与 examples/grpc 同步更新。
+- **集成测试基建**：`docker-compose.yml`（MySQL 8 / Redis 7 / Kafka KRaft）、
+  `integration/` 环境门控测试（`RAPIDGO_IT_*` 未设置自动跳过）、
+  Makefile `integration` / `integration-down` 目标。
+- **Makefile**：`cover`（覆盖率报告）、`release`（ldflags 注入 GitCommit）目标。
+
+### 加固
+- `App.Register` 重复组件名告警；IM 房间人数上限（`im.max_room_members`）。
+
 ## v0.3.0（2026-11-29）
 
 ### 新增

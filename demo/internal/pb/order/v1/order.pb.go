@@ -343,6 +343,50 @@ func (x *CancelOrderRequest) GetId() uint64 {
 	return 0
 }
 
+type StreamOrdersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Batch         int32                  `protobuf:"varint,1,opt,name=batch,proto3" json:"batch,omitempty"` // 每批读取条数（默认 50，上限 200）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamOrdersRequest) Reset() {
+	*x = StreamOrdersRequest{}
+	mi := &file_order_v1_order_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamOrdersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamOrdersRequest) ProtoMessage() {}
+
+func (x *StreamOrdersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_v1_order_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamOrdersRequest.ProtoReflect.Descriptor instead.
+func (*StreamOrdersRequest) Descriptor() ([]byte, []int) {
+	return file_order_v1_order_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StreamOrdersRequest) GetBatch() int32 {
+	if x != nil {
+		return x.Batch
+	}
+	return 0
+}
+
 var File_order_v1_order_proto protoreflect.FileDescriptor
 
 const file_order_v1_order_proto_rawDesc = "" +
@@ -367,13 +411,16 @@ const file_order_v1_order_proto_rawDesc = "" +
 	"\x06orders\x18\x01 \x03(\v2\x0f.order.v1.OrderR\x06orders\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\"$\n" +
 	"\x12CancelOrderRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x04R\x02id2\x92\x02\n" +
+	"\x02id\x18\x01 \x01(\x04R\x02id\"+\n" +
+	"\x13StreamOrdersRequest\x12\x14\n" +
+	"\x05batch\x18\x01 \x01(\x05R\x05batch2\xd4\x02\n" +
 	"\fOrderService\x12<\n" +
 	"\vCreateOrder\x12\x1c.order.v1.CreateOrderRequest\x1a\x0f.order.v1.Order\x126\n" +
 	"\bGetOrder\x12\x19.order.v1.GetOrderRequest\x1a\x0f.order.v1.Order\x12G\n" +
 	"\n" +
 	"ListOrders\x12\x1b.order.v1.ListOrdersRequest\x1a\x1c.order.v1.ListOrdersResponse\x12C\n" +
-	"\vCancelOrder\x12\x1c.order.v1.CancelOrderRequest\x1a\x16.google.protobuf.EmptyB\x1eZ\x1cdemo/internal/pb/order/v1;pbb\x06proto3"
+	"\vCancelOrder\x12\x1c.order.v1.CancelOrderRequest\x1a\x16.google.protobuf.Empty\x12@\n" +
+	"\fStreamOrders\x12\x1d.order.v1.StreamOrdersRequest\x1a\x0f.order.v1.Order0\x01B\x1eZ\x1cdemo/internal/pb/order/v1;pbb\x06proto3"
 
 var (
 	file_order_v1_order_proto_rawDescOnce sync.Once
@@ -387,7 +434,7 @@ func file_order_v1_order_proto_rawDescGZIP() []byte {
 	return file_order_v1_order_proto_rawDescData
 }
 
-var file_order_v1_order_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_order_v1_order_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_order_v1_order_proto_goTypes = []any{
 	(*Order)(nil),                 // 0: order.v1.Order
 	(*CreateOrderRequest)(nil),    // 1: order.v1.CreateOrderRequest
@@ -395,22 +442,25 @@ var file_order_v1_order_proto_goTypes = []any{
 	(*ListOrdersRequest)(nil),     // 3: order.v1.ListOrdersRequest
 	(*ListOrdersResponse)(nil),    // 4: order.v1.ListOrdersResponse
 	(*CancelOrderRequest)(nil),    // 5: order.v1.CancelOrderRequest
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),         // 7: google.protobuf.Empty
+	(*StreamOrdersRequest)(nil),   // 6: order.v1.StreamOrdersRequest
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),         // 8: google.protobuf.Empty
 }
 var file_order_v1_order_proto_depIdxs = []int32{
-	6, // 0: order.v1.Order.created_at:type_name -> google.protobuf.Timestamp
+	7, // 0: order.v1.Order.created_at:type_name -> google.protobuf.Timestamp
 	0, // 1: order.v1.ListOrdersResponse.orders:type_name -> order.v1.Order
 	1, // 2: order.v1.OrderService.CreateOrder:input_type -> order.v1.CreateOrderRequest
 	2, // 3: order.v1.OrderService.GetOrder:input_type -> order.v1.GetOrderRequest
 	3, // 4: order.v1.OrderService.ListOrders:input_type -> order.v1.ListOrdersRequest
 	5, // 5: order.v1.OrderService.CancelOrder:input_type -> order.v1.CancelOrderRequest
-	0, // 6: order.v1.OrderService.CreateOrder:output_type -> order.v1.Order
-	0, // 7: order.v1.OrderService.GetOrder:output_type -> order.v1.Order
-	4, // 8: order.v1.OrderService.ListOrders:output_type -> order.v1.ListOrdersResponse
-	7, // 9: order.v1.OrderService.CancelOrder:output_type -> google.protobuf.Empty
-	6, // [6:10] is the sub-list for method output_type
-	2, // [2:6] is the sub-list for method input_type
+	6, // 6: order.v1.OrderService.StreamOrders:input_type -> order.v1.StreamOrdersRequest
+	0, // 7: order.v1.OrderService.CreateOrder:output_type -> order.v1.Order
+	0, // 8: order.v1.OrderService.GetOrder:output_type -> order.v1.Order
+	4, // 9: order.v1.OrderService.ListOrders:output_type -> order.v1.ListOrdersResponse
+	8, // 10: order.v1.OrderService.CancelOrder:output_type -> google.protobuf.Empty
+	0, // 11: order.v1.OrderService.StreamOrders:output_type -> order.v1.Order
+	7, // [7:12] is the sub-list for method output_type
+	2, // [2:7] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
 	2, // [2:2] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
@@ -427,7 +477,7 @@ func file_order_v1_order_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_order_v1_order_proto_rawDesc), len(file_order_v1_order_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

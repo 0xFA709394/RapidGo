@@ -205,6 +205,7 @@ type IM struct {
 	MaxConns          int    `yaml:"max_conns"`            // 全局连接上限，0=不限
 	MaxConnsPerUser   int    `yaml:"max_conns_per_user"`   // 单用户连接上限，0=不限
 	MsgRate           int    `yaml:"msg_rate"`             // 单用户每秒上行消息上限，0=不限
+	MaxRoomMembers    int    `yaml:"max_room_members"`     // 单房间成员上限，0=不限
 }
 
 type Trace struct {

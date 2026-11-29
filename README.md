@@ -53,11 +53,12 @@ go run ./cmd/server
 
 | 能力 | 地址 |
 |---|---|
-| REST API（用户 CRUD 示例） | http://127.0.0.1:8080/api/v1/users |
+| 登录（admin / admin123） | `POST /api/v1/login` → Bearer token |
+| 用户 CRUD（受 JWT 保护） | http://127.0.0.1:8080/api/v1/users |
 | liveness / readiness | http://127.0.0.1:8080/healthz · /readyz |
 | Prometheus 指标 | http://127.0.0.1:8080/metrics |
 | IM 聊天演示页 | http://127.0.0.1:8080/chat.html |
-| gRPC health（配置开启后） | :9090 |
+| gRPC OrderService（含流式） | :9090（`go run ./cmd/grpcclient` 演示） |
 
 生成业务代码：
 
@@ -146,8 +147,10 @@ IM 客户端协议（WebSocket JSON）：
 
 ```jsonc
 {"type":"join","room":"lobby"}                       // 进房（服务端回 ack，并 sync 历史）
-{"type":"chat","room":"lobby","data":{"content":"hi"}} // 发消息（服务端回 ack，房间广播 message）
-// 服务端下发：message / presence / sync / ack / error / bye
+{"type":"chat","room":"lobby","data":{"content":"hi"}} // 房间消息（服务端回 ack，房间广播 message）
+{"type":"chat","to":"bob","data":{"content":"psst"}}   // 私聊：直投+总线定向扇出，离线可经 sync 拉取
+{"type":"ping"}                                        // 心跳（presence 续期）
+// 服务端下发：message / presence / sync / ack / pong / error / bye
 ```
 
 横向扩容：IM 各节点订阅 `im.fanout` 总线主题（kafka 无消费组广播位点），
@@ -174,8 +177,13 @@ grpcServer.Register(func(gs *grpc.Server) {
 
 ```bash
 go test ./... -race       # 框架全部包（含 IM 双节点、WS、HTTP 端到端单测）
+make cover                # 覆盖率报告
+
+# 真实基础设施集成测试（MySQL/Redis/Kafka）
+docker compose up -d
+make integration          # 环境变量门控，未启动基础设施自动跳过
 ```
 
 ## 版本
 
-v0.2.0（Go >= 1.22）
+v0.4.0（Go >= 1.22）

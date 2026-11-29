@@ -13,6 +13,8 @@ service OrderService {
   rpc GetOrder(GetOrderRequest) returns (Order);
   rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
   rpc CancelOrder(CancelOrderRequest) returns (google.protobuf.Empty);
+  // 服务端流：按批次大小持续推送订单，直到没有更多数据。
+  rpc StreamOrders(StreamOrdersRequest) returns (stream Order);
 }
 
 message Order {
@@ -44,4 +46,8 @@ message ListOrdersResponse {
 
 message CancelOrderRequest {
   uint64 id = 1;
+}
+
+message StreamOrdersRequest {
+  int32 batch = 1; // 每批读取条数（默认 50，上限 200）
 }

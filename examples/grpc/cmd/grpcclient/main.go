@@ -53,5 +53,21 @@ func main() {
 	_, err = c.GetOrder(ctx, &pb.GetOrderRequest{Id: 99999})
 	fmt.Println("not-found error:", err)
 
+	// 服务端流式调用
+	stream, err := c.StreamOrders(ctx, &pb.StreamOrdersRequest{Batch: 10})
+	if err != nil {
+		log.Fatal("stream:", err)
+	}
+	count := 0
+	for {
+		o, err := stream.Recv()
+		if err != nil {
+			break // io.EOF 正常结束
+		}
+		count++
+		_ = o
+	}
+	fmt.Printf("streamed orders: %d\n", count)
+
 	fmt.Println("GRPC-E2E-OK")
 }

@@ -117,11 +117,20 @@ func WithShutdownTimeout(d time.Duration) Option {
 	}
 }
 
-// Register 注册组件（启动顺序即注册顺序）。
+// Register 注册组件（启动顺序即注册顺序）。重复的组件名会记录告警
+// （同名不影响运行，但通常意味着装配笔误）。
 func (a *App) Register(comps ...Component) {
 	for _, c := range comps {
 		if c == nil {
 			continue
+		}
+		if a.log != nil {
+			for _, existing := range a.comps {
+				if existing.Name() == c.Name() {
+					a.log.Warn("duplicate component name", "name", c.Name())
+					break
+				}
+			}
 		}
 		a.comps = append(a.comps, c)
 	}

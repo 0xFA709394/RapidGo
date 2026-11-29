@@ -23,6 +23,28 @@ fmt:
 bench:
 	go test ./httpx/ -bench . -benchmem -run xxx -count=1
 
+# 覆盖率报告
+cover:
+	go test ./... -count=1 -coverprofile=coverage.out
+	go tool cover -func=coverage.out | tail -1
+
+# 真实基础设施集成测试（需先 docker compose up -d）
+integration:
+	docker compose up -d
+	@until docker compose ps --format json | grep -q healthy; do sleep 2; done || true
+	RAPIDGO_IT_MYSQL_DSN="root:rapidgo@tcp(127.0.0.1:13306)/rapidgo_it?parseTime=true" \
+	RAPIDGO_IT_REDIS_ADDR="127.0.0.1:16379" \
+	RAPIDGO_IT_KAFKA_BROKERS="127.0.0.1:19092" \
+	go test -tags integration ./integration/ -count=1 -v
+
+integration-down:
+	docker compose down
+
+# 发布构建（注入版本信息）
+release:
+	go build -ldflags "-s -w -X github.com/rapidgo/rapidgo.GitCommit=$$(git rev-parse --short HEAD 2>/dev/null)" -o bin/rapidgo ./cmd/rapidgo
+	@echo "built bin/rapidgo"
+
 # 重新生成 demo 工程（含 gRPC 业务示例，用于端到端验证；需 buf + protoc-gen-go[-grpc]）
 demo: build
 	rm -rf demo

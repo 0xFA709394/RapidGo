@@ -33,3 +33,31 @@ src = src.replace('''	"demo/internal/model"
 
 open(main_go, "w").write(src)
 print("grpc wired:", main_go)
+
+# ---- JWT 登录流程（demo 特有）：auth 处理器 + 路由重组 ----
+import os
+
+auth_src = open("examples/demo-extras/internal/handler/auth.go").read()
+os.makedirs("demo/internal/handler", exist_ok=True)
+open("demo/internal/handler/auth.go", "w").write(auth_src)
+
+router_file = "demo/internal/router/router.go"
+rsrc = open(router_file).read()
+old = '''	// 受 JWT 保护的路由示例：
+	// authed := api.Group("", middleware.JWT(deps.Cfg.JWT.Secret))
+'''
+new = '''	auth := handler.NewAuthHandler(deps.Cfg.JWT)
+	auth.RegisterLogin(api) // 登录端点（公开）
+
+	// 受 JWT 保护的路由
+	authed := api.Group("", middleware.JWT(deps.Cfg.JWT.Secret))
+	auth.RegisterProtected(authed)
+'''
+if old in rsrc:
+    rsrc = rsrc.replace(old, new)
+# users CRUD 移入受保护组
+rsrc = rsrc.replace("handler.NewUserHandler(deps.DB).Register(api)",
+                    "handler.NewUserHandler(deps.DB).Register(authed)")
+assert "RegisterLogin" in rsrc, "auth wiring failed"
+open(router_file, "w").write(rsrc)
+print("auth wired")
