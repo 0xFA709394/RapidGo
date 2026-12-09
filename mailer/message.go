@@ -11,6 +11,7 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net/mail"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,9 +36,12 @@ type Message struct {
 	To          []string
 	Cc          []string
 	Bcc         []string
+	ReplyTo     string
+	MessageID   string
 	Subject     string
 	Text        string
 	HTML        string
+	Headers     map[string]string
 	Attachments []Attachment
 }
 
@@ -77,12 +81,30 @@ func prepareMessage(message Message, defaultFrom string) (preparedMessage, error
 	if message.Text == "" && message.HTML == "" {
 		return preparedMessage{}, errors.New("mailer: text or html body required")
 	}
+	var replyTo *mail.Address
+	if message.ReplyTo != "" {
+		replyTo, err = parseAddress(message.ReplyTo)
+		if err != nil {
+			return preparedMessage{}, fmt.Errorf("mailer: invalid reply-to address: %w", err)
+		}
+	}
+	messageID, err := normalizeMessageID(message.MessageID)
+	if err != nil {
+		return preparedMessage{}, err
+	}
+	headers, err := normalizeHeaders(message.Headers)
+	if err != nil {
+		return preparedMessage{}, err
+	}
 
 	var data bytes.Buffer
 	writeHeader := func(key, value string) {
 		fmt.Fprintf(&data, "%s: %s\r\n", key, value)
 	}
 	writeHeader("From", fromAddress.String())
+	if replyTo != nil {
+		writeHeader("Reply-To", replyTo.String())
+	}
 	if len(toHeaders) > 0 {
 		writeHeader("To", strings.Join(toHeaders, ", "))
 	}
@@ -91,7 +113,13 @@ func prepareMessage(message Message, defaultFrom string) (preparedMessage, error
 	}
 	writeHeader("Subject", mime.QEncoding.Encode("UTF-8", message.Subject))
 	writeHeader("Date", time.Now().Format(time.RFC1123Z))
+	if messageID != "" {
+		writeHeader("Message-ID", messageID)
+	}
 	writeHeader("MIME-Version", "1.0")
+	for _, header := range headers {
+		writeHeader(header.name, header.value)
+	}
 	mixedBoundary := ""
 	if len(message.Attachments) > 0 {
 		mixedBoundary = "rapidgo-mixed-" + uuid.NewString()
@@ -136,6 +164,65 @@ func prepareMessage(message Message, defaultFrom string) (preparedMessage, error
 		}
 	}
 	return preparedMessage{from: fromAddress.Address, recipients: recipients, data: data.Bytes()}, nil
+}
+
+type messageHeader struct {
+	name  string
+	value string
+}
+
+func normalizeMessageID(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return "", errors.New("mailer: invalid Message-ID")
+	}
+	hasOpen, hasClose := strings.HasPrefix(value, "<"), strings.HasSuffix(value, ">")
+	if hasOpen != hasClose {
+		return "", errors.New("mailer: invalid Message-ID")
+	}
+	if !hasOpen {
+		value = "<" + value + ">"
+	}
+	if len(value) < 3 {
+		return "", errors.New("mailer: invalid Message-ID")
+	}
+	inner := value[1 : len(value)-1]
+	if strings.ContainsAny(inner, " \t\r\n<>") {
+		return "", errors.New("mailer: invalid Message-ID")
+	}
+	return value, nil
+}
+
+func normalizeHeaders(input map[string]string) ([]messageHeader, error) {
+	reserved := map[string]bool{
+		"from": true, "to": true, "cc": true, "bcc": true, "reply-to": true,
+		"message-id": true, "subject": true, "date": true, "mime-version": true,
+		"content-type": true, "content-transfer-encoding": true,
+	}
+	headers := make([]messageHeader, 0, len(input))
+	seen := map[string]bool{}
+	for name, value := range input {
+		if name == "" || strings.ContainsAny(value, "\r\n\x00") {
+			return nil, errors.New("mailer: invalid custom header")
+		}
+		for _, char := range name {
+			if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '-' {
+				continue
+			}
+			return nil, errors.New("mailer: invalid custom header name")
+		}
+		normalized := strings.ToLower(name)
+		if reserved[normalized] || seen[normalized] {
+			return nil, errors.New("mailer: duplicate or reserved custom header")
+		}
+		seen[normalized] = true
+		headers = append(headers, messageHeader{name: name, value: value})
+	}
+	sort.Slice(headers, func(i, j int) bool { return strings.ToLower(headers[i].name) < strings.ToLower(headers[j].name) })
+	return headers, nil
 }
 
 func writeBodyPart(data *bytes.Buffer, boundary, contentType, body string) {

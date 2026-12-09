@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **邮件扩展 Header**：Message 支持 Reply-To、Message-ID 和自定义 Header，保留地址校验、
+  标准字段防覆盖、重复检测及 Header 注入防护。
 - **HTTP Client 响应元数据**：DoRawResponse 返回 2xx 状态、Header 与原始 Body，HTTPError
   同步保留响应 Header，支持 ETag、Location、Retry-After 等协议字段。
 - **HTTP Client 重定向策略**：Options.CheckRedirect 支持禁止或限制跳转，3xx 保持统一

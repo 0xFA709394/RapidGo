@@ -46,6 +46,29 @@ Message.From 可覆盖默认 From。
 Bcc 只参与 SMTP RCPT，不会写入邮件头。Subject 和地址中的换行会被拒绝，防止 Header
 注入。至少需要一位收件人，以及非空 Text 或 HTML。
 
+## Reply-To、Message-ID 与自定义 Header
+
+客服回复、退信处理和退订链接可使用扩展字段：
+
+```go
+err := sender.Send(ctx, mailer.Message{
+    To:       []string{"alice@example.com"},
+    ReplyTo:  "Support <support@example.com>",
+    MessageID: "message-42@example.com",
+    Subject:  "Hello",
+    Text:     "body",
+    Headers: map[string]string{
+        "List-Unsubscribe": "<https://example.com/unsubscribe>",
+        "X-Priority": "1",
+    },
+})
+```
+
+Reply-To 只写入邮件头，不会加入 SMTP 信封收件人。MessageID 可写 id@domain 或完整
+`<id@domain>`，缺少一侧括号、空白或换行会被拒绝。自定义 Header 按名称排序输出，字段名
+仅允许字母、数字和连字符，值禁止 CR/LF/NUL；From、To、Subject、Content-Type 等标准字段
+以及大小写不同的重复字段不能通过 Headers 覆盖。
+
 ## 异步与重试
 
 SMTP 网络错误会直接返回。Send 自带 10 秒默认超时，Context 取消会中断连接、TLS
