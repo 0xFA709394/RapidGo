@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/rapidgo/rapidgo/errorsx"
@@ -33,6 +34,38 @@ func (r *Repo[T]) Upsert(ctx context.Context, m *T, conflictColumns, updateColum
 		return errorsx.Wrap(err, errorsx.CodeDB, "upsert failed")
 	}
 	return nil
+}
+
+// UpsertBatch 在单个事务中批量插入或按唯一约束更新，任一项失败时整批回滚。
+// 空切片直接成功，nil 元素及列配置错误返回 CodeValidation。
+func (r *Repo[T]) UpsertBatch(ctx context.Context, items []*T, conflictColumns, updateColumns []string) error {
+	if len(items) == 0 {
+		return nil
+	}
+	if !validUpsertColumns(conflictColumns) {
+		return errorsx.New(errorsx.CodeValidation, "upsert conflict columns are required")
+	}
+	if !validUpsertColumns(updateColumns) {
+		return errorsx.New(errorsx.CodeValidation, "upsert update columns are required")
+	}
+	for _, item := range items {
+		if item == nil {
+			return errorsx.New(errorsx.CodeValidation, "upsert batch contains nil model")
+		}
+	}
+	columns := make([]clause.Column, len(conflictColumns))
+	for i, name := range conflictColumns {
+		columns[i].Name = name
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   columns,
+			DoUpdates: clause.AssignmentColumns(updateColumns),
+		}).Create(&items).Error; err != nil {
+			return errorsx.Wrap(err, errorsx.CodeDB, "batch upsert failed")
+		}
+		return nil
+	})
 }
 
 func validUpsertColumns(columns []string) bool {

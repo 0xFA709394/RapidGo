@@ -150,6 +150,19 @@ err := repo.Upsert(ctx, user, []string{"email"}, []string{"name", "status"})
 邮箱冲突时只修改 name 和 status，不会覆盖整行。两组列均不能为空或包含空白项，模型
 不能为 nil，参数错误返回 CodeValidation。
 
+多条初始化、同步或导入数据使用 UpsertBatch：
+
+```go
+users := []*model.User{
+    {Email: "a@example.com", Name: "alice"},
+    {Email: "b@example.com", Name: "bob"},
+}
+err := repo.UpsertBatch(ctx, users, []string{"email"}, []string{"name"})
+```
+
+UpsertBatch 在单个事务中执行，任一项失败整批回滚；空切片直接成功，nil 元素在写入前
+返回 CodeValidation。批量大小仍应结合数据库参数上限控制，超大数据集应分批提交。
+
 冲突列必须有匹配的数据库 UNIQUE 索引或主键，框架不会自动创建。列列表应由服务端固定
 或通过业务白名单生成，不能直接信任客户端输入。冲突更新后的主键回填行为因数据库和
 驱动而异，需要读取最终记录时应按业务唯一键另行查询。若只需忽略冲突而不更新，可在
