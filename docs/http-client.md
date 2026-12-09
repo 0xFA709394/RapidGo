@@ -35,6 +35,20 @@ sessionClient, err := client.New("https://account.example.com", client.Options{
 用户之间共享同一 Jar，避免会话串用。Cookie 的 Secure、HttpOnly、Domain、SameSite 等属性
 仍由下游服务设置，标准库按规则处理。
 
+需要禁止或限制重定向时设置标准 `CheckRedirect`。例如直接保留 3xx 响应：
+
+```go
+c, _ := client.New(baseURL, client.Options{
+    CheckRedirect: func(req *http.Request, via []*http.Request) error {
+        return http.ErrUseLastResponse
+    },
+})
+```
+
+未设置时沿用 net/http 默认重定向策略。返回 ErrUseLastResponse 后，3xx 仍按客户端统一
+非 2xx 规则生成 HTTPError。跨主机跳转可能改变认证边界，回调中应校验目标 Scheme/Host，
+不要向不可信域名转发 Authorization、Cookie 或其他敏感 Header。
+
 ## JSON 请求与响应
 
 ```go

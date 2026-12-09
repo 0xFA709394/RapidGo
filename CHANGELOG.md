@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP Client 重定向策略**：Options.CheckRedirect 支持禁止或限制跳转，3xx 保持统一
+  HTTPError 语义，便于控制跨主机认证边界。
 - **HTTP Client Cookie 会话**：Options.Jar 支持标准 CookieJar，自动保存并回传登录态，
   保留无状态默认值、重试、超时与 OTel。
 - **非负原子扣减**：Repo.SubtractColumn 通过条件 UPDATE 保证库存/余额不为负，区分

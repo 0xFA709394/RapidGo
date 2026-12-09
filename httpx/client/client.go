@@ -31,6 +31,7 @@ type Options struct {
 	Headers          http.Header
 	Transport        http.RoundTripper
 	Jar              http.CookieJar
+	CheckRedirect    func(req *http.Request, via []*http.Request) error
 	RetryAllMethods  bool
 	Breaker          *circuitbreaker.Breaker
 	Bulkhead         *bulkhead.Limiter
@@ -115,8 +116,11 @@ func New(baseURL string, opts Options) (*Client, error) {
 		transport = http.DefaultTransport
 	}
 	return &Client{
-		baseURL:          strings.TrimSuffix(baseURL, "/"),
-		httpClient:       &http.Client{Timeout: opts.Timeout, Transport: otelhttp.NewTransport(transport), Jar: opts.Jar},
+		baseURL: strings.TrimSuffix(baseURL, "/"),
+		httpClient: &http.Client{
+			Timeout: opts.Timeout, Transport: otelhttp.NewTransport(transport),
+			Jar: opts.Jar, CheckRedirect: opts.CheckRedirect,
+		},
 		headers:          opts.Headers.Clone(),
 		maxAttempts:      opts.MaxAttempts,
 		initialBackoff:   opts.InitialBackoff,
