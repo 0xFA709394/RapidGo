@@ -83,7 +83,10 @@ stream 不自动重建，避免重复流式消息；可通过 StreamInterceptors
 ## 错误处理与 OTel
 
 RPC 错误继续使用标准 `status.Code(err)` 和 `status.Convert(err)`，不要把所有错误都映射
-为 Internal。Client 默认注册 `otelgrpc.NewClientHandler`，与服务端 OTel 一起形成调用链。
+为 Internal。Server 默认接入 unary/stream ErrorMapper，errorsx 业务码会转换为对应 gRPC
+状态，Context 取消和超时映射为 Canceled/DeadlineExceeded，已有 status 错误原样保留。
+访问日志和指标记录映射后的最终状态。Client 默认注册 `otelgrpc.NewClientHandler`，与
+服务端 OTel 一起形成调用链。
 UnaryInterceptors、StreamInterceptors 可追加日志、自定义指标或业务 metadata。
 
 创建订单、支付等写 RPC 如果需要重试，应先让服务端支持请求唯一 ID 和业务幂等，再将

@@ -112,11 +112,13 @@ func (s *Server) Start(ctx context.Context) error {
 	ics := []grpc.UnaryServerInterceptor{
 		NewUnaryRecovery(s.log),
 		NewUnaryAccessLog(s.log),
+		NewUnaryErrorMapper(),
 	}
 	ics = append(ics, s.extraInterceptors...)
 	streamIcs := []grpc.StreamServerInterceptor{
 		NewStreamRecovery(s.log),
 		NewStreamAccessLog(s.log),
+		NewStreamErrorMapper(),
 	}
 	streamIcs = append(streamIcs, s.extraStreamInterceptors...)
 	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...), grpc.ChainStreamInterceptor(streamIcs...)}
