@@ -74,29 +74,8 @@ func ClientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-// CORS 跨域中间件；allowOrigins 为空表示允许所有来源。
+// CORS 跨域中间件；allowOrigins 为空表示允许所有来源，保留原凭据和默认方法行为。
+// 需要严格限制凭据、方法、请求头或 MaxAge 时使用 CORSWithOptions。
 func CORS(allowOrigins []string) httpx.Middleware {
-	allowed := map[string]bool{}
-	allowAll := len(allowOrigins) == 0
-	for _, o := range allowOrigins {
-		allowed[o] = true
-	}
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			origin := r.Header.Get("Origin")
-			if origin != "" && (allowAll || allowed[origin]) {
-				h := w.Header()
-				h.Set("Access-Control-Allow-Origin", origin)
-				h.Set("Vary", "Origin")
-				h.Set("Access-Control-Allow-Credentials", "true")
-				h.Set("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Request-ID")
-				h.Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
-			}
-			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
+	return CORSWithOptions(CORSOptions{AllowOrigins: allowOrigins, AllowCredentials: true})
 }

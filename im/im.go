@@ -151,6 +151,16 @@ func WithMaxConnsPerUser(n int) Option {
 	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithMaxConnsPerUser(n)) }
 }
 
+// WithAllowedOrigins 设置允许跨站握手的 Origin 白名单（透传 wsx）。
+func WithAllowedOrigins(origins ...string) Option {
+	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithAllowedOrigins(origins...)) }
+}
+
+// WithOriginCheck 自定义 WebSocket Origin 校验（透传 wsx），nil 恢复同源默认策略。
+func WithOriginCheck(check func(*http.Request) bool) Option {
+	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithOriginCheck(check)) }
+}
+
 // NewServer 创建 IM 服务。bus 用于跨节点广播，单机部署传 memory 总线即可。
 func NewServer(cfg config.IM, bus mq.Bus, log *slog.Logger, opts ...Option) *Server {
 	if log == nil {

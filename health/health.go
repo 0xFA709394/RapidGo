@@ -6,6 +6,7 @@ package health
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -35,12 +36,15 @@ func New() *Registry {
 
 // Register 登记依赖探活项（如 "db"、"cache"）。
 func (r *Registry) Register(name string, c Checker) {
+	if name == "" || c == nil {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.items[name] = c
 }
 
-// Check 逐项探活（单次调用总超时 5s）。
+// Check 并发探活全部依赖（单次调用总超时 5s），超时的未完成项返回 ctx 错误。
 func (r *Registry) Check(ctx context.Context) map[string]error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -52,11 +56,40 @@ func (r *Registry) Check(ctx context.Context) map[string]error {
 	}
 	r.mu.RUnlock()
 
+	type result struct {
+		name string
+		err  error
+	}
+	resultCh := make(chan result, len(items))
+	for name, checker := range items {
+		go func() {
+			resultCh <- result{name: name, err: checkHealth(ctx, checker)}
+		}()
+	}
 	results := make(map[string]error, len(items))
-	for name, c := range items {
-		results[name] = c.HealthCheck(ctx)
+	for range items {
+		select {
+		case result := <-resultCh:
+			results[result.name] = result.err
+		case <-ctx.Done():
+			for name := range items {
+				if _, ok := results[name]; !ok {
+					results[name] = ctx.Err()
+				}
+			}
+			return results
+		}
 	}
 	return results
+}
+
+func checkHealth(ctx context.Context, checker Checker) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("health check panic: %v", recovered)
+		}
+	}()
+	return checker.HealthCheck(ctx)
 }
 
 // LiveHandler liveness 探针：进程存活即返回 200。
@@ -87,6 +120,7 @@ func (r *Registry) ReadyHandler() http.Handler {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

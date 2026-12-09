@@ -1,0 +1,59 @@
+# 业务与安全审计
+
+`middleware.Audit` 记录谁在什么路由执行了什么操作、响应状态、耗时、来源 IP 和请求 ID。
+默认只覆盖 POST、PUT、PATCH、DELETE，避免与普通 Access Log 重复记录所有读取。
+
+## 结构化日志接入
+
+```go
+admin := api.Group("/admin")
+admin.POST("/users", handler.CreateUser,
+    middleware.JWT(cfg.JWT.Secret),
+    middleware.AuditLog(log),
+    middleware.RequirePermissions("user:write"),
+)
+```
+
+中间件顺序应为：认证（JWT/API Key）→ Audit → 权限检查 → Handler。这样既能记录
+Principal，也能记录权限拒绝的 403。全局 Recovery 放在更外层时，Audit 会记录 panic
+对应的 500，然后重新抛出交由 Recovery 处理。
+
+审计事件字段：
+
+- `time`：UTC 开始时间。
+- `user_id`、`roles`：统一 Principal，匿名时为空。
+- `method`、`path`：优先使用低基数路由模板，未匹配时使用 URL Path。
+- `status`：HTTP 状态码。
+- `duration_ms`：处理耗时。
+- `client_ip`、`request_id`：来源和链路关联。
+
+默认不写请求体、响应体、Authorization 或查询参数，避免密码、Token、身份证等敏感
+信息进入审计系统。需要业务字段时应在 Handler 内显式生成经过脱敏的领域事件。
+
+## 自定义数据库 Sink
+
+```go
+sink := func(ctx context.Context, entry middleware.AuditEntry) {
+    record := AuditRecord{
+        UserID: entry.UserID, Method: entry.Method, Path: entry.Path,
+        Status: entry.Status, RequestID: entry.RequestID, CreatedAt: entry.Time,
+    }
+    if err := db.WithContext(ctx).Create(&record).Error; err != nil {
+        log.Error("write audit failed", "err", err)
+    }
+}
+```
+
+`AuditSink` 是函数类型，可封装数据库、Kafka 或外部审计服务。实现应快速返回并自行
+处理失败和重试；同步数据库写入会增加业务请求延迟，关键审计建议通过 Outbox 发送。
+若请求 Context 可能已取消，Sink 应使用带短超时的独立 Context，但不能因此无限拖延
+响应。审计存储需要独立权限、保留周期、防篡改和访问审计，不能只依赖应用日志文件。
+
+显式审计 GET：
+
+```go
+middleware.AuditLog(log, http.MethodGet, http.MethodPost)
+```
+
+审计不是完整业务日志系统。订单状态流转等领域历史仍应在业务事务中保存 before/after、
+原因和操作者，确保与状态变更保持一致。

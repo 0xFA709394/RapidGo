@@ -2,17 +2,12 @@ package httpx
 
 import (
 	"fmt"
-	"io"
 	"mime/multipart"
-	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 )
@@ -21,9 +16,13 @@ import (
 // 支持 string/bool/int/int64/float64/time.Duration/[]string。绑
 // 定后执行 validate 校验。
 func (c *Ctx) BindQuery(v any) error {
+	return bindValues(v, c.R.URL.Query(), "query")
+}
+
+func bindValues(v any, values url.Values, source string) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Struct {
-		return errorsx.New(errorsx.CodeValidation, "BindQuery requires struct pointer")
+		return errorsx.New(errorsx.CodeValidation, "binding requires struct pointer")
 	}
 	elem := rv.Elem()
 	t := elem.Type()
@@ -37,18 +36,37 @@ func (c *Ctx) BindQuery(v any) error {
 		if key == "" {
 			key = strings.ToLower(f.Name)
 		}
-		raw := c.R.URL.Query().Get(key)
-		if raw == "" {
+		rawValues, ok := values[key]
+		if !ok || len(rawValues) == 0 {
 			continue
 		}
-		if err := setFieldFromString(fv, raw); err != nil {
+		if err := setFieldFromStrings(fv, rawValues); err != nil {
 			return errorsx.Wrap(err, errorsx.CodeValidation,
-				fmt.Sprintf("invalid query param %s", key))
+				fmt.Sprintf("invalid %s param %s", source, key))
 		}
 	}
 	if err := getValidator().Struct(v); err != nil {
 		return validationError(err)
 	}
+	return nil
+}
+
+func setFieldFromStrings(fv reflect.Value, rawValues []string) error {
+	if fv.Kind() != reflect.Slice {
+		return setFieldFromString(fv, rawValues[0])
+	}
+	if fv.Type().Elem().Kind() != reflect.String {
+		return fmt.Errorf("unsupported slice type %s", fv.Type())
+	}
+	var values []string
+	for _, raw := range rawValues {
+		for _, value := range strings.Split(raw, ",") {
+			if value = strings.TrimSpace(value); value != "" {
+				values = append(values, value)
+			}
+		}
+	}
+	fv.Set(reflect.ValueOf(values))
 	return nil
 }
 
@@ -82,16 +100,6 @@ func setFieldFromString(fv reflect.Value, raw string) error {
 			return err
 		}
 		fv.SetFloat(f)
-	case reflect.Slice:
-		if fv.Type().Elem().Kind() == reflect.String {
-			var vals []string
-			for _, s := range strings.Split(raw, ",") {
-				if s = strings.TrimSpace(s); s != "" {
-					vals = append(vals, s)
-				}
-			}
-			fv.Set(reflect.ValueOf(vals))
-		}
 	default:
 		return fmt.Errorf("unsupported type %s", fv.Kind())
 	}
@@ -109,42 +117,9 @@ func (c *Ctx) FormFile(name string) (multipart.File, *multipart.FileHeader, erro
 	return f, h, nil
 }
 
-// SaveUpload 读取上传文件字段并保存到 dir（文件名加随机前缀防覆盖/穿越），
-// 单文件上限 maxBytes；返回保存的绝对文件名与原始文件名。
+// SaveUpload 读取上传文件字段并安全保存到 dir，单文件上限 maxBytes。
+// 保留原有 API；需要 MIME/扩展名白名单时使用 SaveUploadWithOptions。
 func (c *Ctx) SaveUpload(name, dir string, maxBytes int64) (savedName, originalName string, err error) {
-	if maxBytes <= 0 {
-		maxBytes = 32 << 20 // 32MB
-	}
-	c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxBytes+1<<20) // 余量给表单其他字段
-	f, h, err := c.FormFile(name)
-	if err != nil {
-		return "", "", err
-	}
-	defer f.Close()
-
-	if h.Size > maxBytes {
-		return "", "", errorsx.New(errorsx.CodeValidation, "file too large")
-	}
-	originalName = filepath.Base(h.Filename)
-	ext := filepath.Ext(originalName)
-	// 清洗扩展名（仅保留字母数字点）
-	ext = strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' {
-			return r
-		}
-		return -1
-	}, ext)
-	savedName = uuid.NewString() + ext
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", "", errorsx.Wrap(err, errorsx.CodeInternal, "mkdir failed")
-	}
-	out, err := os.Create(filepath.Join(dir, savedName))
-	if err != nil {
-		return "", "", errorsx.Wrap(err, errorsx.CodeInternal, "create file failed")
-	}
-	defer out.Close()
-	if _, err := io.Copy(out, f); err != nil {
-		return "", "", errorsx.Wrap(err, errorsx.CodeInternal, "write file failed")
-	}
-	return savedName, originalName, nil
+	result, err := c.SaveUploadWithOptions(name, dir, UploadOptions{MaxBytes: maxBytes})
+	return result.SavedName, result.OriginalName, err
 }

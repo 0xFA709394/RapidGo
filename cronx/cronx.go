@@ -5,8 +5,11 @@ package cronx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -18,13 +21,17 @@ import (
 // JobFn 任务函数。ctx 在组件停机时取消（或任务超时），长任务应感知退出。
 type JobFn func(ctx context.Context) error
 
+// ErrJobLocked 表示任务锁已被其他执行者持有，本次未运行任务。
+var ErrJobLocked = errors.New("cronx: job lock held")
+
 // Server 定时任务组件。
 type Server struct {
-	cfg  config.Cron
-	log  *slog.Logger
-	jobs []jobSpec
-	c    *cron.Cron
-	ctx  context.Context
+	cfg     config.Cron
+	log     *slog.Logger
+	jobs    []jobSpec
+	c       *cron.Cron
+	ctx     context.Context
+	running atomic.Bool
 }
 
 // NewServer 创建组件；任务通过 Add / AddJob 登记后统一在 Start 时调度。
@@ -43,7 +50,7 @@ func (s *Server) Add(name, spec string, fn JobFn) error {
 
 // AddJob 登记任务，支持超时与分布式锁。
 func (s *Server) AddJob(j Job) error {
-	if j.Name == "" || j.Spec == "" || j.Fn == nil {
+	if j.Name == "" || j.Spec == "" || j.Fn == nil || j.LockRenewInterval < 0 {
 		return fmt.Errorf("cronx: invalid job %q", j.Name)
 	}
 	if _, err := cron.ParseStandard(j.Spec); err != nil {
@@ -74,24 +81,43 @@ func (s *Server) Start(ctx context.Context) error {
 			cron.SkipIfStillRunning(cron.PrintfLogger(slogWriter{s.log})),
 		),
 	)
-	for _, js := range s.jobs {
-		j := js.job
-		if _, err := s.c.AddFunc(j.Spec, func() { s.runJob(j) }); err != nil {
+	for i := range s.jobs {
+		j := s.jobs[i].job
+		entryID, err := s.c.AddFunc(j.Spec, func() { _ = s.runJob(s.ctx, j) })
+		if err != nil {
 			return fmt.Errorf("cronx: add job %s (%s): %w", j.Name, j.Spec, err)
 		}
+		s.jobs[i].entryID = entryID
 		s.log.Info("job registered", "job", j.Name, "spec", j.Spec,
 			"timeout", j.Timeout.String(), "locker", j.Locker != nil)
 	}
 	s.c.Start()
+	s.running.Store(true)
 	return nil
 }
 
+// Run 按名称同步执行任务，复用任务超时和分布式锁，不改变原有调度计划。
+// 任务尚未启动调度器时也可调用；返回任务错误、锁错误或 panic 转换后的错误。
+func (s *Server) Run(ctx context.Context, name string) error {
+	for _, js := range s.jobs {
+		if js.job.Name == name {
+			return s.runJob(ctx, js.job)
+		}
+	}
+	return fmt.Errorf("cronx: job %q not found", name)
+}
+
 // runJob 包装任务执行：分布式锁 -> 超时 ctx -> 记录耗时。
-func (s *Server) runJob(j Job) {
+func (s *Server) runJob(ctx context.Context, j Job) (err error) {
 	start := time.Now()
 	jlog := s.log.With("job", j.Name)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("cronx: job %s panic: %v", j.Name, recovered)
+			jlog.Error("job failed", "err", err, "cost_ms", time.Since(start).Milliseconds())
+		}
+	}()
 
-	ctx := s.ctx
 	if j.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, j.Timeout)
@@ -104,32 +130,72 @@ func (s *Server) runJob(j Job) {
 		if ttl < time.Minute {
 			ttl = time.Minute
 		}
-		release, ok, err := j.Locker.Acquire(ctx, j.Name, ttl)
-		if err != nil {
-			jlog.Error("acquire lock failed", "err", err)
-			return
+		release, ok, lockErr := j.Locker.Acquire(ctx, j.Name, ttl)
+		if lockErr != nil {
+			jlog.Error("acquire lock failed", "err", lockErr)
+			return fmt.Errorf("cronx: acquire lock for %s: %w", j.Name, lockErr)
 		}
 		if !ok {
 			jlog.Info("job skipped: lock held by another node")
-			return
+			return ErrJobLocked
 		}
 		defer release()
+		if renewing, ok := j.Locker.(RenewingLocker); ok {
+			jobCtx, cancel := context.WithCancel(ctx)
+			ctx = jobCtx
+			var renewWG sync.WaitGroup
+			renewWG.Add(1)
+			go func() {
+				defer renewWG.Done()
+				s.renewLock(jobCtx, cancel, renewing, j, ttl)
+			}()
+			defer func() {
+				cancel()
+				renewWG.Wait()
+			}()
+		}
 	}
 
 	jlog.Info("job start")
 	if err := j.Fn(ctx); err != nil {
 		if ctx.Err() != nil {
 			jlog.Warn("job interrupted", "cost_ms", time.Since(start).Milliseconds(), "reason", ctx.Err())
-			return
+			return err
 		}
 		jlog.Error("job failed", "err", err, "cost_ms", time.Since(start).Milliseconds())
-		return
+		return err
 	}
 	jlog.Info("job done", "cost_ms", time.Since(start).Milliseconds())
+	return nil
+}
+
+func (s *Server) renewLock(ctx context.Context, cancel context.CancelFunc, locker RenewingLocker, j Job, ttl time.Duration) {
+	interval := j.LockRenewInterval
+	if interval <= 0 {
+		interval = ttl / 3
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			renewCtx, renewCancel := context.WithTimeout(ctx, interval)
+			err := locker.Renew(renewCtx, j.Name, ttl)
+			renewCancel()
+			if err != nil {
+				s.log.Error("renew lock failed; cancelling job", "job", j.Name, "err", err)
+				cancel()
+				return
+			}
+		}
+	}
 }
 
 // Stop 停止调度并等待正在执行的任务结束（受 ctx 超时约束）。
 func (s *Server) Stop(ctx context.Context) error {
+	s.running.Store(false)
 	if s.c == nil {
 		return nil
 	}

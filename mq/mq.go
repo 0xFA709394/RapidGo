@@ -8,6 +8,7 @@ package mq
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -59,6 +60,9 @@ func NewBus(cfg config.MQ, log *slog.Logger) (Bus, error) {
 
 // ---- memory 实现 ----
 
+// ErrSubscriberQueueFull 表示至少一个进程内订阅队列已满，本次消息未被该订阅者接受。
+var ErrSubscriberQueueFull = errors.New("mq: subscriber queue full")
+
 // MemoryBus 进程内广播总线：每个订阅者独立队列，Publish 扇出到全部订阅者。
 type MemoryBus struct {
 	mu     sync.Mutex
@@ -68,8 +72,9 @@ type MemoryBus struct {
 }
 
 type memorySub struct {
-	topic string
-	ch    chan Message
+	topic     string
+	ch        chan Message
+	closeOnce sync.Once
 }
 
 // NewMemoryBus 创建进程内总线。
@@ -83,21 +88,27 @@ func NewMemoryBus(log *slog.Logger) *MemoryBus {
 	}
 }
 
-// Publish 扇出消息到该 topic 的全部订阅者（非阻塞，队列满丢弃并告警）。
-func (b *MemoryBus) Publish(_ context.Context, msg Message) error {
+// Publish 扇出消息到该 topic 的全部订阅者（非阻塞）。任一队列满时返回
+// ErrSubscriberQueueFull，让 Outbox 或调用方可以重试，不再静默报告成功。
+func (b *MemoryBus) Publish(ctx context.Context, msg Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return fmt.Errorf("mq: bus closed")
 	}
+	var errs []error
 	for _, sub := range b.subs[msg.Topic] {
 		select {
 		case sub.ch <- msg:
 		default:
-			b.log.Warn("subscriber queue full, message dropped", "topic", msg.Topic)
+			b.log.Warn("subscriber queue full, message rejected", "topic", msg.Topic)
+			errs = append(errs, fmt.Errorf("%w: topic %s", ErrSubscriberQueueFull, msg.Topic))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // Subscribe 注册订阅者并开始消费；handler 在独立 goroutine 中顺序执行。
@@ -137,15 +148,22 @@ func (b *MemoryBus) Subscribe(ctx context.Context, opts SubscribeOptions, handle
 				break
 			}
 		}
+		sub.closeOnce.Do(func() { close(sub.ch) })
 		b.mu.Unlock()
 	}, nil
 }
 
-// Close 关闭总线（后续 Publish/Subscribe 返回错误）。
+// Close 关闭总线并唤醒全部订阅 goroutine（后续 Publish/Subscribe 返回错误）。
 func (b *MemoryBus) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.closed = true
+	for _, subscribers := range b.subs {
+		for _, sub := range subscribers {
+			sub.closeOnce.Do(func() { close(sub.ch) })
+		}
+	}
+	b.subs = map[string][]*memorySub{}
 	return nil
 }
 

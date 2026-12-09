@@ -31,6 +31,10 @@
 - **限流**：`im.msg_rate`（单用户每秒上行消息上限，令牌桶突发 2 倍），超限回
   `error` 帧（业务码 42900）。
 - **连接上限**：`im.max_conns` / `im.max_conns_per_user`，超出拒绝升级。
+- **跨站握手防护**：WebSocket 默认使用同源 Origin 校验，普通 HTTP CORS 中间件不会代替
+  这项检查。无 Origin 的非浏览器客户端保持兼容；前后端不同源部署时显式配置
+  `im.WithAllowedOrigins("https://app.example.com")`，或使用 `im.WithOriginCheck` 自定义。
+  不要为图方便恢复成无条件允许，否则恶意网站可能利用浏览器凭据建立跨站连接。
 
 ## 历史消息
 

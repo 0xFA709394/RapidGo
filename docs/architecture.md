@@ -19,17 +19,29 @@
 ┌────────────────────────── 框架库 github.com/rapidgo/rapidgo ─────────────────┐
 │  rapidgo           App 生命周期 / Component / FuncComponent                     │
 │  config            默认值 → YAML → 环境变量三层叠加 + 校验                       │
-│  logx              slog：console/json、文件轮转、组件级、请求上下文               │
+│  logx              slog：console/json、文件轮转、组件级、请求上下文、字段脱敏      │
+│  i18n              YAML 文案 / Accept-Language / 回退 / 请求级翻译                 │
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
-│  httpx             net/http 增强路由 / Ctx / 统一响应 / Bind / 上传               │
+│  auth              JWT·JTI 撤销 / API Key / RBAC / bcrypt / 安全令牌              │
+│  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
+│  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │
+│  circuitbreaker    三态熔断：代际凭证 / 失败阈值 / 半开探测 / 并发上限           │
+│  bulkhead          舱壁隔离：并发上限 / 有界等待 / 取消 / Server·Client 接入       │
 │  httpx/middleware  recovery·requestid·accesslog·cors·timeout·ratelimit·jwt·     │
-│                    securityheaders·metrics                                     │
-│  orm               GORM：多驱动 / 慢查询日志 / Tx / 泛型 Repo[T]                  │
-│  cache             Redis + 分布式锁（SET NX + Lua）                              │
+│                    securityheaders·metrics·audit·gzip·etag                     │
+│  orm               GORM：多驱动 / 慢查询日志 / Tx / Repo / 版本化迁移             │
+│  cache             Redis / 分布式锁 / Cache-Aside / 泛型回源合并                  │
+│  idempotency       HTTP 幂等：原子领取 / 并发合并 / 响应重放 / memory·Redis       │
+│  storage           对象存储接口 / 本地原子写入 / 安全 key / 流式读取               │
+│  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │
+│  webhook           Webhook：HMAC-SHA256 / 时间戳窗口 / Body 恢复中间件             │
 │  cronx             cron：recover / 防重入 / 任务超时 / 分布式锁                   │
-│  grpcx             gRPC：health·reflection·拦截器（recovery/log/auth/metrics）    │
+│  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │
+│  grpcx             gRPC Server/Client：health·reflection·auth·metrics·重试·OTel    │
 │  wsx               WebSocket：连接注册 / 房间 / 心跳 / 广播 / 连接上限            │
-│  mq                Bus 抽象：memory（广播）/ kafka（消费组，writer 复用）          │
+│  mq                Bus：memory / kafka / 重试 / 死信 / 事件 ID 消费幂等            │
+│  outbox            事务型发件箱：同事务写入 / 租约领取 / 重试 / 至少一次投递       │
+│  inbox             事务型收件箱：唯一事件记录 / 业务与去重同事务提交               │
 │  im                IM：协议 / 私聊 / 历史 / presence / 跨节点扇出 / 管理端点      │
 │  metrics / health / tracing   Prometheus / 探活聚合 / OTel                        │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -43,8 +55,12 @@
    HTTP 组件在 Start 内**同步建立监听**——端口冲突在启动阶段直接报错。
 2. 全部就绪后 App 输出启动横幅（版本、环境、组件清单）。
 3. 收到 SIGINT/SIGTERM 或外部 ctx 取消 → **逆序 Stop**，超时由
-   `WithShutdownTimeout` 控制（默认 10s）。
-4. 任一组件启动失败 → 回滚已启动组件（逆序 Stop）并返回错误。
+   `WithShutdownTimeout` 控制（默认 10s）。HTTP Server 同时遵守传入 Context 与
+   `http.shutdown_timeout`，取较早截止时间，慢请求不会绕过 App 的停机窗口。
+   gRPC 先把 health 状态切换为 NOT_SERVING 通知负载均衡摘流，再执行 GracefulStop，
+   超时强制 Stop 并返回 Context 错误，不再把强制停机误报为成功。
+4. 任一组件启动失败 → 回滚已启动组件（逆序 Stop）并返回错误。停机时某个组件失败
+   不会中断其他组件清理，Shutdown 汇总全部带组件名的错误，支持 errors.Is/As 检查原因。
 
 `rapidgo.NewFuncComponent(name, start, stop)` 用于无状态启停逻辑
 （如 tracing shutdown）。生产环境（`app.env=prod`）在 New 时执行严格

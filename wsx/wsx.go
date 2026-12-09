@@ -340,6 +340,27 @@ func WithPing(interval, timeout time.Duration) Option {
 	}
 }
 
+// WithOriginCheck 自定义 WebSocket Origin 校验；传 nil 恢复默认同源策略。
+// 非浏览器客户端通常不带 Origin，默认会放行。
+func WithOriginCheck(check func(*http.Request) bool) Option {
+	return func(s *Server) { s.upgrader.CheckOrigin = check }
+}
+
+// WithAllowedOrigins 设置允许跨站握手的 Origin 精确白名单。
+// 空 Origin 视为非浏览器客户端并放行；空白名单拒绝所有带 Origin 的握手。
+func WithAllowedOrigins(origins ...string) Option {
+	allowed := make(map[string]bool, len(origins))
+	for _, origin := range origins {
+		allowed[origin] = true
+	}
+	return func(s *Server) {
+		s.upgrader.CheckOrigin = func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			return origin == "" || allowed[origin]
+		}
+	}
+}
+
 // NewServer 创建 WebSocket 服务。
 func NewServer(log *slog.Logger, handler Handler, opts ...Option) *Server {
 	if log == nil {
@@ -355,7 +376,7 @@ func NewServer(log *slog.Logger, handler Handler, opts ...Option) *Server {
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
-		CheckOrigin:     func(*http.Request) bool { return true }, // 跨域由 HTTP 层 CORS 中间件控制
+		// nil CheckOrigin 使用 gorilla 默认同源策略；普通 CORS 中间件不保护 WebSocket 握手。
 	}
 	for _, o := range opts {
 		o(s)

@@ -1,5 +1,205 @@
 # Changelog
 
+## Unreleased
+
+### 新增
+- **Repo 原子数值增减**：AddToColumn 在数据库执行参数化加减，支持并发计数与库存场景，
+  校验列名和零增量并统一缺失记录语义。
+- **Repo 软删除恢复**：Restore 仅恢复 deleted_at 非空的记录，统一重复恢复/缺失记录的
+  ErrNotFound 语义，避免不同数据库 RowsAffected 差异。
+- **通用附件下载**：Ctx.Download 支持 Range、HEAD、条件请求、Content-Type 检测、中文
+  文件名及安全响应头，复用标准库流式内容处理。
+- **Cron 任务状态查询**：Jobs 返回任务定义、锁配置和下次执行时间，停止后 NextRun 归零，
+  便于管理接口与诊断页面展示。
+- **Cron 分布式锁自动续约**：RedisLocker 提供 token 校验租约续约，长任务默认按 TTL/3
+  续约且可配置间隔，续约失败取消任务 Context，释放前停止续约协程。
+- **静态 API Key 热轮换**：StaticAPIKeyStore 支持并发安全的热添加、替换和撤销，复用
+  过期配置且仅保存摘要，便于小规模服务无重启轮换。
+- **静态 API Key 过期**：`NewStaticAPIKeysWithExpiration` 支持按凭据设置 ExpiresAt，
+  过期统一返回 ErrInvalidAPIKey，保留永久凭据与原 API 兼容。
+- **泛型 Repo 事务**：`Repo.Tx` 在闭包内复用事务连接，支持提交、业务错误回滚和 panic
+  回滚，原始错误与 panic 不额外包装。
+- **Repo 条件单查与存在判断**：First 复用 ListCondition 并统一 ErrNotFound，Exists 使用
+  SELECT 1 LIMIT 1，覆盖业务唯一键及 UUID 等查询场景。
+- **Repo 受控 Upsert**：按数据库唯一冲突列插入或更新，仅覆盖显式允许的字段，校验空模型
+  与空列配置，复用多数据库 GORM 方言。
+- **定时任务手动执行**：`cronx.Server.Run` 按名称同步运行，复用超时、分布式锁和日志，
+  支持锁占用识别与 panic 错误转换。
+- **Worker 累计执行统计**：Stats 增加成功、最终失败和实际重试次数，支持失败率与
+  重试洪峰监控。
+- **缓存 TTL 抖动**：`GetOrLoadWithOptions` 支持在基础 TTL 上增加随机抖动，降低热点缓存
+  同时过期造成的回源洪峰，保留永不过期及原 API 行为。
+
+### 加固
+- **gRPC 摘流与强制停机反馈**：Stop 先将 health 切换为 NOT_SERVING，再 GracefulStop，
+  超时强制 Stop 后返回 Context 错误并取消阻塞 RPC；新增 Addr 查询实际监听地址。
+- **WebSocket 跨站握手防护**：默认恢复同源 Origin 校验，普通 CORS 不再被误认为可保护
+  WebSocket；新增显式来源白名单与自定义检查，兼容无 Origin 的非浏览器客户端。
+- **应用停机错误聚合**：Shutdown 继续清理全部组件并返回所有带组件名的停止错误，
+  支持 errors.Is/As，不再只保留首个无名称错误。
+- **HTTP 停机截止时间**：Server.Stop 同时遵守调用方 Context 与 shutdown_timeout，慢请求
+  不再绕过 App 外层优雅停机窗口。
+- **探活 panic 隔离**：单个依赖 Checker 的 panic 转为该依赖失败，其他依赖正常返回，
+  readiness 返回 503 而不导致进程崩溃。
+- **MQ 就绪探活**：`mq.BusComponent` 实现 HealthCheck，memory 检查关闭状态，Kafka
+  通过 Metadata 验证 broker。
+- **Repo 同值更新**：RowsAffected=0 时补查主键，避免 MySQL 无变化更新被误判为记录不存在。
+- **MemoryBus 背压与生命周期**：队列满返回 `ErrSubscriberQueueFull` 供 Outbox 重试，
+  订阅 stop/Close 幂等唤醒消费 goroutine，避免静默成功和泄漏。
+- **Consumer 优雅停机**：停止接收新消息后等待活跃 handler 完成，支持重复 Stop、
+  超时返回及并发发布/停止安全。
+
+### 加固
+- **ORM SQL 脱敏**：GORM Trace 对单引号/dollar-quoted 字面量统一替换，驱动错误同步
+  脱敏，保留 SQL 结构和位置参数。
+
+### 加固
+- **自动会话登记**：RefreshOptions 可接入 SessionRegistry，Issue/Refresh 自动登记 Access
+  与 Refresh，避免手动遗漏。
+- **完整全部下线**：SessionRegistry 支持登记 refresh 摘要，RevokeAll 同时撤销 Access
+  和 Refresh，并修正单会话 Remove 的哈希 key。
+
+### 加固
+- **验证码重发保护**：按用户+用途建立索引，重发自动作废旧码，支持 RevokeAll 并同步
+  清理过期索引。
+
+### 加固
+- **登录锁定故障策略**：LoginGuard 默认 Redis 故障 fail-closed，可选 FailOpen 跳过锁定，
+  Check/Fail/Succeed 行为一致。
+- **Outbox 就绪探活**：复用表结构校验并增加 MaxPending 阈值，缺表或积压时 readiness
+  失败。
+- **SMTP 就绪探活**：复用 TLS/认证连接完成问候与 QUIT，不发送邮件，支持 readiness。
+- **本地存储探活**：`storage.Local.HealthCheck` 通过临时文件创建、写入和删除验证根
+  目录可写，支持 readiness。
+- **探活缓存控制**：liveness/readiness 响应统一 `Cache-Control: no-store`，避免旧结果被
+  缓存复用。
+- **探活注册防护**：空名称和 nil Checker 自动忽略，注册与检查可并发执行。
+- **Outbox 启动校验**：Start 先做轻量表结构查询，缺表或连接失败直接拒绝启动，避免后台
+  隐藏配置错误，同时不阻塞在途发布的停机取消。
+- **Redis 分布式锁**：空名称/非正 TTL 拒绝，sync.Once 并发安全释放，独立 Context 解锁
+  并保留 token 校验。
+- **Readiness 并发探活**：依赖同时检查，5 秒/父 Context 统一超时，未完成项立即失败，
+  避免慢依赖串行阻塞就绪检查。
+- **HEAD 路由**：Router 和 Group 支持 HEAD 注册，适用于健康检查及资源元信息接口。
+- **迁移执行命令**：生成 `cmd/migrate`，支持 up/status/down 和自定义配置，registry 增加
+  Status 助手，完整工作流实测。
+- **邮箱数字验证码**：6 位验证码、用途隔离、TTL、摘要存储、原子一次性消费和主动撤销。
+- **邮件附件**：multipart/mixed、Base64 附件、自定义 Content-Type、安全文件名及路径/
+  Header 注入校验。
+- **Worker 状态统计**：Stats 提供 worker、排队、活跃任务和停止状态，支持积压监控。
+- **Worker 任务超时**：TaskTimeout 限制每次尝试并触发既有重试，负数配置拒绝，兼容
+  优雅停机。
+- **动态日志级别**：`NewWithLevelController` 和 `WithLevelController` 支持并发安全
+  LevelVar、运行时 debug/info/warn/error 切换及子 Logger 共享。
+- **Repo 乐观锁**：UpdateVersion 按版本更新并自动递增，区分不存在与版本冲突，避免
+  并发覆盖且不修改调用方 patch。
+- **Repo 批量操作**：事务 CreateBatch、DeleteByIDs，重复 ID 去重及任何失败/缺失整批回滚。
+- **可配置 CORS**：Origin/方法/请求头白名单、凭据、暴露头、MaxAge、预检校验和 Vary 合并。
+- **可配置安全响应头**：CSP、Permissions-Policy、Referrer-Policy、Frame-Options 和 HSTS
+  子域/preload，零值兼容并防止响应头换行注入。
+- **JWT 声明校验**：可选 Issuer、Audience、Leeway，接入 HTTP/unary/stream 并支持撤销器。
+- **自定义校验注册**：`httpx.RegisterValidation` 复用 Bind/BindQuery，支持业务标签、
+  空参数检查和原子重复注册保护。
+- **租户边界拦截器**：统一 CheckTenant、HTTP 路由参数匹配、RequireTenant 及 gRPC
+  unary/stream 非空租户校验。
+- **多租户身份**：标准 Claims/Principal 支持 TenantID，提供租户签发、Refresh 保留、
+  上下文读取及审计字段。
+- **上传安全选项**：MIME 魔数与扩展名白名单、实际写入大小限制、随机安全文件名及
+  失败/超限清理，保留 SaveUpload 兼容。
+- **Outbox 运维接口**：Pending/Published/Failed/Leased 统计、事件查询及失败事件
+  RetryNow 人工恢复。
+- **gRPC unary 幂等**：Principal+方法+key 合并并发调用、protobuf 响应重放、类型工厂、
+  请求冲突检测及失败释放。
+- **用户会话注册表**：按用户记录 JTI 与过期时间、会话列表、单会话撤销、WATCH 事务
+  全部下线及过期清理。
+- **密码强度策略**：可配置字符数、大小写、数字、符号和 72 字节限制，支持 Unicode
+  及机器可读 PasswordRuleError。
+- **登录失败锁定**：Redis 多实例失败计数、阈值临时锁定、Retry-After、到期解锁和成功清零。
+- **一次性恢复码**：128 位随机码、SHA-256 摘要、Redis 原子消费、主动撤销及并发复用拒绝。
+- **TOTP 二次验证**：RFC 6238、160 位 Base32 密钥、6/8 位动态码、时间窗、常量时间
+  比较和 otpauth provisioning URL。
+- **Access/Refresh Token**：短期 JWT、长期 refresh 摘要存储、Redis 原子一次性轮换、
+  并发复用拒绝和主动撤销。
+- **私有对象签名 URL**：对象 key+过期时间 HMAC-SHA256、路径单次转义、常量时间校验、
+  防篡改和过期拒绝。
+- **CSRF 双提交防护**：随机值+时间戳+HMAC 签名，Cookie/Header 常量时间比对、过期
+  校验、安全方法放行和签发 Cookie。
+- **JWT Cookie 认证**：HttpOnly Cookie 写入/清除、Bearer 优先、Cookie 兜底、SameSite=Strict
+  及撤销检查，支持浏览器 logout。
+- **gRPC 限流**：unary/stream 共享令牌桶，建立频率限制、ResourceExhausted 和 health
+  放行，兼容 Stream 指标。
+- **gRPC Stream 指标**：`NewStreamMetrics` 记录方法、最终状态码和总耗时，活跃流 Gauge
+  及 panic 正确归类，模板和 demo 默认接入。
+- **gRPC Stream 保护**：recovery、访问日志、静态 Token、JWT/撤销、API Key、RBAC 和
+  `WithStreamInterceptor` 装配，Principal 注入真实流 Context。
+- **日志脱敏**：可组合 slog RedactHandler，支持敏感字段、嵌套 Group、WithAttrs、URL
+  查询参数和 Header 副本脱敏。
+- **事务型 Inbox**：Consumer+EventID 数据库唯一约束、消费记录与业务更新原子提交、
+  失败整体回滚、Payload 冲突检测及历史清理。
+- **国际化**：YAML 文案包、Accept-Language q 协商、地区/基础/默认语言回退、请求级
+  翻译及 Content-Language/Vary。
+- **ETag 缓存协商**：GET/HEAD 强 SHA-256 ETag、If-None-Match/304、业务 ETag 保留、
+  有限缓冲及大响应/SSE 让位。
+- **CRUD 列表生成增强**：默认 cursor、显式 page 兼容、白名单 sort 和文本 q 搜索；
+  无字符串字段模型自动省略搜索，生成包真实编译验证。
+- **gzip 响应压缩**：Accept-Encoding/q 值协商、最小阈值、文本类型判断、Vary、流式
+  Flush 与 SSE/WebSocket 让位。
+- **迁移 CLI**：`rapidgo gen migration` 生成 UTC 毫秒版本、独立 Up/Down 文件和集中
+  注册助手，拒绝重复版本且不覆盖已有代码。
+- **统一请求绑定**：`Ctx.Bind` 支持 JSON、URL-encoded 和 multipart 表单，复用 form 标签、
+  标量转换、重复/逗号数组和 validator。
+- **安全列表查询**：`orm.OrderBy` 排序白名单、`Filters` 精确过滤、`Search` 多列 LIKE
+  搜索及 `%`、`_`、反斜杠字面转义。
+- **JWT 注销撤销**：标准 Claims 自动 JTI，Redis 撤销器支持 TTL，HTTP/gRPC 撤销检查及
+  当前 Token 注销助手。
+- **CSV 报表导出**：流式响应、UTF-8 BOM、中文附件名、公式注入防护、标准转义及 Flush
+  错误检查。
+- **MQ 消费幂等**：`mq.NewIdempotentHandler` 按命名空间和事件 ID 合并并发消费、成功
+  去重、失败释放重试，复用 memory/Redis 原子存储。
+- **Redis 分布式限流**：Lua 原子固定窗口、跨实例计数、按 IP/Principal、自定义主体、
+  标准额度 Header、Retry-After 及 fail-open/fail-closed。
+- **业务审计中间件**：记录 Principal、角色、路由模板、状态、耗时、IP 和请求 ID，支持
+  结构化日志及自定义数据库/MQ Sink，默认聚焦写操作。
+- **SSE 事件流**：支持事件 ID、类型、多行 Data、JSON、注释心跳、重连间隔和立即 Flush，
+  Timeout/Recovery 包装器同步补齐流式转发。
+- **Bulkhead 并发隔离**：固定并发、有界等待队列、满员快速失败、Context 取消及幂等
+  释放，接入 HTTP Server 中间件和 HTTP Client。
+- **三态熔断器**：支持 closed/open/half-open、代际凭证、连续失败阈值、半开并发探测、
+  取消释放，并接入 HTTP Client 的 429/5xx/网络故障统计。
+- **gRPC Client**：显式 TLS/Insecure、Bearer/API Key unary+stream metadata、OTel、按方法
+  幂等重试、可配置重试码和退避取消。
+- **服务间 API Key**：高熵 key 生成、摘要索引认证器、HTTP/gRPC Principal 注入及 RBAC
+  复用，区分无效密钥和认证依赖故障。
+- **游标分页**：`orm.Repo.ListCursor` 提供数值主键倒序游标、size+1 检测、版本化
+  next_cursor 与非法游标校验，避免深 OFFSET。
+- **Webhook 安全接入**：HMAC-SHA256 签名、常量时间校验、时间戳重放窗口、Body 恢复
+  HTTP 中间件及大小限制。
+- **一次性安全令牌**：`auth.RandomToken` 提供 256 位 URL 安全随机令牌，`HashToken`
+  与 `VerifyTokenHash` 支持摘要存储、唯一索引和常量时间校验。
+- **后台 Worker Pool**：固定并发、有界队列背压、指数退避重试、panic 恢复、正常停机
+  排空及 Submit/Stop 并发保护。
+- **SMTP 邮件通知**：支持文本/HTML alternative、抄送/密送、地址去重、STARTTLS/隐式
+  TLS、超时取消、中文编码及 Header 注入防护。
+- **对象存储**：`storage.Store` 与本地驱动支持安全 key、流式读写、大小限制、原子覆盖、
+  失败保留旧文件、幂等删除及公开 URL。
+- **bcrypt 密码安全**：`auth.HashPassword`、`ComparePassword`、`PasswordNeedsRehash`
+  支持安全哈希、错误分类和成本升级，演示登录不再进行明文密码比较。
+- **版本化数据库迁移**：`orm.Migrator` 支持按版本执行、同事务版本记录、重复跳过、
+  状态查询、失败回滚及最高版本 Down 回退。
+- **下游 HTTP Client**：`httpx/client` 提供 JSON 编解码、超时、有限退避重试、幂等
+  方法策略、请求体重放、响应大小限制、Request ID 与 OTel Transport。
+- **泛型 Cache-Aside**：`cache.GetOrLoad` 支持 JSON 缓存回源、同进程并发 miss 合并、
+  等待方独立取消、失败重试及指针空结果缓存。
+- **MQ 消费重试与死信**：`mq.NewRetryHandler` 提供指数退避、有限重试、永久错误跳过、
+  死信发布及标准重试元数据，支持停机取消退避。
+- **HTTP 幂等中间件**：基于 `Idempotency-Key` 合并并发请求并重放响应，按用户和路由
+  隔离、检测请求指纹冲突，提供 memory/Redis 存储，5xx 自动释放以便重试。
+- **统一认证授权**：标准 JWT Claims 增加角色与权限，HTTP 路由级、gRPC 全局及方法级
+  RBAC 共用 `auth.Requirement`，支持自定义 Claims、组合策略与 `*` 通配符。
+- **事务型 Outbox**：`outbox.Relay` 支持业务数据与消息同一事务落库、后台至少一次
+  投递、指数退避、多实例租约、稳定事件 ID 与已投递历史清理；接入说明见
+  `docs/outbox.md`。
+
 ## v0.4.0（2026-11-29）
 
 ### 新增

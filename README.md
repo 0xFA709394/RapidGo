@@ -10,30 +10,63 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   按注册顺序启动、逆序优雅停机，信号（SIGINT/SIGTERM）驱动；HTTP 监听同步建立
   （地址冲突启动即报错）。
 - **标准库 HTTP 内核**：基于 Go 1.22+ `net/http` 增强路由（`GET /users/{id}`），
-  路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验。
-- **内置中间件**：Recovery、RequestID、AccessLog、CORS、Timeout（竞态安全）、
-  RateLimit、JWT、SecurityHeaders。
+  路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验；支持
+  [SSE 实时事件流](docs/sse.md)、流式 [CSV 报表导出](docs/csv.md)、Range 附件下载，以及
+  JSON/表单[统一绑定](docs/binding.md)。
+- **下游 HTTP Client**：JSON 编解码、超时、有限退避重试、幂等方法策略、请求 ID、
+  OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。
+  详见 [docs/http-client.md](docs/http-client.md)。
+- **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
+  路径穿越防护、公开 URL 和私有对象限时签名 URL。详见 [docs/storage.md](docs/storage.md)。
+- **邮件通知**：SMTP 文本/HTML、抄送/密送、STARTTLS/隐式 TLS、超时取消与 Header
+  注入防护。详见 [docs/mailer.md](docs/mailer.md)。
+- **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、
+  RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)）、JWT、SecurityHeaders、
+  [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)。
+- **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
+  支持自定义 Claims、组合策略、管理员通配符及摘要密钥索引。详见 [docs/auth.md](docs/auth.md)。
+- **HTTP/gRPC 幂等**：`Idempotency-Key` 防重复提交，支持并发请求合并、响应重放、
+  请求指纹冲突检测、protobuf 响应及内存/Redis 存储。详见 [docs/idempotency.md](docs/idempotency.md)。
 - **多驱动 ORM**：GORM 封装，sqlite/mysql/postgres 一键切换，启动自动建表，
-  慢查询日志、事务助手（`db.Tx`）、请求上下文传播（`db.WithCtx`）。
-- **gRPC 组件**：默认 health + reflection，recovery/访问日志/token 鉴权/
-  Prometheus 指标/OTel 追踪拦截器。
-- **定时任务**：robfig/cron 封装，任务级 recover、防重入、任务超时、
-  Redis 分布式锁（多实例单节点执行）。
-- **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限）+ 完整 IM 服务层
+  慢查询日志、事务助手（`DB/Repo.Tx`）、请求上下文传播（`db.WithCtx`）；支持版本化迁移、
+  状态查询和回退，详见 [docs/migrations.md](docs/migrations.md)；泛型 Repo 支持偏移与
+  [游标分页](docs/pagination.md)、白名单[排序过滤与搜索](docs/query.md)、条件单查/存在判断、
+  软删除恢复、原子数值增减与受控列 Upsert。
+- **缓存助手**：Redis KV/JSON、分布式锁、泛型 Cache-Aside `GetOrLoad`、进程内并发
+  回源合并、空结果缓存与 TTL 抖动。详见 [docs/cache.md](docs/cache.md)。
+- **gRPC 组件**：默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
+  Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
+  客户端支持 TLS、Bearer/API Key、stream metadata 与按方法幂等重试，详见
+  [docs/grpc-client.md](docs/grpc-client.md)。
+- **定时任务**：robfig/cron 封装，任务级 recover、防重入、任务超时、任务状态查询、
+  按名称手动执行、Redis 分布式锁与自动续约（多实例单节点执行）。
+- **后台 Worker Pool**：固定并发、有界队列背压、失败重试、panic 恢复、停机排空和
+  成功/失败/重试累计统计，适合轻量本地异步任务。详见 [docs/worker.md](docs/worker.md)。
+- **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限、同源 Origin 防护）+ 完整 IM 服务层
   （协议、鉴权器接口、用户级上行限流、消息落库与历史同步、Redis/内存在线状态、
   ping 心跳续期、基于 MQ 的跨节点扇出，可横向扩容）。详见 [docs/im.md](docs/im.md)。
 - **消息总线**：统一 `Bus` 接口，memory（默认，广播）与 kafka（消费组、writer
-  连接复用）两种实现，消费者即组件。
-- **可观测性**：Prometheus 指标（HTTP/gRPC/WS，路由模式低基数标签）、
+  连接复用）两种实现，消费者即组件；支持指数退避重试、永久错误、死信投递与
+  事件 ID 幂等去重与活跃 handler 优雅停机，详见 [docs/mq.md](docs/mq.md)。
+- **事务型 Outbox**：业务数据与消息同事务提交，后台 Relay 至少一次投递、指数退避
+  重试、多实例租约、状态统计、人工重试与历史清理，稳定事件 ID 方便消费者幂等。详见
+  [docs/outbox.md](docs/outbox.md)。
+- **事务型 Inbox**：消费者+事件 ID 数据库唯一约束，消费记录与业务更新同事务提交或
+  回滚，适合资金、库存等强一致消费。详见 [docs/inbox.md](docs/inbox.md)。
+- **可观测性**：Prometheus 指标（HTTP/gRPC/WS、活跃 stream，路由模式低基数标签）、
   `/healthz` liveness + `/readyz` readiness 依赖探活聚合、OpenTelemetry 链路追踪
   （OTLP，未启用零开销）、pprof、慢查询/处理器错误分级日志。
   详见 [docs/observability.md](docs/observability.md)。
-- **安全**：TLS 支持、SecurityHeaders、生产环境启动强制校验（JWT 密钥、IM 鉴权
-  模式、日志级别等违规即拒绝启动）。
+- **安全**：TLS、可配置 [SecurityHeaders/CSP/HSTS](docs/security-headers.md)、bcrypt 密码哈希与强度策略、TOTP 二次验证与一次性恢复码、Redis 登录失败锁定、一次性随机令牌及哈希存储、
+  JWT JTI/Redis 注销撤销与用户会话管理、[日志脱敏](docs/logging.md)、[CSRF 双提交](docs/csrf.md)、
+  Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、生产环境
+  启动强制校验（JWT 密钥、IM 鉴权模式、日志级别等违规即拒绝启动）。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
-  model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen proto` 执行
-  protoc 生成 gRPC 代码。
+  model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen migration` 生成
+  版本化迁移及 `cmd/migrate` up/status/down 命令；`rapidgo gen proto` 执行 protoc 生成 gRPC 代码。
 - **配置系统**：YAML + `RAPIDGO_<段>_<字段>` 环境变量覆盖，敏感信息不进仓库。
+- **国际化**：YAML 文案包、Accept-Language 权重协商、默认/基础语言回退和请求级
+  翻译，详见 [docs/i18n.md](docs/i18n.md)。
 
 ## 快速开始
 
@@ -64,10 +97,13 @@ go run ./cmd/server
 
 ```bash
 rapidgo gen crud Order --fields "title:string,amount:float,remark:text"
+rapidgo gen migration add_order_status
 rapidgo gen module payment
 ```
 
-支持的字段类型：`string | text | int | int64 | float | bool | time`。
+支持的字段类型：`string | text | int | int64 | float | bool | time`。生成的列表接口
+默认游标分页，兼容 `page` OFFSET，并支持白名单 `sort` 与文本 `q` 搜索，详见
+[CRUD 列表查询](docs/crud.md)。
 
 ## 生成工程的目录约定
 
@@ -89,15 +125,27 @@ static/            静态资源（含 IM 聊天演示页）
 rapidgo.go            App 生命周期 / Component 抽象
 config/               YAML + 环境变量三层配置
 logx/                 slog 封装（console/json、组件级、请求上下文）
+i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
+auth/                 统一 JWT 身份、Principal 与角色权限策略
+webhook/              Webhook HMAC 验签与 HTTP 中间件
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应
+  client/             下游 JSON Client（超时、重试、OTel）
   middleware/         recovery / requestid / accesslog / cors / timeout / ratelimit / jwt
+circuitbreaker/       三态下游熔断器（半开探测、代际凭证）
+bulkhead/             并发隔离与有界等待队列
 orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate）
-cache/                Redis 组件（KV/JSON 助手）
+cache/                Redis 组件（KV/JSON、Cache-Aside、分布式锁）
+idempotency/          HTTP 幂等存储（memory / Redis）
+storage/              对象存储接口与安全本地驱动
+mailer/               SMTP 邮件通知（文本/HTML、TLS）
 cronx/                定时任务组件
+worker/               有界后台任务池（背压、重试、优雅停机）
 grpcx/                gRPC 组件（health/reflection/拦截器）
 wsx/                  WebSocket 连接中心（房间/心跳/广播）
 mq/                   消息总线（memory / kafka）+ Consumer 组件
+outbox/               事务型发件箱（可靠事件、重试、多实例租约）
+inbox/                事务型收件箱（数据库唯一消费去重）
 im/                   IM 服务层（协议/历史消息/在线状态/跨节点广播）
 cmd/rapidgo/          CLI
 internal/scaffold/    go:embed 工程与代码模板

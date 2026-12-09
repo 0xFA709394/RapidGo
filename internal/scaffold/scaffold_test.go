@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"go/format"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,6 +172,24 @@ func main() {
 	}
 }
 
+func TestRenderCrudWithoutStringFields(t *testing.T) {
+	fields, _ := ParseFields("age:int,active:bool")
+	files, _, err := RenderCrud(CrudData{
+		Name: "Metric", NameLower: "metric", Table: "metrics",
+		Module: "example.com/app", Framework: "github.com/rapidgo/rapidgo", Fields: fields,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(files["internal/handler/metric.go"])
+	if strings.Contains(source, "orm.Search") {
+		t.Fatal("numeric-only model should not generate text search")
+	}
+	if _, err := format.Source([]byte(source)); err != nil {
+		t.Fatalf("handler format: %v", err)
+	}
+}
+
 func TestRenderCrud(t *testing.T) {
 	fields, _ := ParseFields("title:string,amount:float")
 	data := CrudData{
@@ -189,10 +208,13 @@ func TestRenderCrud(t *testing.T) {
 			t.Fatalf("model missing %q:\n%s", want, modelSrc)
 		}
 	}
-	for _, want := range []string{"NewOrderHandler", "/orders", "orderReq struct", "Amount"} {
+	for _, want := range []string{"NewOrderHandler", "/orders", "orderReq struct", "Amount", "ListCursor", "OrderBy", "Search"} {
 		if !strings.Contains(handlerSrc, want) {
 			t.Fatalf("handler missing %q", want)
 		}
+	}
+	if _, err := format.Source([]byte(handlerSrc)); err != nil {
+		t.Fatalf("handler format: %v", err)
 	}
 	if !strings.Contains(reg, "handler.NewOrderHandler(deps.DB).Register(api)") {
 		t.Fatalf("registration snippet wrong: %s", reg)

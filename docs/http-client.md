@@ -1,0 +1,81 @@
+# 下游 HTTP Client
+
+`httpx/client` 提供服务间 JSON API 调用，复用标准库 `net/http`，并默认加入
+OpenTelemetry Transport。它适合调用内部微服务、支付网关和第三方 REST API。
+
+## 创建客户端
+
+```go
+paymentClient, err := client.New("https://payment.example.com/api", client.Options{
+    Timeout:         3 * time.Second,
+    MaxAttempts:     3,
+    InitialBackoff:  100 * time.Millisecond,
+    MaxBackoff:      time.Second,
+    Headers: http.Header{
+        "Authorization": []string{"Bearer " + serviceToken},
+    },
+})
+```
+
+默认超时 10s、最多执行 3 次、退避从 100ms 翻倍至 1s，响应体上限 8 MiB。
+`Transport` 可替换底层连接池、代理或 TLS 配置；外层 OTel Transport 会自动保留。
+Client 可并发复用，建议按下游服务创建一个长期实例，不要为每次请求新建。
+
+## JSON 请求与响应
+
+```go
+type CreatePaymentRequest struct {
+    OrderID uint  `json:"order_id"`
+    Amount  int64 `json:"amount"`
+}
+type Payment struct {
+    ID     string `json:"id"`
+    Status string `json:"status"`
+}
+
+var payment Payment
+err := paymentClient.Do(ctx, client.Request{
+    Method: http.MethodPost,
+    Path:   "/payments",
+    Query:  url.Values{"notify": []string{"true"}},
+    Header: http.Header{"Idempotency-Key": []string{idempotencyKey}},
+    Body: CreatePaymentRequest{OrderID: order.ID, Amount: order.Amount},
+}, &payment)
+```
+
+也提供 `Get`、`Post`、`Put`、`Delete` 便捷方法。2xx 且 result 非 nil 时自动解码 JSON；
+204 或空响应体可直接返回。请求体在重试时使用相同字节重新构造，不会受到首次读取影响。
+请求 Context 中的 RapidGo Request ID 会自动写入 `X-Request-ID`，业务 Header 优先于默认值。
+
+## 重试策略
+
+默认仅重试 GET、HEAD、OPTIONS、PUT、DELETE；POST 等请求满足任一条件时才重试：
+
+- 请求带 `Idempotency-Key`。
+- 显式设置 `RetryAllMethods=true`（确认下游安全后再使用）。
+
+429 和 5xx、临时连接/读写错误会按退避策略重试，4xx 不重试。响应带合法 `Retry-After`
+时优先使用服务端要求的时间。`MaxAttempts=1` 可完全关闭重试。Context 取消会立即
+中断请求或退避等待。
+
+重试必须配合下游幂等，尤其是创建订单、扣款等写操作。网络超时时服务器可能已经
+完成处理，不能因为没有收到响应就假设操作未执行。
+
+## 错误处理
+
+非 2xx 返回 `*client.HTTPError`，包含 Method、URL、StatusCode 和响应 Body：
+
+```go
+var httpErr *client.HTTPError
+switch {
+case errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound:
+    return errorsx.New(errorsx.CodeNotFound, "payment not found")
+case errors.As(err, &httpErr) && httpErr.StatusCode >= 500:
+    return errorsx.Wrap(err, errorsx.CodeUnavailable, "payment service unavailable")
+case err != nil:
+    return errorsx.Wrap(err, errorsx.CodeUnavailable, "call payment service failed")
+}
+```
+
+`HTTPError.Error()` 只输出最多 1 KiB 的响应摘要；完整 Body 仍保留在结构体中。
+日志中可能包含下游错误内容，接入方应避免让下游在响应体中返回敏感信息。

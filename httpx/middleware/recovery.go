@@ -47,6 +47,14 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+func (w *statusWriter) FlushError() error {
+	if !w.wrote {
+		w.status = http.StatusOK
+		w.wrote = true
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
+
 // Recovery 兜底 panic：记录堆栈并返回 500 统一错误格式。
 func Recovery(log *slog.Logger) httpx.Middleware {
 	return func(next http.Handler) http.Handler {

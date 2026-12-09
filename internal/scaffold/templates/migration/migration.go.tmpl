@@ -1,0 +1,23 @@
+package database
+
+import (
+	"context"
+
+	"{{.Framework}}/orm"
+	"gorm.io/gorm"
+)
+
+func init() {
+	migrations = append(migrations, orm.Migration{
+		Version: {{.Version}},
+		Name:    "{{.Name}}",
+		Up: func(ctx context.Context, tx *gorm.DB) error {
+			// 在此编写建表、加列、索引或数据回填；使用 tx 保证版本记录原子性。
+			return nil
+		},
+		Down: func(ctx context.Context, tx *gorm.DB) error {
+			// 在此编写对应回退；不可逆操作应删除 Down 并制定独立恢复方案。
+			return nil
+		},
+	})
+}

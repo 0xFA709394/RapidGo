@@ -53,6 +53,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 func (r *Router) GET(p string, h HandlerFunc, mws ...Middleware) {
 	r.handle(http.MethodGet, p, h, nil, mws)
 }
+func (r *Router) HEAD(p string, h HandlerFunc, mws ...Middleware) {
+	r.handle(http.MethodHead, p, h, nil, mws)
+}
 func (r *Router) POST(p string, h HandlerFunc, mws ...Middleware) {
 	r.handle(http.MethodPost, p, h, nil, mws)
 }
@@ -134,6 +137,9 @@ func (g *Group) Group(prefix string, mws ...Middleware) *Group {
 
 func (g *Group) GET(p string, h HandlerFunc, mws ...Middleware) {
 	g.r.handle(http.MethodGet, p, h, g, mws)
+}
+func (g *Group) HEAD(p string, h HandlerFunc, mws ...Middleware) {
+	g.r.handle(http.MethodHead, p, h, g, mws)
 }
 func (g *Group) POST(p string, h HandlerFunc, mws ...Middleware) {
 	g.r.handle(http.MethodPost, p, h, g, mws)

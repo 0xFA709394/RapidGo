@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -14,6 +16,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/grpcx"
 )
@@ -89,6 +92,122 @@ func TestGRPCAuthInterceptor(t *testing.T) {
 	_, err = ic(context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: "/grpc.health.v1.Health/Check"}, handler)
 	if err != nil {
 		t.Fatalf("health should bypass auth: %v", err)
+	}
+}
+
+func TestGRPCJWTAndMethodAuthorization(t *testing.T) {
+	jwtIC := grpcx.NewUnaryJWT("secret")
+	method := "/order.v1.OrderService/CreateOrder"
+	authzIC := grpcx.NewUnaryMethodRequire(map[string]auth.Requirement{
+		method: {Permissions: []string{"order:write"}},
+	})
+	info := &grpc.UnaryServerInfo{FullMethod: method}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return auth.UserIDFrom(ctx), nil
+	}
+	invoke := func(ctx context.Context) (any, error) {
+		return jwtIC(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
+			return authzIC(ctx, req, info, handler)
+		})
+	}
+
+	_, err := invoke(context.Background())
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("missing token error = %v", err)
+	}
+
+	readerToken, err := auth.SignToken("secret", auth.NewClaims("test", "reader", nil, []string{"order:read"}, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readerCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+readerToken))
+	_, err = invoke(readerCtx)
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("reader error = %v, want PermissionDenied", err)
+	}
+
+	writerToken, err := auth.SignToken("secret", auth.NewClaims("test", "writer", nil, []string{"order:write"}, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writerCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "bearer "+writerToken))
+	resp, err := invoke(writerCtx)
+	if err != nil || resp != "writer" {
+		t.Fatalf("writer response = %v, %v", resp, err)
+	}
+
+	publicInfo := &grpc.UnaryServerInfo{FullMethod: "/order.v1.OrderService/Public"}
+	resp, err = authzIC(context.Background(), nil, publicInfo, handler)
+	if err != nil || resp != "" {
+		t.Fatalf("unlisted method = %v, %v", resp, err)
+	}
+}
+
+func TestGRPCJWTRevocation(t *testing.T) {
+	mr := miniredis.RunT(t)
+	revoker, err := auth.NewRedisTokenRevoker(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.SignToken("secret", auth.NewClaims("test", "user-42", nil, nil, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, _ := auth.ParseToken("secret", token)
+	interceptor := grpcx.NewUnaryJWTWithRevoker("secret", revoker)
+	info := &grpc.UnaryServerInfo{FullMethod: "/user.v1.UserService/Me"}
+	handler := func(ctx context.Context, req any) (any, error) { return "ok", nil }
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token))
+	if _, err := interceptor(ctx, nil, info, handler); err != nil {
+		t.Fatal(err)
+	}
+	if err := revoker.Revoke(context.Background(), claims.ID, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := interceptor(ctx, nil, info, handler); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("revoked token error = %v", err)
+	}
+	mr.Close()
+	otherToken, _ := auth.SignToken("secret", auth.NewClaims("test", "user-43", nil, nil, time.Hour))
+	otherCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+otherToken))
+	if _, err := interceptor(otherCtx, nil, info, handler); status.Code(err) != codes.Unavailable {
+		t.Fatalf("revoker failure error = %v", err)
+	}
+}
+
+func TestGRPCAPIKeyAuthentication(t *testing.T) {
+	authenticator, err := auth.NewStaticAPIKeys(map[string]auth.Principal{
+		"service-secret": {UserID: "billing", Permissions: []string{"order:read"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiKeyIC := grpcx.NewUnaryAPIKey(authenticator)
+	requireIC := grpcx.NewUnaryRequire(auth.Requirement{Permissions: []string{"order:read"}})
+	info := &grpc.UnaryServerInfo{FullMethod: "/order.v1.OrderService/GetOrder"}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return auth.UserIDFrom(ctx), nil
+	}
+	invoke := func(ctx context.Context) (any, error) {
+		return apiKeyIC(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
+			return requireIC(ctx, req, info, handler)
+		})
+	}
+	if _, err := invoke(context.Background()); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("missing key error = %v", err)
+	}
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-api-key", "service-secret"))
+	resp, err := invoke(ctx)
+	if err != nil || resp != "billing" {
+		t.Fatalf("valid key response = %v, %v", resp, err)
+	}
+	wrongCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-api-key", "wrong"))
+	if _, err := invoke(wrongCtx); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("wrong key error = %v", err)
+	}
+	healthInfo := &grpc.UnaryServerInfo{FullMethod: "/grpc.health.v1.Health/Check"}
+	if _, err := apiKeyIC(context.Background(), nil, healthInfo, handler); err != nil {
+		t.Fatalf("health bypass error = %v", err)
 	}
 }
 

@@ -19,6 +19,10 @@ gRPC 通过 `grpcx.WithUnaryInterceptor(grpcx.NewUnaryMetrics(m))` 接入：
 demo_grpc_requests_total{code="OK",method="/pkg.Svc/Method"} 7
 ```
 
+Stream 同步通过 `grpcx.WithStreamInterceptor(grpcx.NewStreamMetrics(m))` 记录方法、最终
+状态码和总耗时，并以 `demo_grpc_streams_active` 暴露当前活跃流数量。panic 在 Recovery
+外层包装时也会正确记录为 Internal，不会误记 OK。
+
 IM 在线连接数：`im.WithMetrics(m)` 上报 `demo_ws_connections`。
 
 ## 健康探针
@@ -28,8 +32,18 @@ IM 在线连接数：`im.WithMetrics(m)` 上报 `demo_ws_connections`。
 | `/healthz` | liveness，进程存活 | 恒 200 |
 | `/readyz` | readiness，依赖可用 | 全部探活通过 200；任一失败 503 并列出失败项 |
 
+所有探活响应统一设置 `Cache-Control: no-store`，避免代理或中间缓存复用旧结果影响
+调度。全部依赖**并发探活**，总超时 5 秒或继承请求 Context；超时未完成项立即标记失败，
+不会被最慢依赖串行拖长。单个 Checker 发生 panic 时会被隔离并转换为该依赖的失败结果，
+其他依赖继续返回，readiness 响应 503 而不会导致进程崩溃。自定义 Checker 必须监听
+Context，Go 无法强杀忽略取消的探活函数，仍应为其内部网络调用设置硬超时。
+
 依赖注册：`healthReg.Register("db", db)`（`orm.DB` 与 `cache.Client` 已实现
-`HealthCheck(ctx)`；自定义依赖实现 `health.Checker` 即可）。
+`HealthCheck(ctx)`；`mq.BusComponent` 支持 memory 关闭状态与 Kafka Metadata 探活；
+`storage.Local` 通过临时文件写入验证根目录可写；`SMTP.HealthCheck` 复用 TLS/认证连接
+完成问候与 QUIT 且不发送邮件；`outbox.Relay` 支持表结构与 MaxPending 积压阈值探活；
+自定义依赖实现 `health.Checker` 即可）。空名称和 nil Checker 会被忽略，避免配置遗漏
+触发 panic；注册与检查可并发执行。
 
 ## 链路追踪（OpenTelemetry）
 
@@ -82,6 +96,20 @@ cronServer.AddJob(cronx.Job{
 	Fn: cleanupFn,
 })
 ```
+
+`cache.RedisLocker` 支持自动续约，默认每隔锁 TTL 的 1/3 执行一次；可通过
+`Job.LockRenewInterval` 调整。续约失败会记录错误并取消任务 Context，任务必须监听取消并
+尽快停止，避免锁丢失后继续写共享资源。续约 goroutine 在释放锁之前退出；普通自定义
+Locker 不需要修改，未实现 RenewingLocker 时仍使用固定 TTL。
+
+`cronServer.Jobs()` 按注册顺序返回 `JobInfo` 快照，包含名称、表达式、超时、续约间隔、
+是否启用分布式锁和 `NextRun`，可直接用于管理接口。NextRun 在调度器启动前和停止后为
+零值，不会把停止前的历史时间误报为下一次执行。快照不包含任务函数或锁实现。
+
+可通过 `cronServer.Run(ctx, "cleanup")` 按名称同步手动执行，用于管理接口、CLI 或故障
+重放；调度器尚未 Start 时也可调用。Run 复用任务超时、Locker 和日志，返回任务原始错误；
+锁被其他执行者持有时返回 `cronx.ErrJobLocked`，任务 panic 转为 error。它不会改变下一次
+调度时间。手动运行与调度触发之间不额外做进程内防重入，要求排他执行的任务应配置 Locker。
 
 ## 生产环境配置校验
 

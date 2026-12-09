@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/rapidgo/rapidgo/metrics"
@@ -17,5 +18,26 @@ func NewUnaryMetrics(m *metrics.Metrics) grpc.UnaryServerInterceptor {
 		resp, err := handler(ctx, req)
 		m.RecordGRPC(info.FullMethod, status.Code(err).String(), time.Since(start))
 		return resp, err
+	}
+}
+
+// NewStreamMetrics gRPC stream 指标拦截器：统计活跃流，并在结束时记录状态码和总耗时。
+func NewStreamMetrics(m *metrics.Metrics) grpc.StreamServerInterceptor {
+	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+		start := time.Now()
+		m.StreamOpened()
+		defer func() {
+			recovered := recover()
+			m.StreamClosed()
+			code := status.Code(err)
+			if recovered != nil {
+				code = codes.Internal
+			}
+			m.RecordGRPC(info.FullMethod, code.String(), time.Since(start))
+			if recovered != nil {
+				panic(recovered)
+			}
+		}()
+		return handler(srv, stream)
 	}
 }

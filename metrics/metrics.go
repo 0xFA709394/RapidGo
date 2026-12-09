@@ -16,11 +16,12 @@ import (
 type Metrics struct {
 	reg *prometheus.Registry
 
-	HTTPRequests *prometheus.CounterVec   // labels: method, route, status
-	HTTPDuration *prometheus.HistogramVec // labels: method, route
-	GRPCRequests *prometheus.CounterVec   // labels: method, code
-	GRPCDuration *prometheus.HistogramVec // labels: method, code
-	WSConns      prometheus.Gauge
+	HTTPRequests      *prometheus.CounterVec   // labels: method, route, status
+	HTTPDuration      *prometheus.HistogramVec // labels: method, route
+	GRPCRequests      *prometheus.CounterVec   // labels: method, code
+	GRPCDuration      *prometheus.HistogramVec // labels: method
+	GRPCActiveStreams prometheus.Gauge
+	WSConns           prometheus.Gauge
 }
 
 // New 创建指标集合。namespace 一般取应用名（小写字母/数字/下划线）。
@@ -53,11 +54,14 @@ func New(namespace string) *Metrics {
 			Help:    "gRPC request latency by method.",
 			Buckets: prometheus.DefBuckets},
 		[]string{"method"})
+	m.GRPCActiveStreams = prometheus.NewGauge(
+		prometheus.GaugeOpts{Namespace: namespace, Name: "grpc_streams_active",
+			Help: "Current active gRPC server streams."})
 	m.WSConns = prometheus.NewGauge(
 		prometheus.GaugeOpts{Namespace: namespace, Name: "ws_connections",
 			Help: "Current WebSocket connections."})
 
-	reg.MustRegister(m.HTTPRequests, m.HTTPDuration, m.GRPCRequests, m.GRPCDuration, m.WSConns)
+	reg.MustRegister(m.HTTPRequests, m.HTTPDuration, m.GRPCRequests, m.GRPCDuration, m.GRPCActiveStreams, m.WSConns)
 	return m
 }
 
@@ -75,6 +79,12 @@ func (m *Metrics) RecordGRPC(method, code string, d time.Duration) {
 	m.GRPCRequests.WithLabelValues(method, code).Inc()
 	m.GRPCDuration.WithLabelValues(method).Observe(d.Seconds())
 }
+
+// StreamOpened 增加一个活跃 gRPC 服务端流。
+func (m *Metrics) StreamOpened() { m.GRPCActiveStreams.Inc() }
+
+// StreamClosed 减少一个已结束的 gRPC 服务端流。
+func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }

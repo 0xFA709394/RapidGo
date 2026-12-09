@@ -2,19 +2,24 @@ package httpx_test
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
@@ -65,9 +70,117 @@ func TestBindQuery(t *testing.T) {
 	}
 }
 
+func TestRegisterValidation(t *testing.T) {
+	const tag = "rapidgo_test_business_code"
+	if err := httpx.RegisterValidation(tag, func(fl validator.FieldLevel) bool {
+		return strings.HasPrefix(fl.Field().String(), "RG-")
+	}); err != nil && !strings.Contains(err.Error(), "already registered") {
+		t.Fatal(err)
+	}
+	if err := httpx.RegisterValidation(tag, func(validator.FieldLevel) bool { return true }); err == nil {
+		t.Fatal("expected duplicate tag error")
+	}
+	if err := httpx.RegisterValidation("", nil); err == nil {
+		t.Fatal("expected empty validation error")
+	}
+	type request struct {
+		Code string `json:"code" validate:"rapidgo_test_business_code"`
+	}
+	ts := setup(t, func(r *httpx.Router) {
+		r.POST("/validate", func(c *httpx.Ctx) error {
+			var req request
+			if err := c.Bind(&req); err != nil {
+				return err
+			}
+			return c.OK(req)
+		})
+	})
+	code, _, _ := doJSON(t, http.MethodPost, ts.URL+"/validate", `{"code":"RG-42"}`, map[string]string{"Content-Type": "application/json"})
+	if code != http.StatusOK {
+		t.Fatalf("valid custom rule response = %d", code)
+	}
+	code, env, _ := doJSON(t, http.MethodPost, ts.URL+"/validate", `{"code":"bad"}`, map[string]string{"Content-Type": "application/json"})
+	if code != http.StatusBadRequest || env.Code != errorsx.CodeValidation {
+		t.Fatalf("custom rule validation = %d %+v", code, env)
+	}
+}
+
+type formPayload struct {
+	Name   string        `form:"name" validate:"required"`
+	Age    int           `form:"age" validate:"gte=18"`
+	Active bool          `form:"active"`
+	Tags   []string      `form:"tags"`
+	Dur    time.Duration `form:"dur"`
+}
+
+func TestBindURLEncodedForm(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.POST("/form", func(c *httpx.Ctx) error {
+			var req formPayload
+			if err := c.Bind(&req); err != nil {
+				return err
+			}
+			return c.OK(map[string]any{"name": req.Name, "age": req.Age, "active": req.Active, "tags": req.Tags, "dur": req.Dur.String()})
+		})
+	})
+	body := url.Values{"name": {"alice"}, "age": {"30"}, "active": {"true"}, "tags": {"a,b", "c"}, "dur": {"1m30s"}}
+	code, env, _ := doJSON(t, http.MethodPost, ts.URL+"/form", body.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"})
+	if code != http.StatusOK || env.Data["name"] != "alice" || env.Data["active"] != true || env.Data["dur"] != "1m30s" {
+		t.Fatalf("form bind = %d %+v", code, env)
+	}
+	if len(env.Data["tags"].([]any)) != 3 {
+		t.Fatalf("form tags = %#v", env.Data["tags"])
+	}
+	body.Del("name")
+	code, env, _ = doJSON(t, http.MethodPost, ts.URL+"/form", body.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	if code != http.StatusBadRequest || env.Code != errorsx.CodeValidation {
+		t.Fatalf("form validation = %d %+v", code, env)
+	}
+	code, _, _ = doJSON(t, http.MethodPost, ts.URL+"/form", body.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded; bad"})
+	if code != http.StatusBadRequest {
+		t.Fatalf("invalid Content-Type = %d", code)
+	}
+}
+
+func TestBindMultipartForm(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.POST("/multipart", func(c *httpx.Ctx) error {
+			var req formPayload
+			if err := c.Bind(&req); err != nil {
+				return err
+			}
+			return c.OK(map[string]any{"name": req.Name, "age": req.Age, "tags": req.Tags})
+		})
+	})
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("name", "alice")
+	_ = writer.WriteField("age", "30")
+	_ = writer.WriteField("active", "true")
+	_ = writer.WriteField("tags", "a,b")
+	_ = writer.WriteField("tags", "c")
+	_ = writer.Close()
+	request, _ := http.NewRequest(http.MethodPost, ts.URL+"/multipart", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var env envelope
+	_ = json.NewDecoder(response.Body).Decode(&env)
+	if response.StatusCode != http.StatusOK || env.Data["name"] != "alice" || len(env.Data["tags"].([]any)) != 3 {
+		t.Fatalf("multipart bind = %d %+v", response.StatusCode, env)
+	}
+}
+
 type testClaims struct {
 	Role string `json:"role"`
 	jwt.RegisteredClaims
+}
+
+func (c *testClaims) Principal() auth.Principal {
+	return auth.Principal{UserID: c.Subject, Roles: []string{c.Role}}
 }
 
 func TestJWTWithClaims(t *testing.T) {
@@ -78,7 +191,8 @@ func TestJWTWithClaims(t *testing.T) {
 				return errorsx.New(errorsx.CodeInternal, "no claims")
 			}
 			return c.OK(map[string]any{"role": claims.Role, "uid": claims.Subject})
-		}, middleware.JWTWithClaims("s3cret", func() jwt.Claims { return &testClaims{} }))
+		}, middleware.JWTWithClaims("s3cret", func() jwt.Claims { return &testClaims{} }),
+			middleware.RequireRoles("admin"))
 	})
 
 	// 签发自定义 claims token
@@ -104,6 +218,53 @@ func TestJWTWithClaims(t *testing.T) {
 		t.Fatalf("missing token: %d", code)
 	}
 	_ = env
+}
+
+func TestRequireRolesAndPermissions(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.GET("/admin", func(c *httpx.Ctx) error {
+			return c.OK(map[string]any{"uid": middleware.UserIDFrom(c.R.Context())})
+		}, middleware.JWT("secret"), middleware.RequireRoles("admin"))
+		r.POST("/orders", func(c *httpx.Ctx) error {
+			return c.OK(map[string]any{"status": "created"})
+		}, middleware.JWT("secret"), middleware.RequirePermissions("order:read", "order:write"))
+	})
+
+	adminToken, err := auth.SignToken("secret", auth.NewClaims("test", "admin-1", []string{"admin"}, nil, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, env, _ := doJSON(t, http.MethodGet, ts.URL+"/admin", "", map[string]string{"Authorization": "Bearer " + adminToken})
+	if code != http.StatusOK || env.Data["uid"] != "admin-1" {
+		t.Fatalf("admin request = %d %+v", code, env)
+	}
+
+	code, env, _ = doJSON(t, http.MethodGet, ts.URL+"/admin", "", nil)
+	if code != http.StatusUnauthorized || env.Code != errorsx.CodeUnauthorized {
+		t.Fatalf("missing token = %d %+v", code, env)
+	}
+
+	userToken, err := auth.SignToken("secret", auth.NewClaims("test", "user-1", []string{"user"}, []string{"order:read"}, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, env, _ = doJSON(t, http.MethodGet, ts.URL+"/admin", "", map[string]string{"Authorization": "Bearer " + userToken})
+	if code != http.StatusForbidden || env.Code != errorsx.CodeForbidden {
+		t.Fatalf("wrong role = %d %+v", code, env)
+	}
+	code, env, _ = doJSON(t, http.MethodPost, ts.URL+"/orders", "", map[string]string{"Authorization": "Bearer " + userToken})
+	if code != http.StatusForbidden || env.Code != errorsx.CodeForbidden {
+		t.Fatalf("missing permission = %d %+v", code, env)
+	}
+
+	writerToken, err := auth.SignToken("secret", auth.NewClaims("test", "writer-1", nil, []string{"order:read", "order:write"}, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, env, _ = doJSON(t, http.MethodPost, ts.URL+"/orders", "", map[string]string{"Authorization": "Bearer " + writerToken})
+	if code != http.StatusOK || env.Data["status"] != "created" {
+		t.Fatalf("authorized writer = %d %+v", code, env)
+	}
 }
 
 func TestRateLimitPerIP(t *testing.T) {
@@ -171,6 +332,54 @@ func TestSaveUpload(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(dir, saved))
 	if err != nil || string(content) != "file content here" {
 		t.Fatalf("saved content: %s %v", content, err)
+	}
+}
+
+func TestCSVDownload(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.GET("/reports.csv", func(c *httpx.Ctx) error {
+			return c.CSV(httpx.CSVOptions{Filename: "report.csv", SkipBOM: true}, func(writer *httpx.CSVWriter) error {
+				return writer.WriteAll([][]string{{"id", "amount"}, {"42", "99"}})
+			})
+		})
+	})
+	response, err := http.Get(ts.URL + "/reports.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	records, err := csv.NewReader(response.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || len(records) != 2 || records[1][0] != "42" || records[1][1] != "99" {
+		t.Fatalf("CSV download = %d, %#v", response.StatusCode, records)
+	}
+}
+
+func TestSSEThroughTimeoutAndRecovery(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.Use(middleware.Recovery(slog.Default()), middleware.Timeout(time.Second))
+		r.GET("/events", func(c *httpx.Ctx) error {
+			stream, err := c.SSE()
+			if err != nil {
+				return err
+			}
+			return stream.Send(httpx.SSEvent{ID: "1", Event: "ready", Data: "ok"})
+		})
+	})
+	response, err := http.Get(ts.URL + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "text/event-stream; charset=utf-8" ||
+		!strings.Contains(string(body), "id: 1\nevent: ready\ndata: ok\n\n") {
+		t.Fatalf("SSE response = %d, headers = %#v, body = %q", response.StatusCode, response.Header, body)
 	}
 }
 

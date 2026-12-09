@@ -21,8 +21,9 @@ var ErrNotFound = errors.New("cache: not found")
 
 // Client Redis 缓存组件。
 type Client struct {
-	rdb *redis.Client
-	log *slog.Logger
+	rdb   *redis.Client
+	log   *slog.Logger
+	loads clientLoads
 }
 
 // Open 创建 Redis 客户端。

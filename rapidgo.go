@@ -7,6 +7,7 @@ package rapidgo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os/signal"
@@ -178,26 +179,24 @@ func (a *App) Run(ctx context.Context) error {
 	return a.Shutdown(context.Background())
 }
 
-// Shutdown 按注册的相反顺序停止组件。
+// Shutdown 按注册的相反顺序停止全部组件，并汇总带组件名的停止错误。
 func (a *App) Shutdown(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, a.stopTimeout)
 	defer cancel()
 
-	var firstErr error
+	var shutdownErrors []error
 	for i := len(a.started) - 1; i >= 0; i-- {
 		c := a.started[i]
 		clog := logx.Component(a.log, c.Name())
 		clog.Info("stopping")
 		if err := c.Stop(ctx); err != nil {
 			clog.Error("stop failed", "err", err)
-			if firstErr == nil {
-				firstErr = err
-			}
+			shutdownErrors = append(shutdownErrors, fmt.Errorf("component %s: %w", c.Name(), err))
 		}
 	}
 	a.started = nil
-	if firstErr != nil {
-		return fmt.Errorf("rapidgo: shutdown: %w", firstErr)
+	if len(shutdownErrors) > 0 {
+		return fmt.Errorf("rapidgo: shutdown: %w", errors.Join(shutdownErrors...))
 	}
 	a.log.Info("app stopped")
 	return nil

@@ -1,0 +1,37 @@
+package database
+
+import (
+	"context"
+
+	"{{.Framework}}/orm"
+	"gorm.io/gorm"
+)
+
+var migrations []orm.Migration
+
+// Migrate 执行全部尚未应用的业务迁移，返回本次执行数量。
+func Migrate(ctx context.Context, db *gorm.DB) (int, error) {
+	migrator, err := orm.NewMigrator(db)
+	if err != nil {
+		return 0, err
+	}
+	return migrator.Migrate(ctx, migrations...)
+}
+
+// Rollback 回退当前已应用的最高业务迁移版本。
+func Rollback(ctx context.Context, db *gorm.DB) (bool, error) {
+	migrator, err := orm.NewMigrator(db)
+	if err != nil {
+		return false, err
+	}
+	return migrator.Rollback(ctx, migrations...)
+}
+
+// Status 返回全部业务迁移的执行状态。
+func Status(ctx context.Context, db *gorm.DB) ([]orm.MigrationStatus, error) {
+	migrator, err := orm.NewMigrator(db)
+	if err != nil {
+		return nil, err
+	}
+	return migrator.Status(ctx, migrations...)
+}

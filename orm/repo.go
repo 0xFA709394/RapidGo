@@ -34,6 +34,17 @@ func (r *Repo[T]) Q(ctx context.Context) *gorm.DB {
 	return r.db.WithContext(ctx)
 }
 
+// Tx 在数据库事务中执行 fn，事务内的 Repo 方法自动复用同一事务连接。
+// fn 返回 error 或发生 panic 时回滚，否则提交；业务错误原样返回。
+func (r *Repo[T]) Tx(ctx context.Context, fn func(txRepo *Repo[T]) error) error {
+	if fn == nil {
+		return errorsx.New(errorsx.CodeValidation, "transaction function is required")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(NewRepo[T](tx))
+	})
+}
+
 // Create 插入一条记录（回填自增 ID / 时间戳）。
 func (r *Repo[T]) Create(ctx context.Context, m *T) error {
 	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
@@ -54,8 +65,37 @@ func (r *Repo[T]) GetByID(ctx context.Context, id uint) (*T, error) {
 	return &m, nil
 }
 
-// ListCondition 分页查询的可选条件。
+// ListCondition 查询的可选条件，可用于列表、单条查询与存在性判断。
 type ListCondition func(q *gorm.DB) *gorm.DB
+
+// First 按主键顺序查询第一条满足条件的记录；未找到返回 ErrNotFound。
+func (r *Repo[T]) First(ctx context.Context, conds ...ListCondition) (*T, error) {
+	q := r.db.WithContext(ctx).Model(new(T))
+	for _, cond := range conds {
+		q = cond(q)
+	}
+	var m T
+	if err := q.First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, errorsx.Wrap(err, errorsx.CodeDB, "query failed")
+	}
+	return &m, nil
+}
+
+// Exists 判断是否存在满足条件的记录，使用 SELECT 1 LIMIT 1 避免统计全部匹配行。
+func (r *Repo[T]) Exists(ctx context.Context, conds ...ListCondition) (bool, error) {
+	q := r.db.WithContext(ctx).Model(new(T))
+	for _, cond := range conds {
+		q = cond(q)
+	}
+	var marker int
+	if err := q.Select("1").Limit(1).Scan(&marker).Error; err != nil {
+		return false, errorsx.Wrap(err, errorsx.CodeDB, "exists query failed")
+	}
+	return marker == 1, nil
+}
 
 // List 分页查询（升序按主键），返回当前页数据与总数。
 // conds 用于追加 WHERE/预加载等条件。
@@ -76,13 +116,20 @@ func (r *Repo[T]) List(ctx context.Context, page, size int, conds ...ListConditi
 }
 
 // Update 按主键更新指定列（map 键为列名）；目标不存在返回 ErrNotFound。
+// 同值更新即使数据库返回 0 RowsAffected，只要记录存在也视为成功。
 func (r *Repo[T]) Update(ctx context.Context, id uint, patch map[string]any) error {
 	res := r.db.WithContext(ctx).Model(new(T)).Where("id = ?", id).Updates(patch)
 	if res.Error != nil {
 		return errorsx.Wrap(res.Error, errorsx.CodeDB, "update failed")
 	}
 	if res.RowsAffected == 0 {
-		return ErrNotFound
+		var count int64
+		if err := r.db.WithContext(ctx).Model(new(T)).Where("id = ?", id).Count(&count).Error; err != nil {
+			return errorsx.Wrap(err, errorsx.CodeDB, "check record existence failed")
+		}
+		if count == 0 {
+			return ErrNotFound
+		}
 	}
 	return nil
 }
@@ -94,6 +141,19 @@ func (r *Repo[T]) Delete(ctx context.Context, id uint) error {
 		return errorsx.Wrap(res.Error, errorsx.CodeDB, "delete failed")
 	}
 	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Restore 按主键恢复软删除记录；记录不存在、未删除或模型不支持软删除时返回错误。
+// 重复恢复与恢复不存在的 ID 均返回 ErrNotFound。
+func (r *Repo[T]) Restore(ctx context.Context, id uint) error {
+	result := r.db.WithContext(ctx).Unscoped().Model(new(T)).Where("id = ? AND deleted_at IS NOT NULL", id).Update("deleted_at", nil)
+	if result.Error != nil {
+		return errorsx.Wrap(result.Error, errorsx.CodeDB, "restore failed")
+	}
+	if result.RowsAffected == 0 {
 		return ErrNotFound
 	}
 	return nil

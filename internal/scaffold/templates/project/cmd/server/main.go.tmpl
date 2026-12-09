@@ -104,6 +104,7 @@ func main() {
 	// grpcServer.Register(func(gs *grpc.Server) { pb.RegisterXxxServer(gs, &xxx{}) })
 	grpcServer := grpcx.NewServer(cfg.GRPC, log,
 		grpcx.WithUnaryInterceptor(grpcx.NewUnaryMetrics(m)),
+		grpcx.WithStreamInterceptor(grpcx.NewStreamMetrics(m)),
 		grpcx.WithServerOption(tracing.GRPCServerHandler(tracing.TracerProvider())),
 	)
 

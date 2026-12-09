@@ -53,19 +53,44 @@ func (h *{{.NameLower}}Handler) Create(c *httpx.Ctx) error {
 }
 
 func (h *{{.NameLower}}Handler) List(c *httpx.Ctx) error {
-	page := c.QueryInt("page", 1)
-	size := c.QueryInt("size", 20)
-
-	var total int64
-	q := h.db.Model(&model.{{.Name}}{})
-	if err := q.Count(&total).Error; err != nil {
-		return errorsx.Wrap(err, errorsx.CodeDB, "count {{.NameLower}} failed")
+	sortCondition, err := orm.OrderBy(c.Query("sort"), orm.SortFields{
+		"id": "id", "created_at": "created_at",
+	{{- range .Fields}}
+		"{{.Column}}": "{{.Column}}",
+	{{- end}}
+	})
+	if err != nil {
+		return err
 	}
-	var list []model.{{.Name}}
-	if err := orm.Page(q, page, size).Order("id DESC").Find(&list).Error; err != nil {
-		return errorsx.Wrap(err, errorsx.CodeDB, "list {{.NameLower}} failed")
+	searchCondition := orm.ListCondition(func(q *gorm.DB) *gorm.DB { return q })
+{{- if .HasSearch}}
+	if q := c.Query("q"); q != "" {
+		searchCondition, err = orm.Search([]string{
+		{{- range .Fields}}
+			{{- if eq .Type "string"}}"{{.Column}}",{{- end}}
+		{{- end}}
+		}, q)
+		if err != nil {
+			return err
+		}
 	}
-	return c.PageOK(list, total)
+{{- end}}
+	repo := orm.NewRepo[model.{{.Name}}](h.db)
+	if c.Query("page") != "" {
+		list, total, err := repo.List(c.R.Context(), c.QueryInt("page", 1), c.QueryInt("size", 20), searchCondition, sortCondition)
+		if err != nil {
+			return err
+		}
+		return c.PageOK(list, total)
+	}
+	if sort := c.Query("sort"); sort != "" && sort != "-id" {
+		return errorsx.New(errorsx.CodeValidation, "cursor pagination only supports -id sort")
+	}
+	result, err := repo.ListCursor(c.R.Context(), c.Query("cursor"), c.QueryInt("size", 20), searchCondition, sortCondition)
+	if err != nil {
+		return err
+	}
+	return c.OK(result)
 }
 
 func (h *{{.NameLower}}Handler) Get(c *httpx.Ctx) error {

@@ -121,6 +121,20 @@ func (tw *timeoutWriter) Write(b []byte) (int, error) {
 	return tw.w.Write(b)
 }
 
+// FlushError 转发流式响应刷新（SSE 等），并应用首写生效语义。
+func (tw *timeoutWriter) FlushError() error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut {
+		return nil
+	}
+	if !tw.wroteByHandler {
+		tw.wroteByHandler = true
+		tw.mergeHeaders(tw.w.Header())
+	}
+	return http.NewResponseController(tw.w).Flush()
+}
+
 // Hijack 转发 http.Hijacker（WebSocket 等协议升级需要）。
 // 接管后超时兜底不再触碰该连接。
 func (tw *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {

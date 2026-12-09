@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 
 	"github.com/rapidgo/rapidgo/logx"
 )
@@ -19,6 +20,11 @@ type Consumer struct {
 
 	stop  func()
 	errCh chan error
+
+	stopOnce  sync.Once
+	handlerMu sync.Mutex
+	stopping  bool
+	active    sync.WaitGroup
 }
 
 // NewConsumer 创建消费者组件。
@@ -48,8 +54,25 @@ func (c *Consumer) Name() string { return "consumer-" + c.name }
 
 // Start 开始消费（非阻塞）。
 func (c *Consumer) Start(ctx context.Context) error {
+	c.handlerMu.Lock()
+	if c.stopping {
+		c.handlerMu.Unlock()
+		return fmt.Errorf("mq: consumer %s already stopped", c.name)
+	}
+	c.handlerMu.Unlock()
 	ctx, cancel := context.WithCancel(ctx)
-	stop, err := c.bus.Subscribe(ctx, c.opts, c.handler)
+	trackedHandler := func(ctx context.Context, msg Message) error {
+		c.handlerMu.Lock()
+		if c.stopping {
+			c.handlerMu.Unlock()
+			return context.Canceled
+		}
+		c.active.Add(1)
+		c.handlerMu.Unlock()
+		defer c.active.Done()
+		return c.handler(ctx, msg)
+	}
+	stop, err := c.bus.Subscribe(ctx, c.opts, trackedHandler)
 	if err != nil {
 		cancel()
 		return fmt.Errorf("mq: subscribe %s: %w", c.opts.Topic, err)
@@ -59,18 +82,34 @@ func (c *Consumer) Start(ctx context.Context) error {
 		<-ctx.Done()
 		stop()
 	}()
+	c.handlerMu.Lock()
 	c.stop = func() {
 		stop()
 		cancel()
 	}
+	c.handlerMu.Unlock()
 	c.log.Info("consuming", "topic", c.opts.Topic, "group", c.opts.Group, "concurrency", c.opts.Concurrency)
 	return nil
 }
 
-// Stop 停止消费。
-func (c *Consumer) Stop(_ context.Context) error {
-	if c.stop != nil {
-		c.stop()
+// Stop 停止接收新消息并等待活跃 handler 完成，ctx 到期时返回错误。
+func (c *Consumer) Stop(ctx context.Context) error {
+	c.handlerMu.Lock()
+	c.stopping = true
+	stop := c.stop
+	c.handlerMu.Unlock()
+	if stop != nil {
+		c.stopOnce.Do(stop)
 	}
-	return nil
+	done := make(chan struct{})
+	go func() {
+		c.active.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

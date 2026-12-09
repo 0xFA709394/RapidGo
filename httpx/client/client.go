@@ -1,0 +1,331 @@
+// Package client 提供服务间 JSON HTTP 调用，包含超时、有限重试、请求 ID 和 OTel 传播。
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/rapidgo/rapidgo/bulkhead"
+	"github.com/rapidgo/rapidgo/circuitbreaker"
+	"github.com/rapidgo/rapidgo/httpx"
+)
+
+// Options 控制 Client 的默认请求行为。零值使用默认值。
+type Options struct {
+	Timeout          time.Duration
+	MaxAttempts      int
+	InitialBackoff   time.Duration
+	MaxBackoff       time.Duration
+	MaxResponseBytes int64
+	Headers          http.Header
+	Transport        http.RoundTripper
+	RetryAllMethods  bool
+	Breaker          *circuitbreaker.Breaker
+	Bulkhead         *bulkhead.Limiter
+}
+
+// Request 描述一次 JSON HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON。
+type Request struct {
+	Method string
+	Path   string
+	Query  url.Values
+	Header http.Header
+	Body   any
+}
+
+// HTTPError 表示下游返回非 2xx 状态。
+type HTTPError struct {
+	Method     string
+	URL        string
+	StatusCode int
+	Body       []byte
+}
+
+func (e *HTTPError) Error() string {
+	body := strings.TrimSpace(string(e.Body))
+	if len(body) > 1024 {
+		body = body[:1024] + "..."
+	}
+	if body == "" {
+		return fmt.Sprintf("http client: %s %s returned %d", e.Method, e.URL, e.StatusCode)
+	}
+	return fmt.Sprintf("http client: %s %s returned %d: %s", e.Method, e.URL, e.StatusCode, body)
+}
+
+// Client 是可并发使用的下游 HTTP 客户端。
+type Client struct {
+	baseURL          string
+	httpClient       *http.Client
+	headers          http.Header
+	maxAttempts      int
+	initialBackoff   time.Duration
+	maxBackoff       time.Duration
+	maxResponseBytes int64
+	retryAllMethods  bool
+	breaker          *circuitbreaker.Breaker
+	bulkhead         *bulkhead.Limiter
+}
+
+// New 创建客户端。baseURL 必须是带 http/https scheme 和 host 的地址。
+func New(baseURL string, opts Options) (*Client, error) {
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.RawQuery != "" || parsed.Fragment != "" ||
+		(parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil, fmt.Errorf("http client: invalid base URL %q", baseURL)
+	}
+	if opts.Timeout < 0 || opts.MaxAttempts < 0 || opts.InitialBackoff < 0 || opts.MaxBackoff < 0 || opts.MaxResponseBytes < 0 {
+		return nil, errors.New("http client: options must not be negative")
+	}
+	if opts.Timeout == 0 {
+		opts.Timeout = 10 * time.Second
+	}
+	if opts.MaxAttempts == 0 {
+		opts.MaxAttempts = 3
+	}
+	if opts.InitialBackoff == 0 {
+		opts.InitialBackoff = 100 * time.Millisecond
+	}
+	if opts.MaxBackoff == 0 {
+		opts.MaxBackoff = time.Second
+	}
+	if opts.MaxBackoff < opts.InitialBackoff {
+		opts.MaxBackoff = opts.InitialBackoff
+	}
+	if opts.MaxResponseBytes == 0 {
+		opts.MaxResponseBytes = 8 << 20
+	}
+	transport := opts.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	return &Client{
+		baseURL:          strings.TrimSuffix(baseURL, "/"),
+		httpClient:       &http.Client{Timeout: opts.Timeout, Transport: otelhttp.NewTransport(transport)},
+		headers:          opts.Headers.Clone(),
+		maxAttempts:      opts.MaxAttempts,
+		initialBackoff:   opts.InitialBackoff,
+		maxBackoff:       opts.MaxBackoff,
+		maxResponseBytes: opts.MaxResponseBytes,
+		retryAllMethods:  opts.RetryAllMethods,
+		breaker:          opts.Breaker,
+		bulkhead:         opts.Bulkhead,
+	}, nil
+}
+
+// Get 发起 GET JSON 请求。
+func (c *Client) Get(ctx context.Context, path string, result any) error {
+	return c.Do(ctx, Request{Method: http.MethodGet, Path: path}, result)
+}
+
+// Post 发起 POST JSON 请求。
+func (c *Client) Post(ctx context.Context, path string, body, result any) error {
+	return c.Do(ctx, Request{Method: http.MethodPost, Path: path, Body: body}, result)
+}
+
+// Put 发起 PUT JSON 请求。
+func (c *Client) Put(ctx context.Context, path string, body, result any) error {
+	return c.Do(ctx, Request{Method: http.MethodPut, Path: path, Body: body}, result)
+}
+
+// Delete 发起 DELETE JSON 请求。
+func (c *Client) Delete(ctx context.Context, path string, result any) error {
+	return c.Do(ctx, Request{Method: http.MethodDelete, Path: path}, result)
+}
+
+// Do 执行请求并将 2xx JSON 响应解码到 result；result=nil 时丢弃响应体。
+// 配置 Breaker 后，网络错误、429 和 5xx 计入熔断失败，其他 4xx 不视为下游故障。
+func (c *Client) Do(ctx context.Context, request Request, result any) error {
+	if c.bulkhead == nil {
+		return c.doWithBreaker(ctx, request, result)
+	}
+	release, err := c.bulkhead.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("http client: bulkhead: %w", err)
+	}
+	defer release()
+	return c.doWithBreaker(ctx, request, result)
+}
+
+func (c *Client) doWithBreaker(ctx context.Context, request Request, result any) error {
+	if c.breaker == nil {
+		return c.do(ctx, request, result)
+	}
+	permit, err := c.breaker.Acquire()
+	if err != nil {
+		return fmt.Errorf("http client: circuit breaker: %w", err)
+	}
+	if ctx.Err() != nil {
+		permit.Discard()
+		return ctx.Err()
+	}
+	err = c.do(ctx, request, result)
+	if ctx.Err() != nil {
+		permit.Discard()
+		return err
+	}
+	failed := err != nil
+	var httpErr *HTTPError
+	if errors.As(err, &httpErr) {
+		failed = httpErr.StatusCode == http.StatusTooManyRequests || httpErr.StatusCode >= 500
+	}
+	permit.Record(!failed)
+	return err
+}
+
+func (c *Client) do(ctx context.Context, request Request, result any) error {
+	method := request.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var body []byte
+	var err error
+	if request.Body != nil {
+		body, err = json.Marshal(request.Body)
+		if err != nil {
+			return fmt.Errorf("http client: encode request: %w", err)
+		}
+	}
+	endpoint := c.baseURL + "/" + strings.TrimPrefix(request.Path, "/")
+	if len(request.Query) > 0 {
+		endpoint += "?" + request.Query.Encode()
+	}
+	headers := c.headers.Clone()
+	if headers == nil {
+		headers = make(http.Header)
+	}
+	for key, values := range request.Header {
+		headers[key] = append([]string(nil), values...)
+	}
+	if request.Body != nil && headers.Get("Content-Type") == "" {
+		headers.Set("Content-Type", "application/json")
+	}
+	if headers.Get("Accept") == "" {
+		headers.Set("Accept", "application/json")
+	}
+	if headers.Get("X-Request-ID") == "" {
+		if requestID := httpx.RequestIDFrom(ctx); requestID != "" {
+			headers.Set("X-Request-ID", requestID)
+		}
+	}
+	retryable := c.retryAllMethods || idempotentMethod(method) || headers.Get("Idempotency-Key") != ""
+
+	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return fmt.Errorf("http client: create request: %w", err)
+		}
+		req.Header = headers.Clone()
+		response, err := c.httpClient.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("http client: %s %s: %w", method, endpoint, ctx.Err())
+			}
+			if !retryable || attempt == c.maxAttempts {
+				return fmt.Errorf("http client: %s %s: %w", method, endpoint, err)
+			}
+			if err := waitBackoff(ctx, backoff(c.initialBackoff, c.maxBackoff, attempt)); err != nil {
+				return err
+			}
+			continue
+		}
+		data, readErr := readAndClose(response, c.maxResponseBytes)
+		if readErr != nil {
+			return readErr
+		}
+		if response.StatusCode < 200 || response.StatusCode >= 300 {
+			httpErr := &HTTPError{Method: method, URL: endpoint, StatusCode: response.StatusCode, Body: data}
+			if retryable && attempt < c.maxAttempts && retryableStatus(response.StatusCode) {
+				delay := retryAfter(response.Header.Get("Retry-After"))
+				if delay <= 0 {
+					delay = backoff(c.initialBackoff, c.maxBackoff, attempt)
+				}
+				if err := waitBackoff(ctx, delay); err != nil {
+					return err
+				}
+				continue
+			}
+			return httpErr
+		}
+		if result != nil && len(bytes.TrimSpace(data)) > 0 {
+			if err := json.Unmarshal(data, result); err != nil {
+				return fmt.Errorf("http client: decode %s response: %w", response.Status, err)
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+func idempotentMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPut, http.MethodDelete:
+		return true
+	default:
+		return false
+	}
+}
+
+func retryableStatus(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
+}
+
+func readAndClose(response *http.Response, maximum int64) ([]byte, error) {
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, maximum+1))
+	if err != nil {
+		return nil, fmt.Errorf("http client: read response: %w", err)
+	}
+	if int64(len(data)) > maximum {
+		return nil, fmt.Errorf("http client: response exceeds %d bytes", maximum)
+	}
+	return data, nil
+}
+
+func retryAfter(value string) time.Duration {
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return time.Until(at)
+	}
+	return 0
+}
+
+func backoff(initial, maximum time.Duration, attempt int) time.Duration {
+	delay := initial
+	for i := 1; i < attempt && delay < maximum; i++ {
+		if delay > maximum/2 {
+			return maximum
+		}
+		delay *= 2
+	}
+	if delay > maximum {
+		return maximum
+	}
+	return delay
+}
+
+func waitBackoff(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}

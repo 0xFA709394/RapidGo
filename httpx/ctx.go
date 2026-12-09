@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 
@@ -73,31 +75,59 @@ func (c *Ctx) QueryInt(name string, fallback int) int {
 	return n
 }
 
-// Bind 解析 JSON 请求体并执行 validate 校验（标签 validate）。
-// 空 body 视为不绑定内容，仅校验。
+// Bind 解析 JSON、URL-encoded 或 multipart 表单并执行 validate 校验。
+// JSON 为空 body 时仅校验；表单使用 form 标签，支持重复值和逗号分隔字符串切片。
 func (c *Ctx) Bind(v any) error {
-	if c.R.Body != nil {
-		data, err := io.ReadAll(io.LimitReader(c.R.Body, maxBodyBytes))
+	if c.R.Body == nil {
+		c.R.Body = http.NoBody
+	}
+	contentType := c.R.Header.Get("Content-Type")
+	mediaType := ""
+	if contentType != "" {
+		parsed, _, err := mime.ParseMediaType(contentType)
 		if err != nil {
-			return errorsx.Wrap(err, errorsx.CodeBadRequest, "read body failed")
+			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid Content-Type")
 		}
-		if len(data) > 0 {
-			if err := json.Unmarshal(data, v); err != nil {
-				return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid json body")
+		mediaType = parsed
+	}
+	switch mediaType {
+	case "application/x-www-form-urlencoded":
+		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxBodyBytes)
+		if err := c.R.ParseForm(); err != nil {
+			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid form body")
+		}
+		return bindValues(v, c.R.PostForm, "form")
+	case "multipart/form-data":
+		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxBodyBytes)
+		if err := c.R.ParseMultipartForm(maxBodyBytes); err != nil {
+			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid multipart form")
+		}
+		return bindValues(v, url.Values(c.R.MultipartForm.Value), "form")
+	default:
+		if c.R.Body != nil {
+			data, err := io.ReadAll(io.LimitReader(c.R.Body, maxBodyBytes))
+			if err != nil {
+				return errorsx.Wrap(err, errorsx.CodeBadRequest, "read body failed")
+			}
+			if len(data) > 0 {
+				if err := json.Unmarshal(data, v); err != nil {
+					return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid json body")
+				}
 			}
 		}
+		if err := getValidator().Struct(v); err != nil {
+			return validationError(err)
+		}
+		return nil
 	}
-	if err := getValidator().Struct(v); err != nil {
-		return validationError(err)
-	}
-	return nil
 }
 
 const maxBodyBytes = 8 << 20 // 8MB
 
 var (
-	validateOnce sync.Once
-	validate     *validator.Validate
+	validateOnce   sync.Once
+	validate       *validator.Validate
+	validationTags sync.Map
 )
 
 func getValidator() *validator.Validate {
@@ -105,6 +135,22 @@ func getValidator() *validator.Validate {
 		validate = validator.New(validator.WithRequiredStructEnabled())
 	})
 	return validate
+}
+
+// RegisterValidation 注册自定义校验标签，供 Bind/BindQuery 的 validate 标签使用。
+// 应在应用启动、接收请求前完成注册；tag 或 fn 为空时返回错误。
+func RegisterValidation(tag string, fn validator.Func) error {
+	if tag == "" || fn == nil {
+		return errors.New("httpx: validation tag and function required")
+	}
+	if _, loaded := validationTags.LoadOrStore(tag, struct{}{}); loaded {
+		return fmt.Errorf("httpx: validation tag %s already registered", tag)
+	}
+	if err := getValidator().RegisterValidation(tag, fn); err != nil {
+		validationTags.Delete(tag)
+		return fmt.Errorf("httpx: register validation %s: %w", tag, err)
+	}
+	return nil
 }
 
 func validationError(err error) error {

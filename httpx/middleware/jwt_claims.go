@@ -9,6 +9,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/time/rate"
 
+	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
 )
@@ -38,7 +39,11 @@ func JWTWithClaims(secret string, claimsFactory func() jwt.Claims) httpx.Middlew
 					errorsx.CodeUnauthorized, "invalid token", nil, nil)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(withTypedClaims(r.Context(), claims)))
+			ctx := withTypedClaims(r.Context(), claims)
+			if provider, ok := claims.(auth.PrincipalProvider); ok {
+				ctx = auth.WithPrincipal(ctx, provider.Principal())
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

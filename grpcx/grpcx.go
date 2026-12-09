@@ -26,11 +26,13 @@ type Server struct {
 	cfg        config.GRPC
 	log        *slog.Logger
 	gs         *grpc.Server
+	health     *health.Server
 	lis        net.Listener
 	registrars []func(*grpc.Server)
 
-	extraInterceptors []grpc.UnaryServerInterceptor
-	extraOptions      []grpc.ServerOption
+	extraInterceptors       []grpc.UnaryServerInterceptor
+	extraStreamInterceptors []grpc.StreamServerInterceptor
+	extraOptions            []grpc.ServerOption
 }
 
 // ServerOption gRPC 组件可选参数。
@@ -51,6 +53,11 @@ func NewServer(cfg config.GRPC, log *slog.Logger, opts ...ServerOption) *Server 
 // WithUnaryInterceptor 追加业务 unary 拦截器（如指标）。
 func WithUnaryInterceptor(ic grpc.UnaryServerInterceptor) ServerOption {
 	return func(s *Server) { s.extraInterceptors = append(s.extraInterceptors, ic) }
+}
+
+// WithStreamInterceptor 追加业务 stream 拦截器（如 JWT、RBAC、指标）。
+func WithStreamInterceptor(ic grpc.StreamServerInterceptor) ServerOption {
+	return func(s *Server) { s.extraStreamInterceptors = append(s.extraStreamInterceptors, ic) }
 }
 
 // WithServerOption 追加原始 grpc.ServerOption（如 OTel StatsHandler）。
@@ -76,15 +83,24 @@ func (s *Server) Start(ctx context.Context) error {
 		NewUnaryAccessLog(s.log),
 	}
 	ics = append(ics, s.extraInterceptors...)
-	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...)}
+	streamIcs := []grpc.StreamServerInterceptor{
+		NewStreamRecovery(s.log),
+		NewStreamAccessLog(s.log),
+	}
+	streamIcs = append(streamIcs, s.extraStreamInterceptors...)
+	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...), grpc.ChainStreamInterceptor(streamIcs...)}
 	if s.cfg.AuthToken != "" {
-		opts = append(opts, grpc.ChainUnaryInterceptor(NewUnaryAuth(s.cfg.AuthToken)))
+		opts = append(opts,
+			grpc.ChainUnaryInterceptor(NewUnaryAuth(s.cfg.AuthToken)),
+			grpc.ChainStreamInterceptor(NewStreamAuth(s.cfg.AuthToken)),
+		)
 	}
 	opts = append(opts, s.extraOptions...)
 	s.gs = grpc.NewServer(opts...)
 
 	// health 探针默认可用
 	hs := health.NewServer()
+	s.health = hs
 	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(s.gs, hs)
 	for _, fn := range s.registrars {
@@ -103,10 +119,13 @@ func (s *Server) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop 优雅停机：先 GracefulStop，超时后强制 Stop。
+// Stop 优雅停机：先 GracefulStop，超时后强制 Stop 并返回 Context 错误。
 func (s *Server) Stop(ctx context.Context) error {
 	if s.gs == nil {
 		return nil
+	}
+	if s.health != nil {
+		s.health.SetServingStatus("", healthpb.HealthCheckResponse_NOT_SERVING)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -119,8 +138,16 @@ func (s *Server) Stop(ctx context.Context) error {
 	case <-ctx.Done():
 		s.log.Warn("graceful stop timed out, forcing stop")
 		s.gs.Stop()
-		return nil
+		return ctx.Err()
 	}
+}
+
+// Addr 返回实际监听地址（Start 后有效；addr 配 :0 时为随机端口）。
+func (s *Server) Addr() string {
+	if s.lis == nil {
+		return ""
+	}
+	return s.lis.Addr().String()
 }
 
 // Name 组件名。
@@ -160,7 +187,7 @@ func NewUnaryAccessLog(log *slog.Logger) grpc.UnaryServerInterceptor {
 // health 探针自动放行。
 func NewUnaryAuth(token string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if info.FullMethod == "/grpc.health.v1.Health/Check" || info.FullMethod == "/grpc.health.v1.Health/Watch" {
+		if isHealthMethod(info.FullMethod) {
 			return handler(ctx, req)
 		}
 		md, ok := metadata.FromIncomingContext(ctx)

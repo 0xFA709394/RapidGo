@@ -44,10 +44,11 @@ func (s *slogLogger) Error(_ context.Context, format string, args ...any) {
 
 func (s *slogLogger) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
 	sql, rows := fc()
+	sql = RedactSQL(sql)
 	elapsed := time.Since(begin)
 	switch {
 	case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
-		s.l.Error("db error", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows, "err", err)
+		s.l.Error("db error", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows, "err", RedactSQL(err.Error()))
 	case s.slow > 0 && elapsed > s.slow:
 		s.l.Warn("slow query", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows)
 	default:

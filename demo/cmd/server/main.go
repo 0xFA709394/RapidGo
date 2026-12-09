@@ -108,6 +108,7 @@ func main() {
 	// gRPC 业务服务（示例见 internal/grpcsvc 与 cmd/grpcclient）
 	grpcServer := grpcx.NewServer(cfg.GRPC, log,
 		grpcx.WithUnaryInterceptor(grpcx.NewUnaryMetrics(m)),
+		grpcx.WithStreamInterceptor(grpcx.NewStreamMetrics(m)),
 		grpcx.WithServerOption(tracing.GRPCServerHandler(tracing.TracerProvider())),
 	)
 	grpcServer.Register(func(gs *grpc.Server) {

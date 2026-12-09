@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -18,7 +20,7 @@ func NewGenCmd() *cobra.Command {
 		Use:   "gen",
 		Short: "代码生成",
 	}
-	cmd.AddCommand(newGenCrudCmd(), newGenModuleCmd(), newGenProtoCmd())
+	cmd.AddCommand(newGenCrudCmd(), newGenModuleCmd(), newGenMigrationCmd(), newGenProtoCmd())
 	return cmd
 }
 
@@ -137,6 +139,79 @@ func newGenModuleCmd() *cobra.Command {
 	}
 }
 
+func newGenMigrationCmd() *cobra.Command {
+	var version uint64
+	cmd := &cobra.Command{
+		Use:   "migration <名称>",
+		Short: "生成版本化数据库迁移及集中注册文件",
+		Example: `  rapidgo gen migration add_users
+  rapidgo gen migration add_order_status --version 20261209103000`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if version == 0 {
+				parsed, err := strconv.ParseUint(time.Now().UTC().Format("20060102150405000"), 10, 64)
+				if err != nil {
+					return err
+				}
+				version = parsed
+			}
+			path, migration, registry, err := scaffold.RenderMigration(scaffold.MigrationData{
+				Version: version, Name: args[0], Framework: defaultFramework,
+			})
+			if err != nil {
+				return err
+			}
+			module, err := readModulePath("go.mod")
+			if err != nil {
+				return fmt.Errorf("生成 migrate 命令需要项目 go.mod: %w", err)
+			}
+			migrateCmd, err := scaffold.RenderMigrateCommand(module, defaultFramework)
+			if err != nil {
+				return err
+			}
+			matches, err := filepath.Glob(filepath.Join("internal", "database", fmt.Sprintf("%d_*.go", version)))
+			if err != nil {
+				return err
+			}
+			if len(matches) > 0 {
+				return fmt.Errorf("迁移版本 %d 已存在: %s", version, matches[0])
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			registryPath := filepath.Join("internal", "database", "migrations.go")
+			if _, err := os.Stat(registryPath); os.IsNotExist(err) {
+				if err := writeExclusive(registryPath, registry); err != nil {
+					return err
+				}
+				fmt.Println("已生成:", registryPath)
+			} else if err != nil {
+				return err
+			}
+			commandPath := filepath.Join("cmd", "migrate", "main.go")
+			if err := os.MkdirAll(filepath.Dir(commandPath), 0o755); err != nil {
+				return err
+			}
+			if _, err := os.Stat(commandPath); os.IsNotExist(err) {
+				if err := writeExclusive(commandPath, migrateCmd); err != nil {
+					return err
+				}
+				fmt.Println("已生成:", commandPath)
+			} else if err != nil {
+				return err
+			}
+			if err := writeExclusive(path, migration); err != nil {
+				return err
+			}
+			fmt.Println("已生成:", path)
+			fmt.Println("执行迁移: go run ./cmd/migrate -action=up；查看状态: go run ./cmd/migrate -action=status")
+			return nil
+		},
+	}
+	cmd.Flags().Uint64Var(&version, "version", 0, "迁移版本号（默认 UTC 毫秒时间戳）")
+	return cmd
+}
+
 // newGenProtoCmd 生成 gRPC 代码：工具链齐备时实际执行 protoc。
 func newGenProtoCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -200,6 +275,18 @@ func protoHasGoPackage(file string) bool {
 }
 
 // ---- 工具函数 ----
+
+func writeExclusive(path string, content []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("生成文件 %s: %w", path, err)
+	}
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
 
 func readModulePath(goMod string) (string, error) {
 	data, err := os.ReadFile(goMod)

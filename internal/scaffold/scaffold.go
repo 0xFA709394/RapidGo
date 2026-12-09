@@ -13,7 +13,7 @@ import (
 	"text/template"
 )
 
-//go:embed templates/project templates/crud
+//go:embed templates/project templates/crud templates/migration
 var templatesFS embed.FS
 
 // ProjectData 工程模板渲染数据。
@@ -141,14 +141,19 @@ type CrudData struct {
 	Framework string
 	Fields    []FieldSpec
 	HasTime   bool
+	HasSearch bool
 }
 
 // RenderCrud 生成 model/handler 文件内容映射（相对项目根的路径 -> 内容）。
 func RenderCrud(data CrudData) (map[string][]byte, string, error) {
 	data.HasTime = false
+	data.HasSearch = false
 	for _, f := range data.Fields {
 		if f.Type == "time.Time" {
 			data.HasTime = true
+		}
+		if f.Type == "string" {
+			data.HasSearch = true
 		}
 	}
 	files := map[string][]byte{}

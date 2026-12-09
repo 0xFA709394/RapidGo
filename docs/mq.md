@@ -1,0 +1,148 @@
+# 消息消费重试与死信
+
+`mq.NewRetryHandler` 可包装任意 `mq.Handler`，为 memory 和 Kafka 消费者提供一致的
+有限重试、指数退避与死信语义。它处理的是**单条消息在当前消费过程中的重试**，与
+Outbox 的生产端可靠投递互补。
+
+## 接入消费者
+
+```go
+handler, err := mq.NewRetryHandler(handleOrder, mq.RetryOptions{
+    MaxAttempts:     5,
+    InitialBackoff:  200 * time.Millisecond,
+    MaxBackoff:      5 * time.Second,
+    DeadLetterTopic: "order.created.dead",
+    Publisher:       bus,
+    Logger:          log,
+})
+if err != nil {
+    return err
+}
+
+consumer := mq.NewConsumer(bus, "order-consumer", mq.SubscribeOptions{
+    Topic:       "order.created",
+    Group:       "order-service",
+    Concurrency: 4,
+}, handler, log)
+app.Register(consumer)
+```
+
+默认最多处理 5 次，初始退避 100ms，最大退避 5s，每次退避翻倍。上下文取消会立即
+中断等待，不拖延应用停机。重试只阻塞当前消息所在的消费工作者，其他 Kafka reader
+或订阅者仍可继续处理。
+
+## 永久错误
+
+JSON 无法解析、必填字段缺失等不会因重试而恢复的错误，应标记为永久错误：
+
+```go
+func handleOrder(ctx context.Context, msg mq.Message) error {
+    var order Order
+    if err := json.Unmarshal(msg.Value, &order); err != nil {
+        return mq.MarkPermanent(err)
+    }
+    return process(ctx, order)
+}
+```
+
+永久错误不再消耗剩余重试次数，立即进入死信流程。未配置 `DeadLetterTopic` 时，
+最终错误原样返回给总线；配置死信并成功发布后返回 nil，使 Kafka 提交原消息位点。
+若死信发布失败，包装器返回发布错误，原消息位点不会提交。
+
+## 重试与死信元数据
+
+每次业务处理都会收到从 1 开始的 `mq.HeaderRetryAttempt`。包装器复制 Header map，
+不会修改调用方原始消息。死信保留原消息的 Key、Value 和业务 Headers，并增加：
+
+- `mq.HeaderOriginalTopic`：原 Topic。
+- `mq.HeaderRetryAttempt`：实际处理次数。
+- `mq.HeaderLastError`：最后一次错误。
+- `mq.HeaderDeadLetteredAt`：UTC RFC3339Nano 时间。
+
+应为死信 Topic 配置独立的告警和检查消费者；不要让同一处理器无条件再次消费并
+投递到同一个死信 Topic，以免形成循环。
+
+## 幂等仍然必要
+
+重试意味着业务处理器可能看到同一消息多次。应结合 `outbox.EventIDHeader`、业务
+唯一流水号或数据库唯一约束实现消费幂等。对于“处理成功但提交位点失败”的 MQ 场景，
+重启后再次投递也是正常的至少一次语义。
+
+## 消费幂等去重
+
+`mq.NewIdempotentHandler` 可直接基于事件 ID 去重，默认读取 `mq.HeaderEventID`
+（与 `outbox.EventIDHeader` 相同）。多实例共享 RedisStore，单实例开发可使用 MemoryStore：
+
+```go
+store, _ := idempotency.NewRedisStore(redisClient.Raw())
+retryHandler, _ := mq.NewRetryHandler(handleOrder, mq.RetryOptions{
+    MaxAttempts: 3, Publisher: bus, DeadLetterTopic: "orders.dead",
+})
+handler, _ := mq.NewIdempotentHandler(retryHandler, store, mq.IdempotencyOptions{
+    Namespace: "order-consumer",
+    TTL:       7 * 24 * time.Hour,
+    LockTTL:   2 * time.Minute,
+})
+consumer := mq.NewConsumer(bus, "order-consumer",
+    mq.SubscribeOptions{Topic: "orders", Group: "order-consumer"}, handler, log)
+```
+
+去重键为 `Namespace + Topic + EventID` 的 SHA-256。Namespace 必须是稳定的逻辑消费者
+名称；不同消费组处理同一事件时应使用不同 Namespace。缺少事件 ID 返回
+`ErrEventIDRequired`，不会静默按消息内容去重。自定义 KeyFunc 可读取供应商事件 ID。
+
+并发的同一事件只执行一次，其他消费者等待完成结果。成功后 TTL 内重复消息直接返回
+nil；业务失败释放租约，使当前或其他实例可以重试。相同事件 ID 但 Value 指纹不同会
+返回冲突，帮助发现生产者错误。TTL 应覆盖 broker 和业务允许的最长重放周期。
+
+推荐将 RetryHandler 放在内层、IdempotentHandler 放在外层：所有重试成功后才写完成
+标记，最终失败时释放去重锁。死信发布成功属于处理完成，会正常记录去重结果。
+
+去重存储仍不能替代数据库唯一约束：进程在业务提交后、Complete 前崩溃，恢复后可能
+再次执行。资金、库存等强一致操作必须把事件消费记录和业务更新放在同一数据库事务中，
+可直接使用[数据库事务型 Inbox](inbox.md)。
+
+## Consumer 优雅停机
+
+`mq.Consumer.Stop` 现在按以下顺序停机：
+
+1. 设置停止标记，拒绝新的 handler 执行。
+2. 关闭底层订阅并取消消费 Context，阻止继续拉取/派发消息。
+3. 等待所有已经开始的 handler 返回。
+4. 全部完成返回 nil，或 Stop Context 到期返回超时错误。
+
+RetryHandler、Worker 等包装器应在退避和任务处理中监听 Context，以缩短停机时间。
+对于 Kafka，停止提交新位点与等待当前 handler 可以保护正在处理的消息，但 broker 的
+重平衡和提交语义仍需按至少一次投递设计。
+
+忽略 Context 的 handler 无法被 Go 强制终止，Stop 超时后仍可能在后台执行；发布流程
+应为其设置独立硬超时。不可丢失任务应使用持久 MQ、Inbox/Outbox 和业务幂等，不能仅
+依赖停机等待。Consumer 停止后不可重新 Start，需要重新创建实例。
+
+## MemoryBus 背压与关闭语义
+
+MemoryBus 每个订阅者有 1024 条独立队列，Publish 非阻塞。队列满时返回
+`ErrSubscriberQueueFull`，不再仅记录告警却向调用方报告成功。Outbox 会将该错误视为
+发布失败并按退避重试；普通调用方也可检查 `errors.Is(err, mq.ErrSubscriberQueueFull)`
+后降速或排队。
+
+广播场景下其他健康订阅者可能已经收到同一条消息，因此重试仍可能重复投递，消费者
+必须幂等。MemoryBus 仍是进程内、非持久化总线，进程退出后队列丢失，不替代 Kafka。
+
+订阅 stop 和 Bus Close 会幂等关闭订阅 channel、唤醒消费 goroutine，并与 Publish
+互斥避免 send-on-closed panic。Close 后 Publish/Subscribe 返回错误；已取消 Context 的
+Publish 返回对应 Context 错误。
+
+## MQ 就绪探活
+
+`mq.BusComponent` 实现 `health.Checker`，可直接加入 `/readyz`：
+
+```go
+busComponent := mq.NewBusComponent(bus)
+app.Register(busComponent)
+healthReg.Register("mq", busComponent)
+```
+
+MemoryBus 在 Close 后探活失败；KafkaBus 通过 Metadata 请求验证至少一个 broker 可正常
+响应，超时 3 秒并继承调用方 Context。探活失败会让 readiness 返回 503，避免新流量进入
+无法发布或消费消息的实例。自定义 Bus 只要实现同名 `HealthCheck(ctx)` 也会被组件转发。

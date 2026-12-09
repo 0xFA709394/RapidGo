@@ -3,11 +3,20 @@ package handler
 import (
 	"time"
 
+	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
 )
+
+var demoAdminPasswordHash = func() string {
+	hash, err := auth.HashPassword("admin123")
+	if err != nil {
+		panic(err)
+	}
+	return hash
+}()
 
 // AuthHandler 登录与身份信息（演示用固定账号，生产环境接真实用户体系）。
 type AuthHandler struct {
@@ -40,8 +49,9 @@ func (h *AuthHandler) Login(c *httpx.Ctx) error {
 	if err := c.Bind(&req); err != nil {
 		return err
 	}
-	// 演示账号；生产环境替换为数据库校验（建议 bcrypt 存储密码）
-	if req.Username != "admin" || req.Password != "admin123" {
+	// 演示账号；生产环境替换为数据库中的用户与密码哈希。
+	passwordErr := auth.ComparePassword(demoAdminPasswordHash, req.Password)
+	if req.Username != "admin" || passwordErr != nil {
 		return errorsx.New(errorsx.CodeUnauthorized, "invalid credentials")
 	}
 	token, err := middleware.SignToken(h.cfg.Secret, h.cfg.Issuer, req.Username, h.cfg.TTL)

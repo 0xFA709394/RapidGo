@@ -25,6 +25,10 @@ type repoUser struct {
 }
 
 func newRepo(t *testing.T) *orm.Repo[repoUser] {
+	return newRepoFor[repoUser](t)
+}
+
+func newRepoFor[T any](t *testing.T) *orm.Repo[T] {
 	t.Helper()
 	db, err := orm.Open(config.DB{
 		Enabled: true, Driver: "sqlite",
@@ -34,11 +38,11 @@ func newRepo(t *testing.T) *orm.Repo[repoUser] {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&repoUser{}).Start(context.Background()); err != nil {
+	if err := db.AutoMigrate(new(T)).Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Stop(context.Background()) })
-	return orm.NewRepo[repoUser](db.DB)
+	return orm.NewRepo[T](db.DB)
 }
 
 func TestRepoCRUD(t *testing.T) {
@@ -67,6 +71,12 @@ func TestRepoCRUD(t *testing.T) {
 	got2, _ := repo.GetByID(ctx, u.ID)
 	if got2.Name != "alice2" {
 		t.Fatalf("update failed: %+v", got2)
+	}
+	if err := repo.Update(ctx, u.ID, map[string]any{"name": "alice2"}); err != nil {
+		t.Fatalf("same-value update should succeed: %v", err)
+	}
+	if err := repo.Update(ctx, 99999, map[string]any{"name": "nobody"}); !errors.Is(err, orm.ErrNotFound) {
+		t.Fatalf("update missing record error = %v", err)
 	}
 
 	// 未找到语义
@@ -141,5 +151,55 @@ func TestRepoCount(t *testing.T) {
 	})
 	if err != nil || n != 2 {
 		t.Fatalf("count: %d %v", n, err)
+	}
+}
+
+func TestRepoListCursor(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+	for i := 0; i < 7; i++ {
+		if err := repo.Create(ctx, &repoUser{Name: "u", Email: "e"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first, err := repo.ListCursor(ctx, "", 3)
+	if err != nil || len(first.List) != 3 || !first.HasMore || first.NextCursor == "" {
+		t.Fatalf("first cursor page = %#v, %v", first, err)
+	}
+	if first.List[0].ID != 7 || first.List[2].ID != 5 {
+		t.Fatalf("first page IDs = %#v", first.List)
+	}
+	second, err := repo.ListCursor(ctx, first.NextCursor, 3)
+	if err != nil || len(second.List) != 3 || !second.HasMore {
+		t.Fatalf("second cursor page = %#v, %v", second, err)
+	}
+	if second.List[0].ID != 4 || second.List[2].ID != 2 || second.List[0].ID >= first.List[2].ID {
+		t.Fatalf("second page IDs = %#v", second.List)
+	}
+	third, err := repo.ListCursor(ctx, second.NextCursor, 3)
+	if err != nil || len(third.List) != 1 || third.HasMore || third.NextCursor != "" || third.List[0].ID != 1 {
+		t.Fatalf("third cursor page = %#v, %v", third, err)
+	}
+
+	exact, err := repo.ListCursor(ctx, "", 7)
+	if err != nil || len(exact.List) != 7 || exact.HasMore || exact.NextCursor != "" {
+		t.Fatalf("exact cursor page = %#v, %v", exact, err)
+	}
+	filtered, err := repo.ListCursor(ctx, "", 10, func(q *gorm.DB) *gorm.DB {
+		return q.Where("name = ?", "nobody")
+	})
+	if err != nil || len(filtered.List) != 0 || filtered.HasMore || filtered.List == nil {
+		t.Fatalf("filtered cursor page = %#v, %v", filtered, err)
+	}
+}
+
+func TestRepoListCursorRejectsInvalidCursor(t *testing.T) {
+	repo := newRepo(t)
+	for _, cursor := range []string{"plain", "v1.@@", "v1.MA", "v1.YWJj"} {
+		_, err := repo.ListCursor(context.Background(), cursor, 20)
+		if errorsx.From(err).Code != errorsx.CodeValidation {
+			t.Fatalf("cursor %q error = %v", cursor, err)
+		}
 	}
 }

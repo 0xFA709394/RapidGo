@@ -95,7 +95,7 @@ func (s *Server) tlsEnabled() bool {
 	return s.cfg.TLS.CertFile != "" && s.cfg.TLS.KeyFile != ""
 }
 
-// Stop 优雅停机，超时由 cfg.ShutdownTimeout 控制。
+// Stop 优雅停机，截止时间为调用方 Context 与 cfg.ShutdownTimeout 中较早者。
 func (s *Server) Stop(ctx context.Context) error {
 	if s.srv == nil {
 		return nil
@@ -104,7 +104,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), timeout)
+	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return s.srv.Shutdown(sctx)
 }

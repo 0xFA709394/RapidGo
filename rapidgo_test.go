@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,9 +17,10 @@ type fakeComp struct {
 	started bool
 	stopped bool
 
-	mu     *sync.Mutex // 与测试主 goroutine 共享
-	events *[]string
-	fail   bool
+	mu      *sync.Mutex // 与测试主 goroutine 共享
+	events  *[]string
+	fail    bool
+	stopErr error
 }
 
 func (f *fakeComp) Name() string { return f.name }
@@ -39,7 +41,7 @@ func (f *fakeComp) Stop(ctx context.Context) error {
 	f.stopped = true
 	*f.events = append(*f.events, "stop:"+f.name)
 	f.mu.Unlock()
-	return nil
+	return f.stopErr
 }
 
 func TestAppLifecycle(t *testing.T) {
@@ -132,6 +134,44 @@ func TestRegisterNilSkipped(t *testing.T) {
 	a.Register(nil)
 	if len(a.comps) != 0 {
 		t.Fatal("nil components should be skipped")
+	}
+}
+
+func TestShutdownAggregatesErrorsAndContinues(t *testing.T) {
+	var events []string
+	var mu sync.Mutex
+	errA := errors.New("database stop failed")
+	errB := errors.New("cache stop failed")
+	ca := &fakeComp{name: "db", events: &events, mu: &mu, stopErr: errA}
+	cb := &fakeComp{name: "cache", events: &events, mu: &mu, stopErr: errB}
+	cc := &fakeComp{name: "http", events: &events, mu: &mu}
+	a, err := New(WithConfig(defaultTestConfig()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.started = []Component{ca, cb, cc}
+
+	err = a.Shutdown(context.Background())
+	if !errors.Is(err, errA) || !errors.Is(err, errB) {
+		t.Fatalf("Shutdown() error = %v, want both component causes", err)
+	}
+	if !strings.Contains(err.Error(), "component db") || !strings.Contains(err.Error(), "component cache") {
+		t.Fatalf("Shutdown() error lacks component names: %v", err)
+	}
+	want := []string{"stop:http", "stop:cache", "stop:db"}
+	if len(events) != len(want) {
+		t.Fatalf("events = %v", events)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("events = %v, want %v", events, want)
+		}
+	}
+	if len(a.started) != 0 {
+		t.Fatal("started components should be cleared after shutdown")
+	}
+	if err := a.Shutdown(context.Background()); err != nil {
+		t.Fatalf("repeated Shutdown() = %v", err)
 	}
 }
 
