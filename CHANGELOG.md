@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP Client 响应元数据**：DoRawResponse 返回 2xx 状态、Header 与原始 Body，HTTPError
+  同步保留响应 Header，支持 ETag、Location、Retry-After 等协议字段。
 - **HTTP Client 重定向策略**：Options.CheckRedirect 支持禁止或限制跳转，3xx 保持统一
   HTTPError 语义，便于控制跨主机认证边界。
 - **HTTP Client Cookie 会话**：Options.Jar 支持标准 CookieJar，自动保存并回传登录态，

@@ -103,6 +103,20 @@ Body 与 RawBody 互斥。RawBody 未设置 Accept 时默认为 */*，Content-Ty
 重试会复制并重放相同字节，响应仍受 MaxResponseBytes 限制。RawBody 会占用对应大小的内存，
 大文件上传宜控制文件大小或分片，不要把超大文件一次性读入内存；非 2xx 仍返回 HTTPError。
 
+需要 ETag、Location、RateLimit 等响应元数据时使用 DoRawResponse：
+
+```go
+response, err := paymentClient.DoRawResponse(ctx, client.Request{Path: "/payments/42"})
+if err == nil {
+    etag := response.Header.Get("ETag")
+    _ = etag
+    _ = response.StatusCode
+    _ = response.Body
+}
+```
+
+RawResponse 包含 2xx StatusCode、Header 和原始 Body，Header 会复制，调用方可安全读取。
+
 ## 重试策略
 
 默认仅重试 GET、HEAD、OPTIONS、PUT、DELETE；POST 等请求满足任一条件时才重试：
@@ -119,7 +133,7 @@ Body 与 RawBody 互斥。RawBody 未设置 Accept 时默认为 */*，Content-Ty
 
 ## 错误处理
 
-非 2xx 返回 `*client.HTTPError`，包含 Method、URL、StatusCode 和响应 Body：
+非 2xx 返回 `*client.HTTPError`，包含 Method、URL、StatusCode、Header 和响应 Body：
 
 ```go
 var httpErr *client.HTTPError

@@ -48,13 +48,24 @@ type Request struct {
 	RawBody []byte
 }
 
-type rawResult struct{ target *[]byte }
+// RawResponse 是未经 JSON 解码的 2xx 响应，包含状态码、Header 和 Body。
+type RawResponse struct {
+	StatusCode int
+	Header     http.Header
+	Body       []byte
+}
+
+type rawResult struct {
+	target   *[]byte
+	response *RawResponse
+}
 
 // HTTPError 表示下游返回非 2xx 状态。
 type HTTPError struct {
 	Method     string
 	URL        string
 	StatusCode int
+	Header     http.Header
 	Body       []byte
 }
 
@@ -168,6 +179,13 @@ func (c *Client) DoRaw(ctx context.Context, request Request) ([]byte, error) {
 	return data, err
 }
 
+// DoRawResponse 执行请求并返回 2xx 状态码、Header 和原始 Body。
+func (c *Client) DoRawResponse(ctx context.Context, request Request) (RawResponse, error) {
+	var response RawResponse
+	err := c.Do(ctx, request, rawResult{response: &response})
+	return response, err
+}
+
 // Do 执行请求并将 2xx JSON 响应解码到 result；result=nil 时丢弃响应体。
 // 配置 Breaker 后，网络错误、429 和 5xx 计入熔断失败，其他 4xx 不视为下游故障。
 func (c *Client) Do(ctx context.Context, request Request, result any) error {
@@ -278,7 +296,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			return readErr
 		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			httpErr := &HTTPError{Method: method, URL: endpoint, StatusCode: response.StatusCode, Body: data}
+			httpErr := &HTTPError{Method: method, URL: endpoint, StatusCode: response.StatusCode, Header: response.Header.Clone(), Body: data}
 			if retryable && attempt < c.maxAttempts && retryableStatus(response.StatusCode) {
 				delay := retryAfter(response.Header.Get("Retry-After"))
 				if delay <= 0 {
@@ -292,7 +310,14 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			return httpErr
 		}
 		if raw, ok := result.(rawResult); ok {
-			*raw.target = data
+			if raw.target != nil {
+				*raw.target = data
+			}
+			if raw.response != nil {
+				raw.response.StatusCode = response.StatusCode
+				raw.response.Header = response.Header.Clone()
+				raw.response.Body = data
+			}
 			return nil
 		}
 		if result != nil && len(bytes.TrimSpace(data)) > 0 {
