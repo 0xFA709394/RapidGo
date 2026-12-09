@@ -4,6 +4,7 @@ package grpcx
 
 import (
 	"context"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -240,5 +241,6 @@ func NewUnaryAuth(token string) grpc.UnaryServerInterceptor {
 
 func matchBearer(raw, token string) bool {
 	const prefix = "Bearer "
-	return len(raw) > len(prefix) && raw[:len(prefix)] == prefix && raw[len(prefix):] == token
+	return len(raw) > len(prefix) && raw[:len(prefix)] == prefix &&
+		subtle.ConstantTimeCompare([]byte(raw[len(prefix):]), []byte(token)) == 1
 }

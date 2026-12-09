@@ -51,6 +51,8 @@
   同时过期造成的回源洪峰，保留永不过期及原 API 行为。
 
 ### 加固
+- **gRPC 静态 Token 比较**：Bearer 密钥改为常量时间比较，降低通过响应时间逐字节探测
+  服务密钥的风险，认证行为保持不变。
 - **超时与依赖错误映射**：CodeUnavailable 对应 503/Unavailable，CodeTimeout 对应
   504/DeadlineExceeded，Context 超时自动归一并保留错误链；From 支持 errors.Join 解包。
 - **脚手架 CORS 凭据默认值**：Demo 与新项目使用显式 CORSWithOptions，默认不发送
