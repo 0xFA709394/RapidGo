@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/health"
 	"github.com/rapidgo/rapidgo/logx"
 )
 
@@ -24,6 +25,7 @@ type Server struct {
 	lisMu          sync.Mutex
 	metricsConfig  bool
 	metricsHandler http.Handler
+	healthRegistry *health.Registry
 }
 
 // NewServer 创建 HTTP 服务组件；路由通过 s.Router() 注册后再 Start。
@@ -44,6 +46,13 @@ func NewServer(cfg config.HTTP, log *slog.Logger) *Server {
 func (s *Server) WithMetricsEndpoint(h http.Handler) *Server {
 	s.metricsConfig = true
 	s.metricsHandler = h
+	return s
+}
+
+// WithHealthRegistry 关联 readiness 注册中心：Start 成功后就绪，Stop 开始时摘流。
+// 调用方仍需将 reg.ReadyHandler() 和 reg.LiveHandler() 挂载到所需探针路径。
+func (s *Server) WithHealthRegistry(reg *health.Registry) *Server {
+	s.healthRegistry = reg
 	return s
 }
 
@@ -88,6 +97,9 @@ func (s *Server) Start(ctx context.Context) error {
 			s.log.Error("serve stopped", "err", err)
 		}
 	}()
+	if s.healthRegistry != nil {
+		s.healthRegistry.SetReady(true)
+	}
 	return nil
 }
 
@@ -95,10 +107,14 @@ func (s *Server) tlsEnabled() bool {
 	return s.cfg.TLS.CertFile != "" && s.cfg.TLS.KeyFile != ""
 }
 
-// Stop 优雅停机，截止时间为调用方 Context 与 cfg.ShutdownTimeout 中较早者。
+// Stop 优雅停机，先按 cfg.DrainDelay 等待摘流，再排空连接。
+// 总截止时间为调用方 Context 与 cfg.ShutdownTimeout 中较早者。
 func (s *Server) Stop(ctx context.Context) error {
 	if s.srv == nil {
 		return nil
+	}
+	if s.healthRegistry != nil {
+		s.healthRegistry.SetReady(false)
 	}
 	timeout := s.cfg.ShutdownTimeout
 	if timeout <= 0 {
@@ -106,6 +122,14 @@ func (s *Server) Stop(ctx context.Context) error {
 	}
 	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if s.cfg.DrainDelay > 0 {
+		timer := time.NewTimer(s.cfg.DrainDelay)
+		select {
+		case <-timer.C:
+		case <-sctx.Done():
+			timer.Stop()
+		}
+	}
 	return s.srv.Shutdown(sctx)
 }
 

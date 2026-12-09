@@ -58,7 +58,7 @@ func TestAPIKeyAuthenticatorFailure(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/orders", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusInternalServerError {
+	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("failure response = %d", response.Code)
 	}
 }

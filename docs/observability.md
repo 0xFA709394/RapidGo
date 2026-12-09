@@ -45,6 +45,20 @@ Context，Go 无法强杀忽略取消的探活函数，仍应为其内部网络�
 自定义依赖实现 `health.Checker` 即可）。空名称和 nil Checker 会被忽略，避免配置遗漏
 触发 panic；注册与检查可并发执行。
 
+发布摘流可调用 `healthReg.SetReady(false)`，readiness 立即返回 503/draining，liveness
+仍返回 200；恢复流量使用 SetReady(true)。HTTP 服务通过
+`httpServer.WithHealthRegistry(healthReg)` 关联后，Start 成功自动恢复就绪，Stop 开始时
+先标记未就绪再排空连接，让负载均衡器在端口关闭前摘除实例。
+
+```yaml
+http:
+  drain_delay: 3s       # readiness 摘流后、关闭监听前的等待；默认 0
+  shutdown_timeout: 10s # 包含 drain_delay 的总停机窗口
+```
+
+drain_delay 给负载均衡器传播未就绪状态留出时间，期间仍在监听的业务请求可以完成。
+调用方 Context 或 shutdown_timeout 到期会结束等待并进入关闭流程，不会无限延迟停机。
+
 ## 链路追踪（OpenTelemetry）
 
 ```yaml
@@ -72,6 +86,12 @@ http:
 ```
 
 仅用于排查（goroutine/heap/profile 等），生产环境务必内网隔离或网关拦截。
+
+## 请求 ID
+
+RequestID 中间件透传合法的 `X-Request-ID`，并写入响应头、Context、访问日志和下游
+HTTP Client。上游 ID 最多 128 个字符，只允许 ASCII 字母、数字、点、下划线和连字符；
+空值或非法值自动替换为 UUID，避免超长或异常输入污染日志与链路标签。
 
 ## 错误日志
 
@@ -101,6 +121,9 @@ cronServer.AddJob(cronx.Job{
 `Job.LockRenewInterval` 调整。续约失败会记录错误并取消任务 Context，任务必须监听取消并
 尽快停止，避免锁丢失后继续写共享资源。续约 goroutine 在释放锁之前退出；普通自定义
 Locker 不需要修改，未实现 RenewingLocker 时仍使用固定 TTL。
+
+任务名称必须唯一，重复 Add/AddJob 会直接返回错误且不会改变已注册任务，确保手动执行、
+日志、任务清单和分布式锁都能明确定位。
 
 `cronServer.Jobs()` 按注册顺序返回 `JobInfo` 快照，包含名称、表达式、超时、续约间隔、
 是否启用分布式锁和 `NextRun`，可直接用于管理接口。NextRun 在调度器启动前和停止后为

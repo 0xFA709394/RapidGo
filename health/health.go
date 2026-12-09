@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,11 +28,20 @@ func (f CheckerFunc) HealthCheck(ctx context.Context) error { return f(ctx) }
 type Registry struct {
 	mu    sync.RWMutex
 	items map[string]Checker
+	ready atomic.Bool
 }
 
-// New 创建注册中心。
+// New 创建注册中心，初始状态为就绪。
 func New() *Registry {
-	return &Registry{items: map[string]Checker{}}
+	r := &Registry{items: map[string]Checker{}}
+	r.ready.Store(true)
+	return r
+}
+
+// SetReady 切换实例是否接收业务流量。置 false 后 readiness 返回 503，
+// liveness 保持 200，可用于发布摘流；依赖 Checker 仍由 Check 独立执行。
+func (r *Registry) SetReady(ready bool) {
+	r.ready.Store(ready)
 }
 
 // Register 登记依赖探活项（如 "db"、"cache"）。
@@ -102,6 +112,10 @@ func (r *Registry) LiveHandler() http.Handler {
 // ReadyHandler readiness 探针：全部依赖探活通过返回 200，否则 503 并列出失败项。
 func (r *Registry) ReadyHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if !r.ready.Load() {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "draining"})
+			return
+		}
 		results := r.Check(req.Context())
 		failed := map[string]string{}
 		for name, err := range results {

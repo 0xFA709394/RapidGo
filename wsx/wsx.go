@@ -318,6 +318,7 @@ type Server struct {
 
 	pingInterval time.Duration
 	pongTimeout  time.Duration
+	readLimit    int64
 }
 
 // Option 服务可选参数。
@@ -334,9 +335,21 @@ func WithMaxConnsPerUser(n int) Option {
 }
 
 // WithPing 设置心跳间隔与 pong 超时（默认 30s / 60s）。
+// 任一参数非正时保留默认值，避免创建非法 ticker 或读截止时间。
 func WithPing(interval, timeout time.Duration) Option {
 	return func(s *Server) {
-		s.pingInterval, s.pongTimeout = interval, timeout
+		if interval > 0 && timeout > 0 {
+			s.pingInterval, s.pongTimeout = interval, timeout
+		}
+	}
+}
+
+// WithReadLimit 设置单条 WebSocket 消息的最大字节数（默认 1 MiB），非正值保留默认。
+func WithReadLimit(limit int64) Option {
+	return func(s *Server) {
+		if limit > 0 {
+			s.readLimit = limit
+		}
 	}
 }
 
@@ -372,6 +385,7 @@ func NewServer(log *slog.Logger, handler Handler, opts ...Option) *Server {
 		log:          logx.Component(log, "ws"),
 		pingInterval: 30 * time.Second,
 		pongTimeout:  60 * time.Second,
+		readLimit:    1 << 20,
 	}
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize:  4096,
@@ -445,7 +459,7 @@ func (s *Server) readPump(c *Conn) {
 		s.hub.Leave(c)
 		s.handler.OnDisconnect(c, rooms)
 	}()
-	c.ws.SetReadLimit(1 << 20) // 1MB
+	c.ws.SetReadLimit(s.readLimit)
 	_ = c.ws.SetReadDeadline(time.Now().Add(s.pongTimeout))
 	c.ws.SetPongHandler(func(string) error {
 		return c.ws.SetReadDeadline(time.Now().Add(s.pongTimeout))

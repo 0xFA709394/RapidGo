@@ -56,6 +56,11 @@ func (s *Server) AddJob(j Job) error {
 	if _, err := cron.ParseStandard(j.Spec); err != nil {
 		return fmt.Errorf("cronx: invalid spec for %s: %w", j.Name, err)
 	}
+	for _, existing := range s.jobs {
+		if existing.job.Name == j.Name {
+			return fmt.Errorf("cronx: duplicate job name %q", j.Name)
+		}
+	}
 	s.jobs = append(s.jobs, jobSpec{job: j})
 	return nil
 }

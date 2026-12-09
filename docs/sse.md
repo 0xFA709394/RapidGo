@@ -49,9 +49,23 @@ func (h *Handler) Events(c *httpx.Ctx) error {
 
 ## 超时与反向代理
 
-长连接不能使用普通 API 的短超时。Timeout 中间件和 `http.Server.WriteTimeout` 都应
-按最长连接时间配置，或为 SSE 独立服务/路由链；首包已写出不会让请求 Context 永久
-存活。负载均衡和 CDN 必须允许流式响应并关闭缓冲，`X-Accel-Buffering: no` 已默认设置。
+长连接不能使用普通 API 的短超时。SSE 可通过 SetWriteTimeout 在每次事件、Comment
+心跳和 Retry 前自动延长写截止时间，无需把其他 API 的 Server.WriteTimeout 同步放大：
+
+```go
+stream, err := c.SSE()
+if err != nil {
+    return err
+}
+if err := stream.SetWriteTimeout(30 * time.Second); err != nil {
+    return err
+}
+// 后续每次 Send/Comment/Retry 都会重新计算 30 秒写截止时间。
+```
+
+传 0 可清除写截止时间，负数或不支持截止时间的 ResponseWriter 返回错误。该续期只处理
+socket 写入，不会延长 Timeout 中间件或业务 Context 的生命周期，这些仍应按最长连接时间
+配置。负载均衡和 CDN 必须允许流式响应并关闭缓冲，`X-Accel-Buffering: no` 已默认设置。
 
 ## 客户端与可靠性
 

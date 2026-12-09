@@ -37,7 +37,7 @@
 │  webhook           Webhook：HMAC-SHA256 / 时间戳窗口 / Body 恢复中间件             │
 │  cronx             cron：recover / 防重入 / 任务超时 / 分布式锁                   │
 │  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │
-│  grpcx             gRPC Server/Client：health·reflection·auth·metrics·重试·OTel    │
+│  grpcx             gRPC Server/Client：TLS/mTLS·health·auth·metrics·重试·OTel    │
 │  wsx               WebSocket：连接注册 / 房间 / 心跳 / 广播 / 连接上限            │
 │  mq                Bus：memory / kafka / 重试 / 死信 / 事件 ID 消费幂等            │
 │  outbox            事务型发件箱：同事务写入 / 租约领取 / 重试 / 至少一次投递       │
@@ -56,7 +56,8 @@
 2. 全部就绪后 App 输出启动横幅（版本、环境、组件清单）。
 3. 收到 SIGINT/SIGTERM 或外部 ctx 取消 → **逆序 Stop**，超时由
    `WithShutdownTimeout` 控制（默认 10s）。HTTP Server 同时遵守传入 Context 与
-   `http.shutdown_timeout`，取较早截止时间，慢请求不会绕过 App 的停机窗口。
+   `http.shutdown_timeout`，取较早截止时间，慢请求不会绕过 App 的停机窗口；可选
+   `http.drain_delay` 在 readiness 摘流后、关闭监听前等待负载均衡完成摘除。
    gRPC 先把 health 状态切换为 NOT_SERVING 通知负载均衡摘流，再执行 GracefulStop，
    超时强制 Stop 并返回 Context 错误，不再把强制停机误报为成功。
 4. 任一组件启动失败 → 回滚已启动组件（逆序 Stop）并返回错误。停机时某个组件失败
@@ -69,7 +70,7 @@
 ## 请求链路（HTTP）
 
 ```
-Recovery → RequestID(注入 req_id + logger) → AccessLog(client_ip)
+Recovery → RequestID(校验/生成 req_id + logger) → AccessLog(client_ip)
 → CORS → SecurityHeaders → Timeout(首写生效语义)
 → 路由(ServeMux 增强) → Metrics(路由模板标签) → 业务 Handler
 ```
@@ -94,4 +95,6 @@ Recovery → RequestID(注入 req_id + logger) → AccessLog(client_ip)
   mysql/redis/kafka 通过配置切换，不上则不装配。
 - **显式装配**：main.go 里所有组件一屏可见，没有隐藏的全局注册。
 - **错误即值**：`errorsx.Error{Code,Msg}` 贯穿 HTTP/gRPC/日志三层映射，
-  业务代码只关心业务码。
+  业务代码只关心业务码。CodeUnavailable 对应 503/Unavailable，CodeTimeout 对应
+  504/DeadlineExceeded；context.DeadlineExceeded 自动归一为 CodeTimeout 并保留错误链。
+  errorsx.From 使用标准 errors.As，支持 errors.Join 的多错误解包。

@@ -11,7 +11,10 @@
 package errorsx
 
 import (
+	"context"
+	"errors"
 	"fmt"
+
 	"google.golang.org/grpc/codes"
 )
 
@@ -63,32 +66,19 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.cause }
 
 // From 将任意 error 规整为 *Error：nil 返回 nil；已是 *Error 原样返回；
-// 其他错误包装为 CodeInternal。
+// context.DeadlineExceeded 映射 CodeTimeout，其他错误包装为 CodeInternal。
 func From(err error) *Error {
 	if err == nil {
 		return nil
 	}
 	var e *Error
-	if ok := asError(err, &e); ok && e != nil {
+	if ok := errors.As(err, &e); ok && e != nil {
 		return e
 	}
-	return Wrap(err, CodeInternal, "internal error")
-}
-
-// asError 通过 errors.As 递归解包。
-func asError(err error, target **Error) bool {
-	for err != nil {
-		if e, ok := err.(*Error); ok {
-			*target = e
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		err = u.Unwrap()
+	if errors.Is(err, context.DeadlineExceeded) {
+		return Wrap(err, CodeTimeout, "request timeout")
 	}
-	return false
+	return Wrap(err, CodeInternal, "internal error")
 }
 
 // HTTPStatus 由业务错误码推导 HTTP 状态码。
@@ -111,6 +101,10 @@ func (e *Error) HTTPStatus() int {
 		default:
 			return 400
 		}
+	case e.Code == CodeUnavailable:
+		return 503
+	case e.Code == CodeTimeout:
+		return 504
 	default:
 		return 500
 	}
@@ -133,6 +127,10 @@ func (e *Error) GRPCCode() codes.Code {
 		return codes.AlreadyExists
 	case CodeTooManyRequests:
 		return codes.ResourceExhausted
+	case CodeUnavailable:
+		return codes.Unavailable
+	case CodeTimeout:
+		return codes.DeadlineExceeded
 	default:
 		return codes.Internal
 	}

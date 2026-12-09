@@ -4,6 +4,10 @@
 `Requirement`。标准 Claims 在原有用户 ID 上增加 `roles`、`permissions` 字段；
 `middleware.Claims` 保持为它的别名，原有登录代码无需修改。
 
+标准 Claims 优先使用 `uid` 作为用户身份；uid 为空时回退到 JWT 标准 `sub`，便于接入只
+签发 sub 的外部身份系统。两者都为空或仅包含空白字符时，ParseToken 返回 401，不再把
+无主体 Token 当作已认证。自定义 Claims 仍按自身 PrincipalProvider 实现提供身份。
+
 ## 签发带权限的 Token
 
 ```go
@@ -17,6 +21,34 @@ token, err := auth.SignToken(cfg.JWT.Secret, claims)
 ```
 
 原有 `middleware.SignToken` 仍可签发不带角色权限的普通用户 Token。
+
+## JWT kid 与密钥轮换
+
+`TokenKeyring` 按 JWT Header 中的 kid 选择验签密钥，适合滚动轮换签名密钥：
+
+```go
+keyring, err := auth.NewTokenKeyring(map[string]string{
+    "2026-12": os.Getenv("JWT_CURRENT_SECRET"),
+    "2026-11": os.Getenv("JWT_PREVIOUS_SECRET"),
+})
+if err != nil {
+    return err
+}
+token, err := auth.SignTokenWithKeyID("2026-12", os.Getenv("JWT_CURRENT_SECRET"), claims)
+
+api.Use(middleware.JWTWithKeyring(keyring, auth.TokenOptions{}, revoker))
+```
+
+浏览器 HttpOnly Cookie 使用 `middleware.JWTCookieWithKeyring(keyring, cookieName, opts,
+revoker)`，保持 Bearer 优先、Cookie 兜底和 SameSite=Strict 行为。
+
+gRPC 使用 `NewUnaryJWTWithKeyring` 或 `NewStreamJWTWithKeyring`，参数与现有 Options/
+Revoker 接口一致。密钥集合会复制输入 map，构建后可并发使用；缺失或未知 kid 一律返回
+未认证，不会退化成任意密钥尝试。Issuer、Audience、Leeway、JTI 撤销和主体校验继续生效。
+
+轮换时只使用当前 kid 签发新 Token，验签集合暂时保留旧密钥，待旧 Token 全部过期后再
+创建移除旧密钥的新集合。不要把 kid 当密钥本身，也不要把多个候选密钥逐个尝试用于无 kid
+Token；无 kid 的既有单密钥 ParseToken/JWT 用法仍可保留并独立迁移。
 
 ## HTTP 路由授权
 

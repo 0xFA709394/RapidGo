@@ -151,6 +151,11 @@ func WithMaxConnsPerUser(n int) Option {
 	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithMaxConnsPerUser(n)) }
 }
 
+// WithReadLimit 设置单条 WebSocket 消息的最大字节数（透传 wsx）。
+func WithReadLimit(limit int64) Option {
+	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithReadLimit(limit)) }
+}
+
 // WithAllowedOrigins 设置允许跨站握手的 Origin 白名单（透传 wsx）。
 func WithAllowedOrigins(origins ...string) Option {
 	return func(srv *Server) { srv.connOpts = append(srv.connOpts, wsx.WithAllowedOrigins(origins...)) }

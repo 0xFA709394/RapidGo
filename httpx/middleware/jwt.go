@@ -46,7 +46,20 @@ func jwtWithTokenExtractor(secret string, revoker auth.TokenRevoker, extract fun
 	return jwtWithTokenOptions(secret, auth.TokenOptions{}, revoker, extract)
 }
 
+// JWTWithKeyring 使用 kid 多密钥验签，支持新旧密钥平滑轮换及撤销检查。
+func JWTWithKeyring(keys *auth.TokenKeyring, opts auth.TokenOptions, revoker auth.TokenRevoker) httpx.Middleware {
+	return jwtWithParser(func(token string) (*Claims, error) {
+		return keys.ParseToken(token, opts)
+	}, revoker, bearerToken)
+}
+
 func jwtWithTokenOptions(secret string, opts auth.TokenOptions, revoker auth.TokenRevoker, extract func(*http.Request) string) httpx.Middleware {
+	return jwtWithParser(func(token string) (*Claims, error) {
+		return auth.ParseTokenWithOptions(secret, token, opts)
+	}, revoker, extract)
+}
+
+func jwtWithParser(parse func(string) (*Claims, error), revoker auth.TokenRevoker, extract func(*http.Request) string) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token := extract(r)
@@ -55,7 +68,7 @@ func jwtWithTokenOptions(secret string, opts auth.TokenOptions, revoker auth.Tok
 					errorsx.CodeUnauthorized, "missing token", nil, nil)
 				return
 			}
-			claims, err := auth.ParseTokenWithOptions(secret, token, opts)
+			claims, err := parse(token)
 			if err != nil {
 				_ = httpx.WriteEnvelope(w, http.StatusUnauthorized,
 					errorsx.CodeUnauthorized, "invalid token", nil, nil)

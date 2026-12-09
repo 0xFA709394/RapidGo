@@ -20,6 +20,19 @@ JSON 使用 `json` 标签；空 Body 仅执行校验。非法 JSON 和非法 Con
 CodeBadRequest，字段校验失败返回 CodeValidation。未显式设置 Content-Type 时保持
 JSON 兼容行为，客户端仍应正确声明 application/json。
 
+需要拒绝客户端字段拼写错误或缩小单路由 Body 上限时使用 BindWithOptions：
+
+```go
+err := c.BindWithOptions(&req, httpx.BindOptions{
+    DisallowUnknownFields: true,
+    MaxBodyBytes: 64 << 10, // 64 KiB；<=0 使用默认 8 MiB。
+})
+```
+
+DisallowUnknownFields 同时检查顶层和嵌套 JSON 对象，多个连续 JSON 值也会返回
+CodeBadRequest。默认 Bind 保持原有未知字段兼容行为；表单不支持该 JSON 专用选项，
+但 MaxBodyBytes 同样适用于 URL-encoded 和 multipart 请求。
+
 ## URL-encoded 与 multipart 表单
 
 ```go

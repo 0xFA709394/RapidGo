@@ -25,6 +25,9 @@ var (
 // Task 是后台执行函数，返回错误时可根据配置重试。
 type Task func(ctx context.Context) error
 
+// FailureHandler 在任务耗尽全部尝试后接收最终错误；成功或退避期间取消不会触发。
+type FailureHandler func(name string, attempts int, err error)
+
 // Options 控制 Worker Pool 的并发、队列和重试行为。零值使用默认值。
 type Options struct {
 	Workers        int
@@ -33,6 +36,7 @@ type Options struct {
 	InitialBackoff time.Duration
 	MaxBackoff     time.Duration
 	TaskTimeout    time.Duration
+	OnFailure      FailureHandler
 	Logger         *slog.Logger
 }
 
@@ -48,6 +52,7 @@ type Pool struct {
 	initialBackoff time.Duration
 	maxBackoff     time.Duration
 	taskTimeout    time.Duration
+	onFailure      FailureHandler
 	log            *slog.Logger
 	jobs           chan job
 	active         atomic.Int64
@@ -99,6 +104,7 @@ func New(opts Options) (*Pool, error) {
 		initialBackoff: opts.InitialBackoff,
 		maxBackoff:     opts.MaxBackoff,
 		taskTimeout:    opts.TaskTimeout,
+		onFailure:      opts.OnFailure,
 		log:            logx.Component(opts.Logger, "worker"),
 		jobs:           make(chan job, opts.QueueSize),
 	}, nil
@@ -240,6 +246,7 @@ func (p *Pool) execute(ctx context.Context, task job) {
 		if attempt == p.maxAttempts {
 			p.failed.Add(1)
 			p.log.Error("task failed", "task", task.name, "attempt", attempt, "err", err)
+			p.notifyFailure(task, attempt, err)
 			return
 		}
 		backoff := taskBackoff(p.initialBackoff, p.maxBackoff, attempt)
@@ -252,6 +259,18 @@ func (p *Pool) execute(ctx context.Context, task job) {
 		case <-timer.C:
 		}
 	}
+}
+
+func (p *Pool) notifyFailure(task job, attempts int, err error) {
+	if p.onFailure == nil {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			p.log.Error("failure handler panic", "task", task.name, "panic", recovered)
+		}
+	}()
+	p.onFailure(task.name, attempts, err)
 }
 
 func (p *Pool) executeAttempt(ctx context.Context, task job) error {

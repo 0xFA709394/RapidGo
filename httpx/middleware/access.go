@@ -15,11 +15,12 @@ import (
 
 // RequestID 提取或生成请求 ID：写入响应头与 context，
 // 并将带 req_id 的 logger 注入 context 供下游使用。
+// 上游 ID 最多 128 个字母、数字、点、下划线或连字符，非法值替换为 UUID。
 func RequestID(base *slog.Logger) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.Header.Get("X-Request-ID")
-			if id == "" {
+			if !validRequestID(id) {
 				id = uuid.NewString()
 			}
 			w.Header().Set("X-Request-ID", id)
@@ -35,6 +36,20 @@ func RequestID(base *slog.Logger) httpx.Middleware {
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+func validRequestID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for _, char := range id {
+		if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' ||
+			char == '.' || char == '_' || char == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // AccessLog 输出访问日志：客户端 IP、方法、路径、状态、耗时。
@@ -56,17 +71,25 @@ func AccessLog(log *slog.Logger) httpx.Middleware {
 	}
 }
 
-// ClientIP 提取客户端真实 IP：优先代理头（X-Forwarded-For 取第一个 /
-// X-Real-IP），回退 RemoteAddr。仅当接入层可信时启用代理头解析。
+// ClientIP 按历史兼容行为优先代理头提取客户端 IP。
+// 新代码需要明确信任边界时使用 ClientIPFrom；直连不可信环境应传 trustProxy=false。
 func ClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i > 0 {
-			return strings.TrimSpace(xff[:i])
+	return ClientIPFrom(r, true)
+}
+
+// ClientIPFrom 提取客户端 IP。trustProxy=true 时优先 X-Forwarded-For / X-Real-IP，
+// false 时完全忽略代理头并仅使用 RemoteAddr，防止客户端伪造限流身份。
+func ClientIPFrom(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if i := strings.IndexByte(xff, ','); i > 0 {
+				return strings.TrimSpace(xff[:i])
+			}
+			return strings.TrimSpace(xff)
 		}
-		return strings.TrimSpace(xff)
-	}
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
+		if xri := r.Header.Get("X-Real-IP"); xri != "" {
+			return strings.TrimSpace(xri)
+		}
 	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host

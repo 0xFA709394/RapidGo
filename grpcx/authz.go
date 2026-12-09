@@ -57,11 +57,33 @@ func NewUnaryJWTWithOptions(secret string, opts auth.TokenOptions, revoker auth.
 	}
 }
 
+// NewUnaryJWTWithKeyring 使用 kid 多密钥验签，支持平滑轮换和撤销检查。
+func NewUnaryJWTWithKeyring(keys *auth.TokenKeyring, opts auth.TokenOptions, revoker auth.TokenRevoker) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if isHealthMethod(info.FullMethod) {
+			return handler(ctx, req)
+		}
+		principalCtx, err := jwtPrincipalContextWithParser(ctx, revoker, func(token string) (*auth.Claims, error) {
+			return keys.ParseToken(token, opts)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return handler(principalCtx, req)
+	}
+}
+
 func jwtPrincipalContext(ctx context.Context, secret string, revoker auth.TokenRevoker) (context.Context, error) {
 	return jwtPrincipalContextWithOptions(ctx, secret, auth.TokenOptions{}, revoker)
 }
 
 func jwtPrincipalContextWithOptions(ctx context.Context, secret string, opts auth.TokenOptions, revoker auth.TokenRevoker) (context.Context, error) {
+	return jwtPrincipalContextWithParser(ctx, revoker, func(token string) (*auth.Claims, error) {
+		return auth.ParseTokenWithOptions(secret, token, opts)
+	})
+}
+
+func jwtPrincipalContextWithParser(ctx context.Context, revoker auth.TokenRevoker, parse func(string) (*auth.Claims, error)) (context.Context, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "missing metadata")
@@ -74,7 +96,7 @@ func jwtPrincipalContextWithOptions(ctx context.Context, secret string, opts aut
 	if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
 		return nil, status.Error(codes.Unauthenticated, "invalid token")
 	}
-	claims, err := auth.ParseTokenWithOptions(secret, strings.TrimSpace(token), opts)
+	claims, err := parse(strings.TrimSpace(token))
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "invalid token")
 	}

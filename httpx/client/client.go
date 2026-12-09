@@ -35,14 +35,18 @@ type Options struct {
 	Bulkhead         *bulkhead.Limiter
 }
 
-// Request 描述一次 JSON HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON。
+// Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
+// RawBody 用于表单、XML、文本或 multipart 等原始字节，不能与 Body 同时设置。
 type Request struct {
-	Method string
-	Path   string
-	Query  url.Values
-	Header http.Header
-	Body   any
+	Method  string
+	Path    string
+	Query   url.Values
+	Header  http.Header
+	Body    any
+	RawBody []byte
 }
+
+type rawResult struct{ target *[]byte }
 
 // HTTPError 表示下游返回非 2xx 状态。
 type HTTPError struct {
@@ -143,6 +147,22 @@ func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, Request{Method: http.MethodDelete, Path: path}, result)
 }
 
+// PostForm 以 application/x-www-form-urlencoded 发起 POST，响应按 JSON 解码。
+func (c *Client) PostForm(ctx context.Context, path string, form url.Values, result any) error {
+	header := make(http.Header)
+	header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return c.Do(ctx, Request{
+		Method: http.MethodPost, Path: path, Header: header, RawBody: []byte(form.Encode()),
+	}, result)
+}
+
+// DoRaw 执行请求并返回 2xx 原始响应字节，保留与 Do 相同的重试和错误语义。
+func (c *Client) DoRaw(ctx context.Context, request Request) ([]byte, error) {
+	var data []byte
+	err := c.Do(ctx, request, rawResult{target: &data})
+	return data, err
+}
+
 // Do 执行请求并将 2xx JSON 响应解码到 result；result=nil 时丢弃响应体。
 // 配置 Breaker 后，网络错误、429 和 5xx 计入熔断失败，其他 4xx 不视为下游故障。
 func (c *Client) Do(ctx context.Context, request Request, result any) error {
@@ -190,7 +210,12 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 	}
 	var body []byte
 	var err error
-	if request.Body != nil {
+	if request.Body != nil && request.RawBody != nil {
+		return errors.New("http client: Body and RawBody are mutually exclusive")
+	}
+	if request.RawBody != nil {
+		body = append([]byte(nil), request.RawBody...)
+	} else if request.Body != nil {
 		body, err = json.Marshal(request.Body)
 		if err != nil {
 			return fmt.Errorf("http client: encode request: %w", err)
@@ -211,7 +236,11 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		headers.Set("Content-Type", "application/json")
 	}
 	if headers.Get("Accept") == "" {
-		headers.Set("Accept", "application/json")
+		if request.RawBody != nil {
+			headers.Set("Accept", "*/*")
+		} else {
+			headers.Set("Accept", "application/json")
+		}
 	}
 	if headers.Get("X-Request-ID") == "" {
 		if requestID := httpx.RequestIDFrom(ctx); requestID != "" {
@@ -256,6 +285,10 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 				continue
 			}
 			return httpErr
+		}
+		if raw, ok := result.(rawResult); ok {
+			*raw.target = data
+			return nil
 		}
 		if result != nil && len(bytes.TrimSpace(data)) > 0 {
 			if err := json.Unmarshal(data, result); err != nil {

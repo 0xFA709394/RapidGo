@@ -56,3 +56,36 @@ RateLimitByUser 使用统一 Principal.UserID，匿名回退到 IP，应放在 J
 固定窗口在窗口边界可能允许约两倍流量，例如第 59 秒 60 次、下一分钟开始又 60 次。
 需要更平滑流量或严格滑动窗口时应增加专用算法。Redis key 使用 TTL 自动清理，无需
 定时任务；多实例必须共享同一 Redis 逻辑数据库和 KeyPrefix。
+
+## 代理头信任边界
+
+`ClientIPFrom(r, trustProxy)` 可明确是否信任 X-Forwarded-For / X-Real-IP；false 时只使用
+RemoteAddr，避免客户端伪造限流身份。新部署建议使用显式配置：
+
+```go
+limiter := middleware.RateLimitPerIPWithOptions(middleware.PerIPRateLimitOptions{
+    Rate: 10, Burst: 20, IdleTTL: 10 * time.Minute,
+    TrustProxy: false, // 直接暴露服务、客户端可自由设置代理头时。
+})
+```
+
+只有可信反向代理会清洗并覆盖客户端提交的代理头时，才设置 TrustProxy=true。该布尔值
+表示信任整个直接上游，不提供 CIDR 逐跳验证；多层代理仍应由接入层形成可信的单一真实
+客户端地址。旧 ClientIP 和 RateLimitPerIP 为兼容保留信任代理头行为，新代码应明确选择。
+
+RedisRateLimit 可通过自定义 KeyFunc 使用同一边界：
+
+```go
+KeyFunc: func(r *http.Request) string {
+    return "ip:" + middleware.ClientIPFrom(r, false)
+}
+```
+
+## 内存限流条目生命周期
+
+单机 `RateLimitPerIP(rate, burst, idleTTL)` 使用按 IP 的内存令牌桶，idleTTL 默认 10 分钟。
+空闲条目在请求处理时惰性清理，检查间隔最多 1 分钟、短 TTL 时按 TTL 检查，不再为每个
+中间件启动常驻清理 goroutine。条目过期后再次访问会创建新的令牌桶。
+
+完全没有请求时不会执行清理，但也不会产生新的限流状态，后续请求会触发回收。该实现只
+管理当前进程，多实例不能共享额度；客户端 IP 的代理头信任边界仍应由部署方明确配置。

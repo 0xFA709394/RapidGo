@@ -24,9 +24,10 @@ type SSEvent struct {
 
 // SSE 是已建立的服务端事件流，不可在多个 goroutine 中并发写入。
 type SSE struct {
-	writer     http.ResponseWriter
-	controller *http.ResponseController
-	ctx        context.Context
+	writer       http.ResponseWriter
+	controller   *http.ResponseController
+	ctx          context.Context
+	writeTimeout time.Duration
 }
 
 // SSE 设置事件流响应头、发送 200 并刷新首包。ResponseWriter 不支持 Flush 时返回错误。
@@ -48,6 +49,30 @@ func (c *Ctx) SSE() (*SSE, error) {
 		return nil, errorsx.Wrap(err, errorsx.CodeInternal, "streaming unsupported")
 	}
 	return &SSE{writer: c.W, controller: controller, ctx: c.R.Context()}, nil
+}
+
+// SetWriteTimeout 设置每次写入允许的最长时间；Send、Comment 和 Retry 会自动续期。
+// d=0 清除写截止时间，负数返回错误。ResponseWriter 不支持截止时间时返回错误。
+func (s *SSE) SetWriteTimeout(d time.Duration) error {
+	if d < 0 {
+		return errors.New("httpx: SSE write timeout must not be negative")
+	}
+	var deadline time.Time
+	if d > 0 {
+		deadline = time.Now().Add(d)
+	}
+	if err := s.controller.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	s.writeTimeout = d
+	return nil
+}
+
+func (s *SSE) renewWriteDeadline() error {
+	if s.writeTimeout <= 0 {
+		return nil
+	}
+	return s.controller.SetWriteDeadline(time.Now().Add(s.writeTimeout))
 }
 
 // Send 写入一条完整事件并立即 Flush，支持多行 Data、Last-Event-ID 和重连 retry。
@@ -87,6 +112,9 @@ func (s *SSE) Send(event SSEvent) error {
 		fmt.Fprintf(&buffer, "data: %s\n", line)
 	}
 	buffer.WriteString("\n")
+	if err := s.renewWriteDeadline(); err != nil {
+		return err
+	}
 	if _, err := s.writer.Write(buffer.Bytes()); err != nil {
 		return err
 	}
@@ -101,6 +129,9 @@ func (s *SSE) Comment(text string) error {
 	if strings.ContainsAny(text, "\r\n") {
 		return errors.New("httpx: invalid SSE comment")
 	}
+	if err := s.renewWriteDeadline(); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintf(s.writer, ": %s\n\n", text); err != nil {
 		return err
 	}
@@ -114,6 +145,9 @@ func (s *SSE) Retry(interval time.Duration) error {
 	}
 	if interval <= 0 {
 		return errors.New("httpx: SSE retry must be positive")
+	}
+	if err := s.renewWriteDeadline(); err != nil {
+		return err
 	}
 	if _, err := fmt.Fprintf(s.writer, "retry: %s\n\n", strconv.FormatInt(interval.Milliseconds(), 10)); err != nil {
 		return err

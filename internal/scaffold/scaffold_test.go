@@ -90,6 +90,12 @@ func TestCreateProject(t *testing.T) {
 		t.Fatalf("app name not rendered: %s", string(cfg))
 	}
 
+	routerSource, _ := os.ReadFile(filepath.Join(dir, "internal/router/router.go"))
+	if !strings.Contains(string(routerSource), "middleware.CORSWithOptions") ||
+		strings.Contains(string(routerSource), "AllowCredentials") {
+		t.Fatalf("generated CORS should use explicit credential-safe options: %s", routerSource)
+	}
+
 	// 模板残留未渲染变量检查
 	walk := func(root string) {
 		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

@@ -61,8 +61,23 @@ func (c *Config) Validate(strict bool) error {
 		if c.HTTP.Addr == "" {
 			add("http.addr 不能为空")
 		}
+		if c.HTTP.DrainDelay < 0 {
+			add("http.drain_delay 不能为负数")
+		}
 		if (c.HTTP.TLS.CertFile == "") != (c.HTTP.TLS.KeyFile == "") {
 			add("http.tls: cert_file 与 key_file 必须同时配置")
+		}
+	}
+
+	if c.GRPC.Enabled {
+		if (c.GRPC.TLS.CertFile == "") != (c.GRPC.TLS.KeyFile == "") {
+			add("grpc.tls: cert_file 与 key_file 必须同时配置")
+		}
+		if c.GRPC.TLS.ClientCAFile != "" && c.GRPC.TLS.CertFile == "" {
+			add("grpc.tls: 配置 client_ca_file 时必须同时配置服务端证书")
+		}
+		if c.GRPC.TLS.RequireClientCert && c.GRPC.TLS.ClientCAFile == "" {
+			add("grpc.tls: require_client_cert=true 时必须配置 client_ca_file")
 		}
 	}
 
@@ -132,7 +147,8 @@ type HTTP struct {
 	WriteTimeout     time.Duration `yaml:"write_timeout"`
 	IdleTimeout      time.Duration `yaml:"idle_timeout"`
 	ShutdownTimeout  time.Duration `yaml:"shutdown_timeout"`
-	StaticDir        string        `yaml:"static_dir"`         // 静态文件目录，空则不启用
+	DrainDelay       time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
+	StaticDir        string        `yaml:"static_dir"`         // 静态文件目录，空则不启用         // 静态文件目录，空则不启用
 	CORSAllowOrigins []string      `yaml:"cors_allow_origins"` // 空=允许所有
 	AccessLog        bool          `yaml:"access_log"`
 	TLS              TLS           `yaml:"tls"`
@@ -146,10 +162,19 @@ type TLS struct {
 }
 
 type GRPC struct {
-	Enabled   bool   `yaml:"enabled"`
-	Addr      string `yaml:"addr"`
-	Reflect   bool   `yaml:"reflect"`    // 注册 gRPC reflection（调试用）
-	AuthToken string `yaml:"auth_token"` // 非空则校验 metadata token
+	Enabled   bool    `yaml:"enabled"`
+	Addr      string  `yaml:"addr"`
+	Reflect   bool    `yaml:"reflect"`    // 注册 gRPC reflection（调试用）
+	AuthToken string  `yaml:"auth_token"` // 非空则校验 metadata token
+	TLS       GRPCTLS `yaml:"tls"`
+}
+
+// GRPCTLS 配置 gRPC 服务端证书及可选客户端证书校验。
+type GRPCTLS struct {
+	CertFile          string `yaml:"cert_file"`
+	KeyFile           string `yaml:"key_file"`
+	ClientCAFile      string `yaml:"client_ca_file"`
+	RequireClientCert bool   `yaml:"require_client_cert"`
 }
 
 type Log struct {

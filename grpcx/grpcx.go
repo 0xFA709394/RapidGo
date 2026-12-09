@@ -4,13 +4,17 @@ package grpcx
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
@@ -72,6 +76,33 @@ func (s *Server) Register(fn func(*grpc.Server)) {
 
 // Start 监听端口并开始服务；立即返回，阻塞部分由 goroutine 承载。
 func (s *Server) Start(ctx context.Context) error {
+	var transportCredentials credentials.TransportCredentials
+	if s.cfg.TLS.CertFile != "" && s.cfg.TLS.KeyFile != "" {
+		certificate, err := tls.LoadX509KeyPair(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
+		if err != nil {
+			return fmt.Errorf("grpcx: load TLS certificate: %w", err)
+		}
+		tlsConfig := &tls.Config{
+			Certificates: []tls.Certificate{certificate},
+			MinVersion:   tls.VersionTLS12,
+		}
+		if s.cfg.TLS.ClientCAFile != "" {
+			pem, err := os.ReadFile(s.cfg.TLS.ClientCAFile)
+			if err != nil {
+				return fmt.Errorf("grpcx: read client CA: %w", err)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(pem) {
+				return fmt.Errorf("grpcx: client CA %s contains no valid certificate", s.cfg.TLS.ClientCAFile)
+			}
+			tlsConfig.ClientCAs = pool
+			tlsConfig.ClientAuth = tls.VerifyClientCertIfGiven
+			if s.cfg.TLS.RequireClientCert {
+				tlsConfig.ClientAuth = tls.RequireAndVerifyClientCert
+			}
+		}
+		transportCredentials = credentials.NewTLS(tlsConfig)
+	}
 	lis, err := net.Listen("tcp", s.cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("grpcx: listen %s: %w", s.cfg.Addr, err)
@@ -89,6 +120,9 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	streamIcs = append(streamIcs, s.extraStreamInterceptors...)
 	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...), grpc.ChainStreamInterceptor(streamIcs...)}
+	if transportCredentials != nil {
+		opts = append(opts, grpc.Creds(transportCredentials))
+	}
 	if s.cfg.AuthToken != "" {
 		opts = append(opts,
 			grpc.ChainUnaryInterceptor(NewUnaryAuth(s.cfg.AuthToken)),

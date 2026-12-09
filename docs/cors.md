@@ -24,7 +24,8 @@ Vary 会合并 Origin、Access-Control-Request-Method、Access-Control-Request-H
 ## 凭据与默认值
 
 - AllowOrigins 为空时反射请求 Origin，但新选项默认 **不发送 Allow-Credentials**。
-- 原 `CORS(origins)` 保留 Allow-Credentials=true 及原默认方法/Header，避免破坏现有项目。
+- 原 `CORS(origins)` 保留 Allow-Credentials=true 及原默认方法/Header，避免破坏现有项目；
+  Demo 和 rapidgo new 生成的项目已改用 CORSWithOptions，默认不开放凭据。
 - 生产环境使用 Cookie 时必须明确少数可信 Origin，不要任意反射 Origin 并开启凭据。
 - AllowCredentials=true 与任意 Origin 同时开放会让第三方网站携带用户 Cookie 调用 API，
   应配合严格 CORS、CSRF、SameSite 和权限检查。

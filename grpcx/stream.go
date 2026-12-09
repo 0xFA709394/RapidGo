@@ -98,6 +98,22 @@ func NewStreamJWTWithOptions(secret string, opts auth.TokenOptions, revoker auth
 	}
 }
 
+// NewStreamJWTWithKeyring 使用 kid 多密钥验签，支持平滑轮换和撤销检查。
+func NewStreamJWTWithKeyring(keys *auth.TokenKeyring, opts auth.TokenOptions, revoker auth.TokenRevoker) grpc.StreamServerInterceptor {
+	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if isHealthMethod(info.FullMethod) {
+			return handler(srv, stream)
+		}
+		ctx, err := jwtPrincipalContextWithParser(stream.Context(), revoker, func(token string) (*auth.Claims, error) {
+			return keys.ParseToken(token, opts)
+		})
+		if err != nil {
+			return err
+		}
+		return handler(srv, &principalStream{ServerStream: stream, ctx: ctx})
+	}
+}
+
 // NewStreamAPIKey 校验 stream metadata 中的 x-api-key 并注入 Principal。
 func NewStreamAPIKey(authenticator auth.APIKeyAuthenticator) grpc.StreamServerInterceptor {
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {

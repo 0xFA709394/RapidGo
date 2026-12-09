@@ -3,6 +3,7 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -75,9 +76,25 @@ func (c *Ctx) QueryInt(name string, fallback int) int {
 	return n
 }
 
+// BindOptions 配置请求绑定。MaxBodyBytes<=0 使用默认 8 MiB；
+// DisallowUnknownFields 仅影响 JSON，未知字段返回 CodeBadRequest。
+type BindOptions struct {
+	DisallowUnknownFields bool
+	MaxBodyBytes          int64
+}
+
 // Bind 解析 JSON、URL-encoded 或 multipart 表单并执行 validate 校验。
 // JSON 为空 body 时仅校验；表单使用 form 标签，支持重复值和逗号分隔字符串切片。
 func (c *Ctx) Bind(v any) error {
+	return c.BindWithOptions(v, BindOptions{})
+}
+
+// BindWithOptions 按选项绑定请求，支持严格 JSON 字段和路由级 Body 上限。
+func (c *Ctx) BindWithOptions(v any, opts BindOptions) error {
+	limit := opts.MaxBodyBytes
+	if limit <= 0 {
+		limit = maxBodyBytes
+	}
 	if c.R.Body == nil {
 		c.R.Body = http.NoBody
 	}
@@ -92,26 +109,41 @@ func (c *Ctx) Bind(v any) error {
 	}
 	switch mediaType {
 	case "application/x-www-form-urlencoded":
-		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxBodyBytes)
+		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit)
 		if err := c.R.ParseForm(); err != nil {
 			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid form body")
 		}
 		return bindValues(v, c.R.PostForm, "form")
 	case "multipart/form-data":
-		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, maxBodyBytes)
-		if err := c.R.ParseMultipartForm(maxBodyBytes); err != nil {
+		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit)
+		if err := c.R.ParseMultipartForm(limit); err != nil {
 			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid multipart form")
 		}
 		return bindValues(v, url.Values(c.R.MultipartForm.Value), "form")
 	default:
 		if c.R.Body != nil {
-			data, err := io.ReadAll(io.LimitReader(c.R.Body, maxBodyBytes))
+			readLimit := limit
+			if limit < int64(^uint64(0)>>1) {
+				readLimit++
+			}
+			data, err := io.ReadAll(io.LimitReader(c.R.Body, readLimit))
 			if err != nil {
 				return errorsx.Wrap(err, errorsx.CodeBadRequest, "read body failed")
 			}
+			if int64(len(data)) > limit {
+				return errorsx.New(errorsx.CodeBadRequest, "request body too large")
+			}
 			if len(data) > 0 {
-				if err := json.Unmarshal(data, v); err != nil {
+				decoder := json.NewDecoder(bytes.NewReader(data))
+				if opts.DisallowUnknownFields {
+					decoder.DisallowUnknownFields()
+				}
+				if err := decoder.Decode(v); err != nil {
 					return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid json body")
+				}
+				var extra any
+				if err := decoder.Decode(&extra); err != io.EOF {
+					return errorsx.New(errorsx.CodeBadRequest, "invalid json body")
 				}
 			}
 		}

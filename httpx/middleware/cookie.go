@@ -24,6 +24,14 @@ func JWTCookieWithRevoker(secret, name string, revoker auth.TokenRevoker) httpx.
 	return jwtWithTokenExtractor(secret, revoker, cookieToken(name))
 }
 
+// JWTCookieWithKeyring 使用 kid 多密钥校验 Bearer 或 HttpOnly Cookie JWT，支持平滑轮换。
+// Bearer 优先，Cookie 名称、声明校验和撤销语义与现有 Cookie 中间件一致。
+func JWTCookieWithKeyring(keys *auth.TokenKeyring, name string, opts auth.TokenOptions, revoker auth.TokenRevoker) httpx.Middleware {
+	return jwtWithParser(func(token string) (*Claims, error) {
+		return keys.ParseToken(token, opts)
+	}, revoker, cookieToken(name))
+}
+
 // SetTokenCookie 写入 HttpOnly、SameSite=Strict 的 JWT Cookie。ttl<=0 表示会话 Cookie。
 // 生产 HTTPS 应传 secure=true；本地 HTTP 开发可传 false。
 func SetTokenCookie(w http.ResponseWriter, name, token string, ttl time.Duration, secure bool) {

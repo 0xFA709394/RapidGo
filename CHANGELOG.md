@@ -3,6 +3,24 @@
 ## Unreleased
 
 ### 新增
+- **JWT kid 密钥轮换**：TokenKeyring 支持不可变多密钥验签和 kid 签发，HTTP Bearer/
+  HttpOnly Cookie 及 gRPC unary/stream 同步接入，保留声明与撤销检查并拒绝未知 kid。
+- **WebSocket 消息上限与配置防护**：WithReadLimit 支持调整单帧大小并在超限后断开，
+  IM 可透传；非法心跳/大小配置保留安全默认值，避免 ticker panic。
+- **SSE 写超时续期**：SetWriteTimeout 在事件、心跳和 Retry 前自动延长写截止时间，
+  支持清零，避免长连接被普通 API 的全局写超时提前断开。
+- **严格请求绑定**：BindWithOptions 支持拒绝顶层/嵌套未知 JSON 字段及路由级 Body
+  上限，默认 Bind 兼容行为不变。
+- **限流代理信任边界**：ClientIPFrom 与 RateLimitPerIPWithOptions 可显式忽略/信任代理头，
+  防止直连客户端伪造 X-Forwarded-For 绕过 IP 限流。
+- **Worker 最终失败回调**：OnFailure 在重试耗尽后提供任务名、尝试次数和原始错误，
+  回调 panic 自动隔离，便于死信记录、告警与补偿。
+- **HTTP Client 表单与原始内容**：RawBody/DoRaw 支持 XML、文本和 multipart 等字节，
+  PostForm 发送 URL-encoded 表单，保留重试重放、响应上限、熔断与 OTel。
+- **gRPC 服务端 TLS/mTLS**：grpc.tls 支持证书/私钥及客户端 CA，最低 TLS 1.2，可强制
+  客户端证书；证书错误在监听前失败，客户端使用既有 TLS 凭据直连。
+- **HTTP readiness 摘流**：Registry 支持 SetReady，Server 关联后 Start 自动就绪、Stop
+  先返回 503/draining 再排空连接，liveness 始终保持 200；http.drain_delay 提供摘流传播窗口。
 - **Repo 原子数值增减**：AddToColumn 在数据库执行参数化加减，支持并发计数与库存场景，
   校验列名和零增量并统一缺失记录语义。
 - **Repo 软删除恢复**：Restore 仅恢复 deleted_at 非空的记录，统一重复恢复/缺失记录的
@@ -31,6 +49,18 @@
   同时过期造成的回源洪峰，保留永不过期及原 API 行为。
 
 ### 加固
+- **超时与依赖错误映射**：CodeUnavailable 对应 503/Unavailable，CodeTimeout 对应
+  504/DeadlineExceeded，Context 超时自动归一并保留错误链；From 支持 errors.Join 解包。
+- **脚手架 CORS 凭据默认值**：Demo 与新项目使用显式 CORSWithOptions，默认不发送
+  Allow-Credentials，旧 CORS API 保持兼容，Cookie 场景需显式开启白名单凭据。
+- **请求 ID 输入校验**：仅透传最多 128 个安全链路字符，超长、空白或异常值自动替换
+  UUID，避免污染日志、响应头和下游调用。
+- **内存限流惰性清理**：RateLimitPerIP 在请求时清理空闲条目，保留 TTL 后重建令牌桶，
+  不再为每个中间件永久运行清理 goroutine。
+- **Cron 任务名唯一约束**：重复 Add/AddJob 在注册时失败且不修改原任务，避免手动执行、
+  分布式锁和监控标签歧义。
+- **JWT 主体完整性**：uid 为空时回退标准 sub，支持外部 Token 互操作；uid/sub 均为空或
+  空白时拒绝认证，避免无主体 Token 被视为有效身份。
 - **gRPC 摘流与强制停机反馈**：Stop 先将 health 切换为 NOT_SERVING，再 GracefulStop，
   超时强制 Stop 后返回 Context 错误并取消阻塞 RPC；新增 Addr 查询实际监听地址。
 - **WebSocket 跨站握手防护**：默认恢复同源 Origin 校验，普通 CORS 不再被误认为可保护

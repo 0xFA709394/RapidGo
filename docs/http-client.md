@@ -47,6 +47,34 @@ err := paymentClient.Do(ctx, client.Request{
 204 或空响应体可直接返回。请求体在重试时使用相同字节重新构造，不会受到首次读取影响。
 请求 Context 中的 RapidGo Request ID 会自动写入 `X-Request-ID`，业务 Header 优先于默认值。
 
+## 表单与原始内容
+
+`PostForm` 发送 application/x-www-form-urlencoded，并把 2xx 响应按 JSON 解码：
+
+```go
+var result map[string]any
+err := paymentClient.PostForm(ctx, "/oauth/token", url.Values{
+    "grant_type": []string{"client_credentials"},
+    "client_id": []string{clientID},
+}, &result)
+```
+
+表单、XML、文本或自行构造的 multipart 内容可使用 RawBody；DoRaw 返回未经 JSON 解码的
+响应字节：
+
+```go
+data, err := paymentClient.DoRaw(ctx, client.Request{
+    Method: http.MethodPut,
+    Path: "/documents/42",
+    Header: http.Header{"Content-Type": []string{"application/xml"}},
+    RawBody: []byte("<document>content</document>"),
+})
+```
+
+Body 与 RawBody 互斥。RawBody 未设置 Accept 时默认为 */*，Content-Type 应显式指定。
+重试会复制并重放相同字节，响应仍受 MaxResponseBytes 限制。RawBody 会占用对应大小的内存，
+大文件上传宜控制文件大小或分片，不要把超大文件一次性读入内存；非 2xx 仍返回 HTTPError。
+
 ## 重试策略
 
 默认仅重试 GET、HEAD、OPTIONS、PUT、DELETE；POST 等请求满足任一条件时才重试：

@@ -90,7 +90,8 @@ func main() {
 
 	// HTTP 服务与路由
 	httpServer := httpx.NewServer(cfg.HTTP, log).
-		WithMetricsEndpoint(m.Handler())
+		WithMetricsEndpoint(m.Handler()).
+		WithHealthRegistry(healthReg)
 	router.Register(httpServer.Router(), router.Deps{
 		Cfg:     cfg,
 		Log:     log,

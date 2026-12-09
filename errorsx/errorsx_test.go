@@ -1,6 +1,7 @@
 package errorsx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -50,6 +51,8 @@ func TestHTTPStatusMapping(t *testing.T) {
 		{CodeNotFound, 404},
 		{CodeConflict, 409},
 		{CodeTooManyRequests, 429},
+		{CodeUnavailable, 503},
+		{CodeTimeout, 504},
 		{CodeInternal, 500},
 		{CodeDB, 500},
 		{42345, 400}, // 客户端段内的自定义码
@@ -74,6 +77,8 @@ func TestGRPCCodeMapping(t *testing.T) {
 		{CodeNotFound, codes.NotFound},
 		{CodeConflict, codes.AlreadyExists},
 		{CodeTooManyRequests, codes.ResourceExhausted},
+		{CodeUnavailable, codes.Unavailable},
+		{CodeTimeout, codes.DeadlineExceeded},
 		{CodeInternal, codes.Internal},
 	}
 	for _, c := range cases {
@@ -81,5 +86,24 @@ func TestGRPCCodeMapping(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("code %d -> grpc %s, want %s", c.code, got, c.want)
 		}
+	}
+}
+
+func TestFromContextDeadlineExceeded(t *testing.T) {
+	cause := fmt.Errorf("downstream call: %w", context.DeadlineExceeded)
+	got := From(cause)
+	if got.Code != CodeTimeout || got.HTTPStatus() != 504 || got.GRPCCode() != codes.DeadlineExceeded {
+		t.Fatalf("deadline mapping = code %d, HTTP %d, gRPC %s", got.Code, got.HTTPStatus(), got.GRPCCode())
+	}
+	if !errors.Is(got, context.DeadlineExceeded) {
+		t.Fatal("deadline cause should remain in error chain")
+	}
+}
+
+func TestFromJoinedErrorFindsBusinessError(t *testing.T) {
+	notFound := New(CodeNotFound, "record missing")
+	joined := errors.Join(errors.New("other component"), fmt.Errorf("query: %w", notFound))
+	if got := From(joined); got != notFound {
+		t.Fatalf("From(joined) = %#v, want original business error", got)
 	}
 }

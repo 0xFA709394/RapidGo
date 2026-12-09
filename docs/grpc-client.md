@@ -30,6 +30,30 @@ APIKey 写入 x-api-key，同时覆盖 unary 和 stream 调用。
 `grpc.NewClient` 不阻塞建立连接，首次 RPC 才会触发实际建连。ClientConn 应长期复用并由
 调用方关闭；额外 `DialOptions` 可接入自定义 resolver、负载均衡或 bufconn。
 
+## 服务端 TLS
+
+gRPC Server 可通过配置启用证书加密，最低 TLS 版本为 1.2：
+
+```yaml
+grpc:
+  enabled: true
+  addr: ":9090"
+  tls:
+    cert_file: "/path/to/server-cert.pem"
+    key_file: "/path/to/server-key.pem"
+    client_ca_file: "/path/to/client-ca.pem" # 可选：校验客户端证书
+    require_client_cert: true                # 可选：强制 mTLS
+```
+
+cert_file 与 key_file 必须同时配置，证书加载失败会在监听端口前拒绝启动。两项均留空时
+保持明文监听，仅建议本地开发或受控测试使用。生产客户端应配置正确的 RootCAs 和
+ServerName，证书必须覆盖实际访问的 DNS 名或 IP；不要用 InsecureSkipVerify 代替 CA 校验。
+
+只配置 client_ca_file 时，客户端提供证书就必须通过该 CA 验证；同时开启
+require_client_cert 后，未提供有效客户端证书的握手会被拒绝。客户端证书应具有 Client
+Auth 扩展用途，CA 文件包含无效内容时同样启动失败。mTLS 提供双向身份认证，静态 Token、
+JWT、API Key 和全部 unary/stream 拦截器仍可继续复用，用于应用层身份与细粒度授权。
+
 ## 按方法幂等重试
 
 ```go

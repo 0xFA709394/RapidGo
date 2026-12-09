@@ -32,6 +32,24 @@ Submit 在队列满时阻塞形成背压，防止内存无限增长。应传入�
 后任务未入队。Task 接收的是 Pool 生命周期 Context，停机超时时会被取消，而不是调用方
 HTTP 请求的 Context，因此需要跨请求使用的数据应在提交时复制。
 
+## 最终失败回调
+
+`OnFailure` 可在重试耗尽后记录死信、发送告警或调度补偿：
+
+```go
+pool, _ := worker.New(worker.Options{
+    MaxAttempts: 3,
+    OnFailure: func(name string, attempts int, err error) {
+        log.Error("task exhausted", "name", name, "attempts", attempts, "err", err)
+    },
+})
+```
+
+attempts 包含首次执行，err 保留任务最终错误。回调在 worker goroutine 中同步执行，应快速
+返回，耗时通知应投递到其他队列。回调 panic 会被恢复，不影响其他任务；成功任务和退避
+期间停机取消不触发回调。该回调不是持久化死信，进程崩溃仍可能丢失通知，关键任务应使用
+MQ + Outbox。
+
 ## 停机语义
 
 正常 Stop：

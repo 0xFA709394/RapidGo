@@ -3,6 +3,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -25,7 +26,11 @@ type Claims struct {
 
 // Principal 返回用于授权的当前请求主体。
 func (c *Claims) Principal() Principal {
-	return Principal{UserID: c.UserID, TenantID: c.TenantID, Roles: c.Roles, Permissions: c.Permissions}
+	userID := c.UserID
+	if strings.TrimSpace(userID) == "" {
+		userID = c.Subject
+	}
+	return Principal{UserID: userID, TenantID: c.TenantID, Roles: c.Roles, Permissions: c.Permissions}
 }
 
 // Principal 是认证后的请求主体。
@@ -162,6 +167,15 @@ func ParseToken(secret, token string) (*Claims, error) {
 
 // ParseTokenWithOptions 在签名校验基础上验证 Issuer、Audience 和 Leeway，空值保持兼容。
 func ParseTokenWithOptions(secret, token string, opts TokenOptions) (*Claims, error) {
+	return parseTokenWithKeyFunc(token, opts, func(t *jwt.Token) (any, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, errorsx.New(errorsx.CodeUnauthorized, "unexpected signing method")
+		}
+		return []byte(secret), nil
+	})
+}
+
+func parseTokenWithKeyFunc(token string, opts TokenOptions, keyFunc jwt.Keyfunc) (*Claims, error) {
 	claims := &Claims{}
 	var parserOptions []jwt.ParserOption
 	if opts.Issuer != "" {
@@ -173,14 +187,15 @@ func ParseTokenWithOptions(secret, token string, opts TokenOptions) (*Claims, er
 	if opts.Leeway > 0 {
 		parserOptions = append(parserOptions, jwt.WithLeeway(opts.Leeway))
 	}
-	parsed, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errorsx.New(errorsx.CodeUnauthorized, "unexpected signing method")
-		}
-		return []byte(secret), nil
-	}, parserOptions...)
+	parsed, err := jwt.ParseWithClaims(token, claims, keyFunc, parserOptions...)
 	if err != nil || !parsed.Valid {
 		return nil, errorsx.New(errorsx.CodeUnauthorized, "invalid token")
+	}
+	if strings.TrimSpace(claims.UserID) == "" {
+		claims.UserID = claims.Subject
+	}
+	if strings.TrimSpace(claims.UserID) == "" {
+		return nil, errorsx.New(errorsx.CodeUnauthorized, "token subject required")
 	}
 	return claims, nil
 }
