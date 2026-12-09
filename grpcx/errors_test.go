@@ -27,6 +27,7 @@ func TestErrorToStatus(t *testing.T) {
 		{err: errorsx.New(errorsx.CodeNotFound, "missing"), code: codes.NotFound},
 		{err: errorsx.New(errorsx.CodeUnavailable, "down"), code: codes.Unavailable},
 		{err: fmt.Errorf("call: %w", context.DeadlineExceeded), code: codes.DeadlineExceeded},
+		{err: fmt.Errorf("handler: %w", status.Error(codes.NotFound, "missing")), code: codes.NotFound},
 		{err: context.Canceled, code: codes.Canceled},
 		{err: errors.New("plain"), code: codes.Internal},
 	} {
