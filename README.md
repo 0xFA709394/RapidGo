@@ -34,7 +34,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   软删除恢复、原子数值增减、非负库存扣减与单笔/批量受控 Upsert。
 - **缓存助手**：Redis KV/JSON、分布式锁、泛型 Cache-Aside `GetOrLoad`、进程内并发
   回源合并、空结果缓存与 TTL 抖动。详见 [docs/cache.md](docs/cache.md)。
-- **gRPC 组件**：服务端 TLS/mTLS、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
+- **gRPC 组件**：服务端 TLS/mTLS、unary 超时、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
   Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
   客户端支持 TLS、Bearer/API Key、stream metadata 与按方法幂等重试，详见
   [docs/grpc-client.md](docs/grpc-client.md)。

@@ -116,6 +116,9 @@ func (s *Server) Start(ctx context.Context) error {
 		NewUnaryAccessLog(s.log),
 		NewUnaryErrorMapper(),
 	}
+	if s.cfg.UnaryTimeout > 0 {
+		ics = append(ics, NewUnaryTimeout(s.cfg.UnaryTimeout))
+	}
 	ics = append(ics, s.extraInterceptors...)
 	streamIcs := []grpc.StreamServerInterceptor{
 		NewStreamRecovery(s.log),

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **gRPC unary 执行超时**：NewUnaryTimeout 与 grpc.unary_timeout 限制业务 RPC 执行窗口，
+  超时映射 DeadlineExceeded，health 与 stream 不受影响。
 - **事务型批量 Upsert**：UpsertBatch 支持同一事务混合新增与冲突更新，保留受控列、
   nil 元素校验和整批回滚，覆盖同步与导入场景。
 - **邮件扩展 Header**：Message 支持 Reply-To、Message-ID 和自定义 Header，保留地址校验、

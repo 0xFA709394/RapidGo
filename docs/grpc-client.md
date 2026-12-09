@@ -54,6 +54,19 @@ require_client_cert 后，未提供有效客户端证书的握手会被拒绝。
 Auth 扩展用途，CA 文件包含无效内容时同样启动失败。mTLS 提供双向身份认证，静态 Token、
 JWT、API Key 和全部 unary/stream 拦截器仍可继续复用，用于应用层身份与细粒度授权。
 
+## 服务端 unary 超时
+
+可为全部业务 unary RPC 设置服务端执行窗口：
+
+```yaml
+grpc:
+  unary_timeout: 10s
+```
+
+超时后处理器 Context 返回 DeadlineExceeded，并由默认 ErrorMapper 映射为对应 gRPC 状态。
+health 探针不受限制，零值保持原行为，负数配置会被拒绝。业务处理器仍需监听 Context，
+Go 无法强杀忽略取消的函数。stream 不使用该配置，长流应由业务按协议设置独立生命周期。
+
 ## 按方法幂等重试
 
 ```go

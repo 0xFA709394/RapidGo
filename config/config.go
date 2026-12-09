@@ -70,6 +70,9 @@ func (c *Config) Validate(strict bool) error {
 	}
 
 	if c.GRPC.Enabled {
+		if c.GRPC.UnaryTimeout < 0 {
+			add("grpc.unary_timeout 不能为负数")
+		}
 		if (c.GRPC.TLS.CertFile == "") != (c.GRPC.TLS.KeyFile == "") {
 			add("grpc.tls: cert_file 与 key_file 必须同时配置")
 		}
@@ -162,11 +165,12 @@ type TLS struct {
 }
 
 type GRPC struct {
-	Enabled   bool    `yaml:"enabled"`
-	Addr      string  `yaml:"addr"`
-	Reflect   bool    `yaml:"reflect"`    // 注册 gRPC reflection（调试用）
-	AuthToken string  `yaml:"auth_token"` // 非空则校验 metadata token
-	TLS       GRPCTLS `yaml:"tls"`
+	Enabled      bool          `yaml:"enabled"`
+	Addr         string        `yaml:"addr"`
+	Reflect      bool          `yaml:"reflect"`    // 注册 gRPC reflection（调试用）
+	AuthToken    string        `yaml:"auth_token"` // 非空则校验 metadata token
+	UnaryTimeout time.Duration `yaml:"unary_timeout"`
+	TLS          GRPCTLS       `yaml:"tls"`
 }
 
 // GRPCTLS 配置 gRPC 服务端证书及可选客户端证书校验。
