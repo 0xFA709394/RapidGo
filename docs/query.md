@@ -167,9 +167,24 @@ err = repo.AddToColumn(ctx, articleID, "views", 1)   // 增加计数。
 delta 可为正数或负数但不能为零，列名只允许安全标识符且应由服务端固定或白名单选择，
 目标不存在返回 ErrNotFound。字段和值不会拼接用户输入，列名通过校验，delta 始终参数绑定。
 
-该方法不自动限制库存或余额下限。不能出现负数的字段应添加数据库 CHECK 约束，或通过
-`Q(ctx)` 使用 `stock >= ?` 等条件 UPDATE，并将影响行数为零映射为业务冲突。最终余额需要
-立即返回时，应在事务中重新读取；涉及多行转账仍必须整体放在事务里。
+AddToColumn 不自动限制库存或余额下限。需要保证扣减后不为负数时使用 SubtractColumn：
+
+```go
+err := repo.SubtractColumn(ctx, productID, "stock", quantity)
+switch {
+case errors.Is(err, orm.ErrInsufficientAmount):
+    // 库存不足，条件 UPDATE 未执行，原值不变。
+case errors.Is(err, orm.ErrNotFound):
+    // 商品不存在。
+}
+```
+
+SubtractColumn 的 WHERE 同时匹配 id 和 `column >= amount`，在数据库内原子执行
+`column = column - amount`，amount 必须为正数。余额不足返回 ErrInsufficientAmount，
+记录不存在返回 ErrNotFound，不会把这两种情况混淆。列名同样只允许安全标识符。
+
+最终余额需要立即返回时，应在事务中重新读取；涉及多行转账仍必须整体放在事务里。
+数据库 CHECK 约束仍建议作为最后一道数据完整性防线。
 
 ## 乐观锁并发更新
 

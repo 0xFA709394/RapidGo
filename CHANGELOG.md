@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **非负原子扣减**：Repo.SubtractColumn 通过条件 UPDATE 保证库存/余额不为负，区分
+  ErrInsufficientAmount 与 ErrNotFound，覆盖并发扣减和原值保护。
 - **gRPC 统一业务错误映射**：unary/stream ErrorMapper 默认接入，errorsx、Context 取消和
   超时转换为标准状态，已有 status 保留，日志与指标记录最终状态码。
 - **JWT kid 密钥轮换**：TokenKeyring 支持不可变多密钥验签和 kid 签发，HTTP Bearer/
