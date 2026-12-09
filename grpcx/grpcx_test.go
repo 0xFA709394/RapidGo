@@ -88,6 +88,13 @@ func TestGRPCAuthInterceptor(t *testing.T) {
 		t.Fatalf("expected pass, got resp=%v err=%v", resp, err)
 	}
 
+	ctx = metadata.NewIncomingContext(context.Background(),
+		metadata.MD{"authorization": []string{"bearer secret123"}})
+	resp, err = ic(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/svc/Method"}, handler)
+	if err != nil || resp != "ok" {
+		t.Fatalf("expected case-insensitive scheme to pass, got resp=%v err=%v", resp, err)
+	}
+
 	// health 探针白名单放行
 	_, err = ic(context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: "/grpc.health.v1.Health/Check"}, handler)
 	if err != nil {

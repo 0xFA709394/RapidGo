@@ -63,6 +63,7 @@
   同时过期造成的回源洪峰，保留永不过期及原 API 行为。
 
 ### 加固
+- **gRPC Bearer 方案兼容**：认证方案按标准大小写不敏感处理，Token 本身继续常量时间比较。
 - **gRPC 静态 Token 比较**：Bearer 密钥改为常量时间比较，降低通过响应时间逐字节探测
   服务密钥的风险，认证行为保持不变。
 - **超时与依赖错误映射**：CodeUnavailable 对应 503/Unavailable，CodeTimeout 对应

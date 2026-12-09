@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -241,6 +242,6 @@ func NewUnaryAuth(token string) grpc.UnaryServerInterceptor {
 
 func matchBearer(raw, token string) bool {
 	const prefix = "Bearer "
-	return len(raw) > len(prefix) && raw[:len(prefix)] == prefix &&
+	return len(raw) > len(prefix) && strings.EqualFold(raw[:len(prefix)], prefix) &&
 		subtle.ConstantTimeCompare([]byte(raw[len(prefix):]), []byte(token)) == 1
 }
