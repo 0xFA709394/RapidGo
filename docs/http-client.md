@@ -21,6 +21,20 @@ paymentClient, err := client.New("https://payment.example.com/api", client.Optio
 `Transport` 可替换底层连接池、代理或 TLS 配置；外层 OTel Transport 会自动保留。
 Client 可并发复用，建议按下游服务创建一个长期实例，不要为每次请求新建。
 
+需要登录会话时配置标准 `http.CookieJar`，登录响应中的 Cookie 会按域名和路径规则保存并
+在后续请求中自动回传：
+
+```go
+jar, _ := cookiejar.New(nil)
+sessionClient, err := client.New("https://account.example.com", client.Options{
+    Jar: jar,
+})
+```
+
+未设置 Jar 时保持默认无状态行为。Jar 应与下游 Client 生命周期一致，不要在不同租户或
+用户之间共享同一 Jar，避免会话串用。Cookie 的 Secure、HttpOnly、Domain、SameSite 等属性
+仍由下游服务设置，标准库按规则处理。
+
 ## JSON 请求与响应
 
 ```go

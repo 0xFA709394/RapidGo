@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP Client Cookie 会话**：Options.Jar 支持标准 CookieJar，自动保存并回传登录态，
+  保留无状态默认值、重试、超时与 OTel。
 - **非负原子扣减**：Repo.SubtractColumn 通过条件 UPDATE 保证库存/余额不为负，区分
   ErrInsufficientAmount 与 ErrNotFound，覆盖并发扣减和原值保护。
 - **gRPC 统一业务错误映射**：unary/stream ErrorMapper 默认接入，errorsx、Context 取消和

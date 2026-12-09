@@ -30,6 +30,7 @@ type Options struct {
 	MaxResponseBytes int64
 	Headers          http.Header
 	Transport        http.RoundTripper
+	Jar              http.CookieJar
 	RetryAllMethods  bool
 	Breaker          *circuitbreaker.Breaker
 	Bulkhead         *bulkhead.Limiter
@@ -115,7 +116,7 @@ func New(baseURL string, opts Options) (*Client, error) {
 	}
 	return &Client{
 		baseURL:          strings.TrimSuffix(baseURL, "/"),
-		httpClient:       &http.Client{Timeout: opts.Timeout, Transport: otelhttp.NewTransport(transport)},
+		httpClient:       &http.Client{Timeout: opts.Timeout, Transport: otelhttp.NewTransport(transport), Jar: opts.Jar},
 		headers:          opts.Headers.Clone(),
 		maxAttempts:      opts.MaxAttempts,
 		initialBackoff:   opts.InitialBackoff,
