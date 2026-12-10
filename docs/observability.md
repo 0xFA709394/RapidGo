@@ -93,6 +93,11 @@ RequestID 中间件透传合法的 `X-Request-ID`，并写入响应头、Context
 HTTP Client。上游 ID 最多 128 个字符，只允许 ASCII 字母、数字、点、下划线和连字符；
 空值或非法值自动替换为 UUID，避免超长或异常输入污染日志与链路标签。
 
+访问日志默认 `AccessLog` 保留历史信任代理头行为；直连部署建议使用
+`AccessLogWithOptions(log, AccessLogOptions{TrustProxy: false})`，仅记录 RemoteAddr，
+避免客户端伪造 X-Forwarded-For 污染审计日志。只有可信反向代理会清洗并覆盖代理头时
+才开启 TrustProxy。
+
 ## 错误日志
 
 处理器返回的 error 会自动记录（含 req_id、路由模板、业务码、错误信息）：

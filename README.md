@@ -21,7 +21,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **邮件通知**：SMTP 文本/HTML、抄送/密送、Reply-To/Message-ID/自定义 Header、附件、
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护。详见 [docs/mailer.md](docs/mailer.md)。
 - **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、
-  RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、JWT、SecurityHeaders、
+  RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、AccessLog（可配置代理信任）、JWT、SecurityHeaders、
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)。
 - **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
   支持自定义 Claims、组合策略、管理员通配符及摘要密钥索引。详见 [docs/auth.md](docs/auth.md)。

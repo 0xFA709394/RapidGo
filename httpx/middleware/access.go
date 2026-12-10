@@ -52,8 +52,18 @@ func validRequestID(id string) bool {
 	return true
 }
 
-// AccessLog 输出访问日志：客户端 IP、方法、路径、状态、耗时。
+// AccessLogOptions 配置访问日志。TrustProxy 仅在直接上游会清洗并覆盖代理头时开启。
+type AccessLogOptions struct {
+	TrustProxy bool
+}
+
+// AccessLog 输出访问日志，保留历史信任代理头行为。新部署建议使用 AccessLogWithOptions。
 func AccessLog(log *slog.Logger) httpx.Middleware {
+	return AccessLogWithOptions(log, AccessLogOptions{TrustProxy: true})
+}
+
+// AccessLogWithOptions 输出客户端 IP、方法、路径、状态和耗时，可显式设置代理信任。
+func AccessLogWithOptions(log *slog.Logger, opts AccessLogOptions) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -61,7 +71,7 @@ func AccessLog(log *slog.Logger) httpx.Middleware {
 			next.ServeHTTP(sw, r)
 			l := logx.FromContext(r.Context())
 			l.Info("access",
-				"client_ip", ClientIP(r),
+				"client_ip", ClientIPFrom(r, opts.TrustProxy),
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", sw.status,
