@@ -156,8 +156,12 @@ func (a *App) Run(ctx context.Context) error {
 		clog := logx.Component(a.log, c.Name())
 		clog.Info("starting")
 		if err := c.Start(ctx); err != nil {
+			startErr := fmt.Errorf("rapidgo: component %s start: %w", c.Name(), err)
 			shutdownErr := a.Shutdown(context.Background())
-			return fmt.Errorf("rapidgo: component %s start: %w (shutdown: %v)", c.Name(), err, shutdownErr)
+			if shutdownErr != nil {
+				return errors.Join(startErr, shutdownErr)
+			}
+			return startErr
 		}
 		a.started = append(a.started, c)
 	}

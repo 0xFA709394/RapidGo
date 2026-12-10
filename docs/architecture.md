@@ -60,8 +60,9 @@
    `http.drain_delay` 在 readiness 摘流后、关闭监听前等待负载均衡完成摘除。
    gRPC 先把 health 状态切换为 NOT_SERVING 通知负载均衡摘流，再执行 GracefulStop，
    超时强制 Stop 并返回 Context 错误，不再把强制停机误报为成功。
-4. 任一组件启动失败 → 回滚已启动组件（逆序 Stop）并返回错误。停机时某个组件失败
-   不会中断其他组件清理，Shutdown 汇总全部带组件名的错误，支持 errors.Is/As 检查原因。
+4. 任一组件启动失败 → 回滚已启动组件（逆序 Stop）并返回错误。启动错误与回滚清理
+   错误通过 errors.Join 同时保留，可分别用 errors.Is/As 检查；停机时某个组件失败
+   不会中断其他组件清理，Shutdown 汇总全部带组件名的错误。
 
 `rapidgo.NewFuncComponent(name, start, stop)` 用于无状态启停逻辑
 （如 tracing shutdown）。生产环境（`app.env=prod`）在 New 时执行严格

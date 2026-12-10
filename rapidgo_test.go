@@ -175,6 +175,26 @@ func TestShutdownAggregatesErrorsAndContinues(t *testing.T) {
 	}
 }
 
+func TestStartFailureReportsRollbackError(t *testing.T) {
+	var events []string
+	var mu sync.Mutex
+	cleanupErr := errors.New("cleanup failed")
+	ok := &fakeComp{name: "ok", events: &events, mu: &mu, stopErr: cleanupErr}
+	bad := &fakeComp{name: "bad", events: &events, mu: &mu, fail: true}
+	a, err := New(WithConfig(defaultTestConfig()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Register(ok, bad)
+	err = a.Run(context.Background())
+	if !errors.Is(err, cleanupErr) || !strings.Contains(err.Error(), "component bad start") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("start/rollback error = %v", err)
+	}
+	if !ok.stopped {
+		t.Fatal("started component should be stopped on rollback")
+	}
+}
+
 func defaultTestConfig() *config.Config {
 	cfg := config.Default()
 	cfg.Log.Level = "error" // 静音测试日志
