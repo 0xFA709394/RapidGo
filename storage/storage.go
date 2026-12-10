@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 )
 
 var (
@@ -24,6 +25,25 @@ var (
 type Object struct {
 	Key  string
 	Size int64
+}
+
+// ObjectInfo 是对象列表项，包含大小和修改时间。
+type ObjectInfo struct {
+	Key     string
+	Size    int64
+	ModTime time.Time
+}
+
+// ListOptions 配置对象前缀列表。After 为上一页最后一个 Key，Limit 默认 50、最大 1000。
+type ListOptions struct {
+	Prefix string
+	After  string
+	Limit  int
+}
+
+// Lister 是可选的对象列表接口，本地存储已实现；其他驱动可按需扩展。
+type Lister interface {
+	List(ctx context.Context, opts ListOptions) ([]ObjectInfo, error)
 }
 
 // Store 是本地磁盘、S3 等对象存储的统一接口。size=-1 表示上传大小未知。

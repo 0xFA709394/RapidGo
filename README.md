@@ -17,7 +17,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。
   详见 [docs/http-client.md](docs/http-client.md)。
 - **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
-  路径穿越防护、公开 URL 和私有对象限时签名 URL。详见 [docs/storage.md](docs/storage.md)。
+  前缀游标列表、路径穿越防护、公开 URL 和私有对象限时签名 URL。详见 [docs/storage.md](docs/storage.md)。
 - **邮件通知**：SMTP 文本/HTML、抄送/密送、Reply-To/Message-ID/自定义 Header、附件、
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护。详见 [docs/mailer.md](docs/mailer.md)。
 - **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、

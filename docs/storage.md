@@ -60,6 +60,24 @@ return c.Stream(httpx.StreamOptions{ContentLength: object.Size}, body)
 Delete 对不存在的对象返回 nil，适合重复清理任务。Put 返回实际写入大小；声明 size
 时若与实际内容不一致返回 `ErrSizeMismatch`，超过限制返回 `ErrTooLarge`。
 
+## 对象列表与清理
+
+`storage.Lister` 是可选的列表能力，`storage.Local` 已实现，不影响其他 Store 驱动：
+
+```go
+lister := files // *storage.Local 实现 Lister。
+page, err := lister.List(ctx, storage.ListOptions{
+    Prefix: "avatars/",
+    After:  lastKey, // 上一页最后一个 Key。
+    Limit:  100,     // 默认 50，最大 1000。
+})
+```
+
+结果按 Key 字典序返回并包含大小和修改时间，After 用于稳定翻页。Prefix 会经过与对象
+key 相同的路径安全校验；Prefix 也可以指向单个文件。`.rapidgo-*` 内部临时文件和符号
+链接不会出现在结果中。对象较多时应缩小 Prefix、使用 After 翻页并控制 Limit，不要在
+请求线程中递归扫描超大目录。
+
 ## 附件下载与 Range
 
 `httpx.Ctx.Download` 接收 `io.ReadSeeker`，基于标准库 `http.ServeContent` 支持 Range

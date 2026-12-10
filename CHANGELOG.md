@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **本地对象列表**：可选 Lister 接口支持安全 Prefix、Key 游标、Limit 与修改时间，过滤
+  内部临时文件和符号链接，便于后台文件管理与清理。
 - **Refresh 续期签名器**：RefreshManager 支持自定义 AccessTokenSigner，续期后使用当前
   kid 签发 Access Token，Secret 与默认签名行为保持兼容。
 - **通用顺序流响应**：Ctx.Stream 支持 io.Reader、附件名、Content-Type 和长度，正确维护
