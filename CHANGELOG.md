@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 安全重定向**：Ctx.Redirect 支持常用 3xx 状态和相对/绝对 Location，拒绝非法
+  状态、空目标及 CR/LF/NUL 注入，覆盖登录跳转和永久迁移。
 - **gRPC Client unary 总超时**：ClientOptions.UnaryTimeout 为一次调用及其全部重试设置
   共享截止时间，避免逐次重试重置超时，stream 与零值兼容行为不变。
 - **gRPC unary 执行超时**：NewUnaryTimeout 与 grpc.unary_timeout 限制业务 RPC 执行窗口，
