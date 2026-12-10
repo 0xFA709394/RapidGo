@@ -77,7 +77,7 @@ Recovery → RequestID(校验/生成 req_id + logger) → AccessLog(client_ip)
 
 - Handler 签名 `func(*httpx.Ctx) error`：返回 error 即按统一格式响应
   （4xx WARN / 5xx ERROR 自动落日志）；Ctx 提供 JSON、Created/Accepted/NoContent、分页、
-  重定向、下载、CSV 和 SSE 助手。
+  重定向、下载、Stream、CSV 和 SSE 助手。
 - 未匹配请求同样经过全局中间件（404 也带 req_id 与 access log）。
 - WebSocket 端点经 `HandleRaw` 挂载，中间件包装器转发 `http.Hijacker`，
   Hijack 后超时兜底自动让位。

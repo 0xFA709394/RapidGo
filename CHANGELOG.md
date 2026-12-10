@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **通用顺序流响应**：Ctx.Stream 支持 io.Reader、附件名、Content-Type 和长度，正确维护
+  wrote 状态；已写响应后发生错误不再追加 JSON，避免污染部分流内容。
 - **REST 常用响应助手**：Ctx.Created 支持 201 与可选 Location，Accepted 返回 202 统一响应，
   NoContent 返回空 204，减少业务手写状态码并校验 Header 注入。
 - **HTTP 安全重定向**：Ctx.Redirect 支持常用 3xx 状态和相对/绝对 Location，拒绝非法

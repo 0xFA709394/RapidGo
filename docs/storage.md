@@ -54,8 +54,7 @@ if err != nil {
     return err
 }
 defer body.Close()
-c.W.Header().Set("Content-Length", strconv.FormatInt(object.Size, 10))
-_, err = io.Copy(c.W, body)
+return c.Stream(httpx.StreamOptions{ContentLength: object.Size}, body)
 ```
 
 Delete 对不存在的对象返回 nil，适合重复清理任务。Put 返回实际写入大小；声明 size
@@ -85,8 +84,9 @@ return c.Download(httpx.DownloadOptions{
 Filename 不能包含路径分隔符、CR/LF 或 NUL，中文等非 ASCII 名称通过标准 filename*
 输出。ContentType 可显式指定，留空时按扩展名或内容检测。默认设置 no-store 和 nosniff；
 私有下载仍必须先完成鉴权。响应开始后不能再把读取错误替换为 JSON 错误页。其他存储
-驱动若只提供 io.Reader，可继续流式 io.Copy，或按业务需求使用临时文件/可寻址缓冲，
-不要为支持 Range 而无限制地把大文件读入内存。
+驱动若只提供 io.Reader，可使用 `c.Stream` 顺序写出，或按业务需求使用临时文件/可寻址缓冲，
+不要为支持 Range 而无限制地把大文件读入内存。Stream 会正确标记响应已写出，流中断后
+框架只记录错误，不再向部分内容后追加 JSON 错误页。
 
 ## 原子性与安全边界
 

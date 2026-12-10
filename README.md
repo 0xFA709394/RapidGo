@@ -11,7 +11,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   （地址冲突启动即报错）。
 - **标准库 HTTP 内核**：基于 Go 1.22+ `net/http` 增强路由（`GET /users/{id}`），
   路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验；支持
-  [SSE 实时事件流](docs/sse.md)（写超时续期）、Created/Accepted/NoContent 与安全重定向、流式 [CSV 报表导出](docs/csv.md)、Range 附件下载，以及
+  [SSE 实时事件流](docs/sse.md)（写超时续期）、通用 Stream、Created/Accepted/NoContent 与安全重定向、流式 [CSV 报表导出](docs/csv.md)、Range 附件下载，以及
   JSON/表单[统一绑定](docs/binding.md)，可选严格字段与路由级 Body 上限。
 - **下游 HTTP Client**：JSON/表单/原始字节编解码、完整响应元数据、Cookie 会话、重定向控制、超时、有限退避重试、幂等方法策略、请求 ID、
   OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。

@@ -94,7 +94,9 @@ func adapt(h HandlerFunc, chain []Middleware, log *slog.Logger) http.HandlerFunc
 	var base http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		c := newCtx(w, req)
 		if err := h(c); err != nil {
-			WriteError(w, err, &c.wrote)
+			if !c.wrote {
+				WriteError(w, err, &c.wrote)
+			}
 			e := errorsx.From(err)
 			l := logx.FromContext(req.Context())
 			if e.HTTPStatus() >= 500 {
