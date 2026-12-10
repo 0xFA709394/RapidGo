@@ -95,6 +95,13 @@ func TestCreateProject(t *testing.T) {
 		strings.Contains(string(routerSource), "AllowCredentials") {
 		t.Fatalf("generated CORS should use explicit credential-safe options: %s", routerSource)
 	}
+	if !strings.Contains(string(routerSource), "middleware.AccessLogWithOptions") ||
+		!strings.Contains(string(routerSource), "AccessLogTrustProxy") {
+		t.Fatalf("generated access log should expose proxy trust configuration: %s", routerSource)
+	}
+	if !strings.Contains(string(cfg), "access_log_trust_proxy: false") {
+		t.Fatalf("generated config should default to untrusted proxies: %s", cfg)
+	}
 
 	// 模板残留未渲染变量检查
 	walk := func(root string) {

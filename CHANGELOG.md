@@ -43,7 +43,7 @@
   上限，默认 Bind 兼容行为不变。
 - **限流代理信任边界**：ClientIPFrom 与 RateLimitPerIPWithOptions 可显式忽略/信任代理头，
   防止直连客户端伪造 X-Forwarded-For 绕过 IP 限流；AccessLogWithOptions 同步支持可信
-  客户端 IP 记录。
+  客户端 IP 记录，并接入 http.access_log_trust_proxy 与脚手架默认值。
 - **Worker 最终失败回调**：OnFailure 在重试耗尽后提供任务名、尝试次数和原始错误，
   回调 panic 自动隔离，便于死信记录、告警与补偿。
 - **HTTP Client 表单与原始内容**：RawBody/DoRaw 支持 XML、文本和 multipart 等字节，

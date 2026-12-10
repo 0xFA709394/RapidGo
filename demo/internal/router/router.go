@@ -31,7 +31,9 @@ func Register(r *httpx.Router, deps Deps) {
 	r.Use(
 		middleware.Recovery(deps.Log),
 		middleware.RequestID(deps.Log),
-		middleware.AccessLog(deps.Log),
+		middleware.AccessLogWithOptions(deps.Log, middleware.AccessLogOptions{
+			TrustProxy: deps.Cfg.HTTP.AccessLogTrustProxy,
+		}),
 		middleware.CORSWithOptions(middleware.CORSOptions{
 			AllowOrigins: deps.Cfg.HTTP.CORSAllowOrigins,
 		}),

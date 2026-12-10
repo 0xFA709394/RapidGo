@@ -96,7 +96,8 @@ HTTP Client。上游 ID 最多 128 个字符，只允许 ASCII 字母、数字�
 访问日志默认 `AccessLog` 保留历史信任代理头行为；直连部署建议使用
 `AccessLogWithOptions(log, AccessLogOptions{TrustProxy: false})`，仅记录 RemoteAddr，
 避免客户端伪造 X-Forwarded-For 污染审计日志。只有可信反向代理会清洗并覆盖代理头时
-才开启 TrustProxy。
+才开启 TrustProxy。HTTP 配置中对应 `http.access_log_trust_proxy`，默认 false；Demo 和
+新项目脚手架已使用该配置。
 
 ## 错误日志
 

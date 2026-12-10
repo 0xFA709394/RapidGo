@@ -144,19 +144,20 @@ type App struct {
 }
 
 type HTTP struct {
-	Enabled          bool          `yaml:"enabled"`
-	Addr             string        `yaml:"addr"`
-	ReadTimeout      time.Duration `yaml:"read_timeout"`
-	WriteTimeout     time.Duration `yaml:"write_timeout"`
-	IdleTimeout      time.Duration `yaml:"idle_timeout"`
-	ShutdownTimeout  time.Duration `yaml:"shutdown_timeout"`
-	DrainDelay       time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
-	StaticDir        string        `yaml:"static_dir"`         // 静态文件目录，空则不启用         // 静态文件目录，空则不启用
-	CORSAllowOrigins []string      `yaml:"cors_allow_origins"` // 空=允许所有
-	AccessLog        bool          `yaml:"access_log"`
-	TLS              TLS           `yaml:"tls"`
-	PprofEnabled     bool          `yaml:"pprof_enabled"`   // /debug/pprof（仅内网/排查用）
-	MetricsEnabled   bool          `yaml:"metrics_enabled"` // /metrics Prometheus 端点
+	Enabled             bool          `yaml:"enabled"`
+	Addr                string        `yaml:"addr"`
+	ReadTimeout         time.Duration `yaml:"read_timeout"`
+	WriteTimeout        time.Duration `yaml:"write_timeout"`
+	IdleTimeout         time.Duration `yaml:"idle_timeout"`
+	ShutdownTimeout     time.Duration `yaml:"shutdown_timeout"`
+	DrainDelay          time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
+	StaticDir           string        `yaml:"static_dir"`         // 静态文件目录，空则不启用
+	CORSAllowOrigins    []string      `yaml:"cors_allow_origins"` // 空=允许所有
+	AccessLog           bool          `yaml:"access_log"`
+	AccessLogTrustProxy bool          `yaml:"access_log_trust_proxy"` // 仅可信代理会清洗请求头时开启
+	TLS                 TLS           `yaml:"tls"`
+	PprofEnabled        bool          `yaml:"pprof_enabled"`   // /debug/pprof（仅内网/排查用）
+	MetricsEnabled      bool          `yaml:"metrics_enabled"` // /metrics Prometheus 端点
 }
 
 type TLS struct {
