@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **REST 常用响应助手**：Ctx.Created 支持 201 与可选 Location，Accepted 返回 202 统一响应，
+  NoContent 返回空 204，减少业务手写状态码并校验 Header 注入。
 - **HTTP 安全重定向**：Ctx.Redirect 支持常用 3xx 状态和相对/绝对 Location，拒绝非法
   状态、空目标及 CR/LF/NUL 注入，覆盖登录跳转和永久迁移。
 - **gRPC Client unary 总超时**：ClientOptions.UnaryTimeout 为一次调用及其全部重试设置
