@@ -29,9 +29,14 @@ type TokenPair struct {
 	RefreshExpiresIn int64  `json:"refresh_expires_in"`
 }
 
+// AccessTokenSigner 自定义 Access Token 签发，例如使用 kid 密钥轮换。
+type AccessTokenSigner func(claims *Claims) (string, error)
+
 // RefreshOptions 配置登录续期。默认 Access 15 分钟、Refresh 30 天。
+// Signer 非空时 Secret 可留空；两者都为空会创建失败。
 type RefreshOptions struct {
 	Secret     string
+	Signer     AccessTokenSigner
 	Issuer     string
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
@@ -41,7 +46,7 @@ type RefreshOptions struct {
 
 // RefreshManager 签发并原子轮换 Access/Refresh Token。
 type RefreshManager struct {
-	secret     string
+	signer     AccessTokenSigner
 	issuer     string
 	accessTTL  time.Duration
 	refreshTTL time.Duration
@@ -51,8 +56,8 @@ type RefreshManager struct {
 
 // NewRefreshManager 创建续期管理器。
 func NewRefreshManager(opts RefreshOptions) (*RefreshManager, error) {
-	if opts.Secret == "" {
-		return nil, errors.New("auth: JWT secret required")
+	if opts.Secret == "" && opts.Signer == nil {
+		return nil, errors.New("auth: JWT secret or access token signer required")
 	}
 	if opts.Store == nil {
 		return nil, errors.New("auth: refresh store required")
@@ -66,7 +71,12 @@ func NewRefreshManager(opts RefreshOptions) (*RefreshManager, error) {
 	if opts.RefreshTTL == 0 {
 		opts.RefreshTTL = 30 * 24 * time.Hour
 	}
-	return &RefreshManager{secret: opts.Secret, issuer: opts.Issuer, accessTTL: opts.AccessTTL, refreshTTL: opts.RefreshTTL, store: opts.Store, sessions: opts.Sessions}, nil
+	signer := opts.Signer
+	if signer == nil {
+		secret := opts.Secret
+		signer = func(claims *Claims) (string, error) { return SignToken(secret, claims) }
+	}
+	return &RefreshManager{signer: signer, issuer: opts.Issuer, accessTTL: opts.AccessTTL, refreshTTL: opts.RefreshTTL, store: opts.Store, sessions: opts.Sessions}, nil
 }
 
 // Issue 为用户签发新的 Token Pair。
@@ -87,7 +97,7 @@ func (m *RefreshManager) issue(ctx context.Context, principal Principal) (TokenP
 	if principal.TenantID != "" {
 		claims = NewTenantClaims(m.issuer, principal.TenantID, principal.UserID, principal.Roles, principal.Permissions, m.accessTTL)
 	}
-	access, err := SignToken(m.secret, claims)
+	access, err := m.signer(claims)
 	if err != nil {
 		return TokenPair{}, err
 	}

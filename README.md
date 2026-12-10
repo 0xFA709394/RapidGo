@@ -23,7 +23,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、
   RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、JWT、SecurityHeaders、
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)。
-- **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
+- **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
   支持自定义 Claims、组合策略、管理员通配符及摘要密钥索引。详见 [docs/auth.md](docs/auth.md)。
 - **HTTP/gRPC 幂等**：`Idempotency-Key` 防重复提交，支持并发请求合并、响应重放、
   请求指纹冲突检测、protobuf 响应及内存/Redis 存储。详见 [docs/idempotency.md](docs/idempotency.md)。

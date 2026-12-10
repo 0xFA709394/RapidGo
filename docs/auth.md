@@ -46,6 +46,20 @@ gRPC 使用 `NewUnaryJWTWithKeyring` 或 `NewStreamJWTWithKeyring`，参数与�
 Revoker 接口一致。密钥集合会复制输入 map，构建后可并发使用；缺失或未知 kid 一律返回
 未认证，不会退化成任意密钥尝试。Issuer、Audience、Leeway、JTI 撤销和主体校验继续生效。
 
+RefreshManager 可通过 Signer 在续期后继续使用当前 kid 签发 Access Token：
+
+```go
+manager, err := auth.NewRefreshManager(auth.RefreshOptions{
+    Issuer: "rapidgo", Store: refreshStore,
+    Signer: func(claims *auth.Claims) (string, error) {
+        return auth.SignTokenWithKeyID("2026-12", currentSecret, claims)
+    },
+})
+```
+
+设置 Signer 后 Secret 可留空；两者都为空会创建失败。Refresh Token 本身是不透明高熵值，
+通过 Redis 摘要原子轮换，不需要 JWT 密钥，但续期后的 Access Token 会使用 Signer 指定密钥。
+
 轮换时只使用当前 kid 签发新 Token，验签集合暂时保留旧密钥，待旧 Token 全部过期后再
 创建移除旧密钥的新集合。不要把 kid 当密钥本身，也不要把多个候选密钥逐个尝试用于无 kid
 Token；无 kid 的既有单密钥 ParseToken/JWT 用法仍可保留并独立迁移。
