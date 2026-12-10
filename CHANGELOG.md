@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **gRPC Client unary 总超时**：ClientOptions.UnaryTimeout 为一次调用及其全部重试设置
+  共享截止时间，避免逐次重试重置超时，stream 与零值兼容行为不变。
 - **gRPC unary 执行超时**：NewUnaryTimeout 与 grpc.unary_timeout 限制业务 RPC 执行窗口，
   超时映射 DeadlineExceeded，health 与 stream 不受影响。
 - **事务型批量 Upsert**：UpsertBatch 支持同一事务混合新增与冲突更新，保留受控列、

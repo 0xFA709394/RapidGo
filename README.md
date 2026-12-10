@@ -36,7 +36,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   回源合并、空结果缓存与 TTL 抖动。详见 [docs/cache.md](docs/cache.md)。
 - **gRPC 组件**：服务端 TLS/mTLS、unary 超时、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
   Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
-  客户端支持 TLS、Bearer/API Key、stream metadata 与按方法幂等重试，详见
+  客户端支持 TLS、Bearer/API Key、stream metadata、unary 总超时与按方法幂等重试，详见
   [docs/grpc-client.md](docs/grpc-client.md)。
 - **定时任务**：robfig/cron 封装，任务级 recover、防重入、任务超时、任务状态查询、
   按名称手动执行、Redis 分布式锁与自动续约（多实例单节点执行）。

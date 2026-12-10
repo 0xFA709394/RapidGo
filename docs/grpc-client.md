@@ -30,6 +30,20 @@ APIKey 写入 x-api-key，同时覆盖 unary 和 stream 调用。
 `grpc.NewClient` 不阻塞建立连接，首次 RPC 才会触发实际建连。ClientConn 应长期复用并由
 调用方关闭；额外 `DialOptions` 可接入自定义 resolver、负载均衡或 bufconn。
 
+## 客户端 unary 总超时
+
+ClientOptions.UnaryTimeout 为一次 unary RPC 设置包含全部重试的总超时：
+
+```go
+conn, err := grpcx.NewClient(target, grpcx.ClientOptions{
+    Credentials: credentials,
+    UnaryTimeout: 5 * time.Second,
+})
+```
+
+超时拦截器位于重试拦截器外层，每次重试不会重新获得完整超时窗口。调用方 Context
+已有更早截止时间时仍优先生效。零值保持原行为，负数配置会被拒绝；stream 不使用该配置。
+
 ## 服务端 TLS
 
 gRPC Server 可通过配置启用证书加密，最低 TLS 版本为 1.2：

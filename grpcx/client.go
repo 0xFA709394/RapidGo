@@ -31,6 +31,7 @@ type ClientOptions struct {
 	Insecure           bool
 	BearerToken        string
 	APIKey             string
+	UnaryTimeout       time.Duration
 	Retry              ClientRetryOptions
 	UnaryInterceptors  []grpc.UnaryClientInterceptor
 	StreamInterceptors []grpc.StreamClientInterceptor
@@ -42,6 +43,9 @@ type ClientOptions struct {
 func NewClient(target string, opts ClientOptions) (*grpc.ClientConn, error) {
 	if target == "" {
 		return nil, errors.New("grpcx: client target required")
+	}
+	if opts.UnaryTimeout < 0 {
+		return nil, errors.New("grpcx: client unary timeout must not be negative")
 	}
 	if opts.Insecure && opts.Credentials != nil {
 		return nil, errors.New("grpcx: insecure and credentials are mutually exclusive")
@@ -59,7 +63,11 @@ func NewClient(target string, opts ClientOptions) (*grpc.ClientConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	unary := []grpc.UnaryClientInterceptor{newClientMetadata(opts.BearerToken, opts.APIKey), retry}
+	unary := make([]grpc.UnaryClientInterceptor, 0, 3+len(opts.UnaryInterceptors))
+	if opts.UnaryTimeout > 0 {
+		unary = append(unary, NewUnaryClientTimeout(opts.UnaryTimeout))
+	}
+	unary = append(unary, newClientMetadata(opts.BearerToken, opts.APIKey), retry)
 	unary = append(unary, opts.UnaryInterceptors...)
 	dialOptions := []grpc.DialOption{
 		grpc.WithTransportCredentials(transport),
