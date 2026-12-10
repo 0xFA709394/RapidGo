@@ -34,6 +34,16 @@ func (c *Ctx) Stream(opts StreamOptions, content io.Reader) error {
 	if _, _, err := mime.ParseMediaType(contentType); err != nil {
 		return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid stream Content-Type")
 	}
+	disposition := ""
+	if opts.Filename != "" {
+		if strings.ContainsAny(opts.Filename, "\r\n\x00/\\") {
+			return errorsx.New(errorsx.CodeBadRequest, "invalid stream filename")
+		}
+		disposition = mime.FormatMediaType("attachment", map[string]string{"filename": opts.Filename})
+		if disposition == "" {
+			return errorsx.New(errorsx.CodeBadRequest, "invalid stream filename")
+		}
+	}
 	header := c.W.Header()
 	header.Set("Content-Type", contentType)
 	header.Set("Cache-Control", "no-store")
@@ -41,14 +51,7 @@ func (c *Ctx) Stream(opts StreamOptions, content io.Reader) error {
 	if opts.ContentLength > 0 {
 		header.Set("Content-Length", strconv.FormatInt(opts.ContentLength, 10))
 	}
-	if opts.Filename != "" {
-		if strings.ContainsAny(opts.Filename, "\r\n\x00/\\") {
-			return errorsx.New(errorsx.CodeBadRequest, "invalid stream filename")
-		}
-		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": opts.Filename})
-		if disposition == "" {
-			return errorsx.New(errorsx.CodeBadRequest, "invalid stream filename")
-		}
+	if disposition != "" {
 		header.Set("Content-Disposition", disposition)
 	}
 	c.W.WriteHeader(http.StatusOK)

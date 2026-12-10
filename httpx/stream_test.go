@@ -36,6 +36,11 @@ func TestCtxStreamDoesNotAppendEnvelope(t *testing.T) {
 			}
 			return errors.New("after response")
 		})
+		r.GET("/invalid-options", func(c *httpx.Ctx) error {
+			return c.Stream(httpx.StreamOptions{
+				Filename: "../report.txt", ContentLength: 100,
+			}, strings.NewReader("hello"))
+		})
 	})
 	resp, err := http.Get(ts.URL + "/object")
 	if err != nil {
@@ -66,5 +71,10 @@ func TestCtxStreamDoesNotAppendEnvelope(t *testing.T) {
 	_ = resp.Body.Close()
 	if strings.Contains(string(body), "internal error") || strings.Count(string(body), "{\"code\"") != 1 {
 		t.Fatalf("response should contain only original envelope: %q", body)
+	}
+
+	code, _, header := doJSON(t, http.MethodGet, ts.URL+"/invalid-options", "", nil)
+	if code != http.StatusBadRequest || header.Get("Content-Length") == "100" {
+		t.Fatalf("invalid options response = %d, Content-Length = %q", code, header.Get("Content-Length"))
 	}
 }
