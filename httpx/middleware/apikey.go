@@ -3,6 +3,7 @@ package middleware
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
@@ -32,6 +33,10 @@ func APIKeyHeader(header string, authenticator auth.APIKeyAuthenticator) httpx.M
 				} else {
 					writeAPIKeyError(w, errorsx.Wrap(err, errorsx.CodeUnavailable, "API key authentication failed"))
 				}
+				return
+			}
+			if strings.TrimSpace(principal.UserID) == "" {
+				writeAPIKeyError(w, errorsx.New(errorsx.CodeUnauthorized, "invalid API key"))
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))

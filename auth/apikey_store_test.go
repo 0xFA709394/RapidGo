@@ -50,6 +50,9 @@ func TestStaticAPIKeyStoreRotation(t *testing.T) {
 	if err := store.Put("", auth.StaticAPIKey{}); err == nil {
 		t.Fatal("expected empty key error")
 	}
+	if err := store.Put("empty-user", auth.StaticAPIKey{}); err == nil {
+		t.Fatal("expected empty principal user ID error")
+	}
 }
 
 func TestStaticAPIKeyStoreConcurrentRotation(t *testing.T) {

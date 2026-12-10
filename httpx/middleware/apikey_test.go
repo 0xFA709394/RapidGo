@@ -62,3 +62,19 @@ func TestAPIKeyAuthenticatorFailure(t *testing.T) {
 		t.Fatalf("failure response = %d", response.Code)
 	}
 }
+
+func TestAPIKeyRejectsEmptyPrincipal(t *testing.T) {
+	authenticator := func(context.Context, string) (auth.Principal, error) {
+		return auth.Principal{}, nil
+	}
+	handler := middleware.APIKey(authenticator)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler should not run for empty principal")
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/orders", nil)
+	request.Header.Set("X-API-Key", "service-secret")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("empty principal response = %d", response.Code)
+	}
+}

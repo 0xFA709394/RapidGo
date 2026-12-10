@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,6 +30,9 @@ func NewStaticAPIKeyStore(keys map[string]StaticAPIKey) (*StaticAPIKeyStore, err
 func (s *StaticAPIKeyStore) Put(key string, entry StaticAPIKey) error {
 	if key == "" {
 		return errors.New("auth: empty API key")
+	}
+	if strings.TrimSpace(entry.Principal.UserID) == "" {
+		return errors.New("auth: API key principal user ID required")
 	}
 	entry.Principal = clonePrincipal(entry.Principal)
 	hash := HashToken(key)

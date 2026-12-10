@@ -298,9 +298,10 @@ grpcx.NewServer(cfg.GRPC, log,
 ```
 
 动态撤销、轮换和过期场景应实现 `auth.APIKeyAuthenticator`，在数据库中用
-`auth.HashToken(key)` 查询有效记录并返回服务 Principal。无效 key 返回
-`auth.ErrInvalidAPIKey`，数据库等依赖故障返回原始错误，框架分别映射为 401/
-Unauthenticated 和依赖不可用，避免把故障误报成密钥错误。
+`auth.HashToken(key)` 查询有效记录并返回服务 Principal。认证成功时 Principal.UserID
+必须非空；静态凭据写入和 HTTP/gRPC 中间件都会拒绝空身份，避免把未映射服务账号当作
+已认证主体。无效 key 返回 `auth.ErrInvalidAPIKey`，数据库等依赖故障返回原始错误，框架
+分别映射为 401/Unauthenticated 和依赖不可用，避免把故障误报成密钥错误。
 
 密钥轮换时可同时激活新旧两把 key，调用方切换后再撤销旧 key。不要在访问日志、
 错误信息或 metrics label 中记录完整 key；API Key 是高熵凭证，仍应通过 TLS 传输并

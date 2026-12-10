@@ -149,6 +149,9 @@ func apiKeyPrincipalContext(ctx context.Context, authenticator auth.APIKeyAuthen
 		}
 		return nil, status.Error(codes.Unavailable, "API key authentication failed")
 	}
+	if strings.TrimSpace(principal.UserID) == "" {
+		return nil, status.Error(codes.Unauthenticated, "invalid API key")
+	}
 	return auth.WithPrincipal(ctx, principal), nil
 }
 
