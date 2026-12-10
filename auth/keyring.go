@@ -22,7 +22,7 @@ func NewTokenKeyring(keys map[string]string) (*TokenKeyring, error) {
 	}
 	cloned := make(map[string]string, len(keys))
 	for keyID, secret := range keys {
-		if strings.TrimSpace(keyID) == "" || secret == "" {
+		if strings.TrimSpace(keyID) == "" || strings.TrimSpace(secret) == "" {
 			return nil, errors.New("auth: JWT key ID and secret are required")
 		}
 		cloned[keyID] = secret
@@ -32,7 +32,7 @@ func NewTokenKeyring(keys map[string]string) (*TokenKeyring, error) {
 
 // SignTokenWithKeyID 使用 HS256 签发带 kid 的 JWT，供 TokenKeyring 验签。
 func SignTokenWithKeyID(keyID, secret string, claims jwt.Claims) (string, error) {
-	if strings.TrimSpace(keyID) == "" || secret == "" {
+	if strings.TrimSpace(keyID) == "" || strings.TrimSpace(secret) == "" {
 		return "", errors.New("auth: JWT key ID and secret are required")
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

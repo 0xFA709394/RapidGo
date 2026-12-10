@@ -21,6 +21,8 @@ token, err := auth.SignToken(cfg.JWT.Secret, claims)
 ```
 
 原有 `middleware.SignToken` 仍可签发不带角色权限的普通用户 Token。
+`SignToken`、`ParseToken`、`SignTokenWithKeyID` 和 `NewTokenKeyring` 都会拒绝空值或仅含
+空白字符的密钥，避免配置遗漏时生成可伪造 Token；生产配置校验仍是第一道防线。
 
 ## JWT kid 与密钥轮换
 

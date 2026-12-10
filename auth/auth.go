@@ -3,6 +3,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -112,7 +113,11 @@ func containsAll(granted, required []string) bool {
 }
 
 // SignToken 使用 HS256 签发任意 jwt.Claims，可传入标准 Claims 或业务自定义 Claims。
+// secret 为空或仅包含空白字符时返回错误，避免生成可伪造 Token。
 func SignToken(secret string, claims jwt.Claims) (string, error) {
+	if strings.TrimSpace(secret) == "" {
+		return "", errors.New("auth: JWT secret required")
+	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
 
@@ -167,6 +172,9 @@ func ParseToken(secret, token string) (*Claims, error) {
 
 // ParseTokenWithOptions 在签名校验基础上验证 Issuer、Audience 和 Leeway，空值保持兼容。
 func ParseTokenWithOptions(secret, token string, opts TokenOptions) (*Claims, error) {
+	if strings.TrimSpace(secret) == "" {
+		return nil, errorsx.New(errorsx.CodeUnauthorized, "JWT secret required")
+	}
 	return parseTokenWithKeyFunc(token, opts, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errorsx.New(errorsx.CodeUnauthorized, "unexpected signing method")
