@@ -158,6 +158,11 @@ func (c *Client) Put(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, Request{Method: http.MethodPut, Path: path, Body: body}, result)
 }
 
+// Patch 发起 PATCH JSON 请求。
+func (c *Client) Patch(ctx context.Context, path string, body, result any) error {
+	return c.Do(ctx, Request{Method: http.MethodPatch, Path: path, Body: body}, result)
+}
+
 // Delete 发起 DELETE JSON 请求。
 func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, Request{Method: http.MethodDelete, Path: path}, result)

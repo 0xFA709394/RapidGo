@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP Client PATCH 方法**：新增 Patch 便捷调用，复用 JSON、重试、熔断、Request ID
+  与 OTel，覆盖部分更新接口。
 - **本地对象列表**：可选 Lister 接口支持安全 Prefix、Key 游标、Limit 与修改时间，过滤
   内部临时文件和符号链接，便于后台文件管理与清理。
 - **Refresh 续期签名器**：RefreshManager 支持自定义 AccessTokenSigner，续期后使用当前

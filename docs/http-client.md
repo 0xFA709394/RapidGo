@@ -71,7 +71,7 @@ err := paymentClient.Do(ctx, client.Request{
 }, &payment)
 ```
 
-也提供 `Get`、`Post`、`Put`、`Delete` 便捷方法。2xx 且 result 非 nil 时自动解码 JSON；
+也提供 `Get`、`Post`、`Put`、`Patch`、`Delete` 便捷方法。2xx 且 result 非 nil 时自动解码 JSON；
 204 或空响应体可直接返回。请求体在重试时使用相同字节重新构造，不会受到首次读取影响。
 请求 Context 中的 RapidGo Request ID 会自动写入 `X-Request-ID`，业务 Header 优先于默认值。
 
