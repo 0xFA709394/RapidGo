@@ -38,3 +38,18 @@ func TestHTTPInflightGauge(t *testing.T) {
 		t.Fatalf("inflight should be 0:\n%s", rec.Body.String())
 	}
 }
+
+func TestHTTPBodySizeMetrics(t *testing.T) {
+	m := metrics.New("test")
+	handler := middleware.Metrics(m)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("hello"))
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", strings.NewReader("abc")))
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_http_request_bytes_sum{route="unmatched"} 3`) ||
+		!strings.Contains(body, `test_http_response_bytes_sum{route="unmatched"} 5`) {
+		t.Fatalf("body size metrics missing:\n%s", body)
+	}
+}

@@ -74,6 +74,8 @@ http:
 
 ```text
 app_http_inflight_requests 3
+app_http_request_bytes_count{route="/api/orders"} 120
+app_http_response_bytes_count{route="/api/orders"} 120
 ```
 
 可用于观察过载、配合 `max_inflight_requests` 判断是否接近上限。

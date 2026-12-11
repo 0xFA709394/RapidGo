@@ -29,6 +29,8 @@ type Metrics struct {
 	HTTPRequests            *CounterVec
 	HTTPDuration            *HistogramVec
 	HTTPInflight            *Gauge
+	HTTPRequestBytes        *HistogramVec
+	HTTPResponseBytes       *HistogramVec
 	GRPCRequests            *CounterVec
 	GRPCDuration            *HistogramVec
 	GRPCActiveStreams       *Gauge
@@ -104,6 +106,10 @@ func New(namespace string) *Metrics {
 	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
 		"HTTP requests by method, route pattern and status.", "method", "route", "status")
 	m.HTTPInflight = NewGauge(namespace+"_http_inflight_requests", "Current in-flight HTTP requests.")
+	m.HTTPRequestBytes = NewHistogramVec(namespace+"_http_request_bytes",
+		"HTTP request body bytes by route.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "route")
+	m.HTTPResponseBytes = NewHistogramVec(namespace+"_http_response_bytes",
+		"HTTP response body bytes by route.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "route")
 	m.HTTPDuration = NewHistogramVec(namespace+"_http_request_duration_seconds",
 		"HTTP request latency by method and route pattern.", DefBuckets, "method", "route")
 	m.GRPCRequests = NewCounterVec(namespace+"_grpc_requests_total",
@@ -199,6 +205,22 @@ func (m *Metrics) RecordHTTP(method, route, status string, d time.Duration) {
 	}
 	m.HTTPRequests.WithLabelValues(method, route, status).Inc()
 	m.HTTPDuration.WithLabelValues(method, route).Observe(d.Seconds())
+}
+
+// RecordHTTPBytes 记录 HTTP 请求/响应体大小；负数忽略。
+func (m *Metrics) RecordHTTPBytes(route string, request, response int64) {
+	if m == nil {
+		return
+	}
+	if route == "" {
+		route = "unmatched"
+	}
+	if m.HTTPRequestBytes != nil && request >= 0 {
+		m.HTTPRequestBytes.WithLabelValues(route).Observe(float64(request))
+	}
+	if m.HTTPResponseBytes != nil && response >= 0 {
+		m.HTTPResponseBytes.WithLabelValues(route).Observe(float64(response))
+	}
 }
 
 // HTTPInflightInc 增加活跃 HTTP 请求数。
@@ -678,6 +700,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HTTPRequests.write(buf)
 	m.HTTPDuration.write(buf)
 	m.HTTPInflight.write(buf)
+	m.HTTPRequestBytes.write(buf)
+	m.HTTPResponseBytes.write(buf)
 	m.GRPCRequests.write(buf)
 	m.GRPCDuration.write(buf)
 	m.GRPCActiveStreams.write(buf)

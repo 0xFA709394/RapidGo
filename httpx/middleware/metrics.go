@@ -26,6 +26,7 @@ func Metrics(m *metrics.Metrics) httpx.Middleware {
 			next.ServeHTTP(sw, r)
 			route := r.Pattern // Go 1.23+ ServeMux 填充匹配模板
 			m.RecordHTTP(r.Method, route, strconv.Itoa(sw.status), time.Since(start))
+			m.RecordHTTPBytes(route, r.ContentLength, sw.bytes)
 		})
 	}
 }
