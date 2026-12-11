@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **下游 HTTP 重定向安全默认值**：`httpx/client` 默认只允许同源重定向，
+  新增 `MaxRedirects`（默认 10，<0 禁止），防止跨域泄漏 Authorization/Cookie。
 - **HTTP Serve 错误上报**：新增 `Server.Errors()`、`Done()`、`WithListener`；
   异步 Serve 异常自动降级 readiness，`Stop` 等待 Serve goroutine 退出。
 - **请求体上限与 413 语义**：新增 `CodePayloadTooLarge`（HTTP 413 /

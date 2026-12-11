@@ -32,6 +32,7 @@ type Options struct {
 	Transport        http.RoundTripper
 	Jar              http.CookieJar
 	CheckRedirect    func(req *http.Request, via []*http.Request) error
+	MaxRedirects     int // 0=默认 10；<0 禁止跟随；自定义 CheckRedirect 时忽略
 	RetryAllMethods  bool
 	Breaker          *circuitbreaker.Breaker
 	Bulkhead         *bulkhead.Limiter
@@ -119,6 +120,9 @@ func New(baseURL string, opts Options) (*Client, error) {
 	if opts.MaxBackoff < opts.InitialBackoff {
 		opts.MaxBackoff = opts.InitialBackoff
 	}
+	if opts.CheckRedirect == nil {
+		opts.CheckRedirect = redirectPolicy(opts.MaxRedirects)
+	}
 	if opts.MaxResponseBytes == 0 {
 		opts.MaxResponseBytes = 8 << 20
 	}
@@ -141,6 +145,31 @@ func New(baseURL string, opts Options) (*Client, error) {
 		breaker:          opts.Breaker,
 		bulkhead:         opts.Bulkhead,
 	}, nil
+}
+
+// redirectPolicy 默认只允许同源重定向，避免 Authorization/Cookie 被带到其他主机。
+// MaxRedirects<0 表示不跟随，返回 3xx 响应；0 使用默认 10 次。
+func redirectPolicy(maxRedirects int) func(*http.Request, []*http.Request) error {
+	if maxRedirects < 0 {
+		return func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	if maxRedirects == 0 {
+		maxRedirects = 10
+	}
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("http client: stopped after %d redirects", maxRedirects)
+		}
+		if len(via) == 0 {
+			return nil
+		}
+		origin := via[0].URL
+		if !strings.EqualFold(req.URL.Scheme, origin.Scheme) || !strings.EqualFold(req.URL.Host, origin.Host) {
+			return fmt.Errorf("http client: cross-origin redirect from %s to %s is not allowed",
+				origin.Host, req.URL.Host)
+		}
+		return nil
+	}
 }
 
 // Get 发起 GET JSON 请求。

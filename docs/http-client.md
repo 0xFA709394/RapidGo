@@ -45,9 +45,22 @@ c, _ := client.New(baseURL, client.Options{
 })
 ```
 
-未设置时沿用 net/http 默认重定向策略。返回 ErrUseLastResponse 后，3xx 仍按客户端统一
-非 2xx 规则生成 HTTPError。跨主机跳转可能改变认证边界，回调中应校验目标 Scheme/Host，
-不要向不可信域名转发 Authorization、Cookie 或其他敏感 Header。
+未设置时使用框架默认的**同源重定向策略**：只允许相同 Scheme + Host 的跳转，最多 10 次；
+跨主机/跨 Scheme 跳转会被拒绝，避免 Authorization、Cookie 等敏感 Header 被带到其他域。
+这与 net/http 默认策略不同，属于安全默认值。
+
+需要放宽或完全禁止时使用：
+
+```go
+c, _ := client.New(baseURL, client.Options{
+    MaxRedirects: 3, // 0=默认 10；<0 禁止跟随，3xx 作为 HTTPError 返回
+    // 或自定义 CheckRedirect；设置后 MaxRedirects 不再生效
+    // CheckRedirect: func(req *http.Request, via []*http.Request) error { ... },
+})
+```
+
+返回 `http.ErrUseLastResponse` 后，3xx 仍按客户端统一非 2xx 规则生成 HTTPError。
+自定义跨域策略时必须校验目标 Scheme/Host，不要向不可信域名转发敏感 Header。
 
 ## JSON 请求与响应
 
