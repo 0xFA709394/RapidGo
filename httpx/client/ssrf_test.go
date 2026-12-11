@@ -99,3 +99,18 @@ func TestBlockedHostCallback(t *testing.T) {
 		t.Fatalf("callback = %q/%q", host, reason)
 	}
 }
+
+func TestOutboundPolicyValidate(t *testing.T) {
+	valid := OutboundPolicy{AllowedHosts: []string{"example.com", "*.example.com"}}
+	if err := valid.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"", "https://example.com", "example.com/path", "foo*bar.com", "*."} {
+		if err := (OutboundPolicy{AllowedHosts: []string{host}}).Validate(); err == nil {
+			t.Fatalf("host %q should be invalid", host)
+		}
+	}
+	if _, err := New("http://127.0.0.1:1", Options{AllowedHosts: []string{"https://example.com"}}); err == nil {
+		t.Fatal("invalid allowed host should fail client construction")
+	}
+}

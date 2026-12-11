@@ -146,6 +146,9 @@ func GenerateVAPIDKeys() (publicKey, privateKey string, err error) {
 
 // New 创建 Web Push 发送器。
 func New(cfg Config) (*Sender, error) {
+	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts}).Validate(); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(cfg.VAPIDPrivateKey) == "" {
 		return nil, fmt.Errorf("%w: vapid private key required", ErrInvalidConfig)
 	}

@@ -395,3 +395,9 @@ func TestWebhookBlockedCallback(t *testing.T) {
 		t.Fatalf("callback = %q/%q", host, reason)
 	}
 }
+
+func TestWebhookRejectsInvalidAllowedHost(t *testing.T) {
+	if _, err := NewWebhookSender(WebhookConfig{URL: "https://example.com", AllowedHosts: []string{"https://example.com"}}); err == nil {
+		t.Fatal("invalid allowed host should fail")
+	}
+}

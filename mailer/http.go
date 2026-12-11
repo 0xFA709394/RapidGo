@@ -93,6 +93,9 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 }
 
 func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivate bool, allowedHosts []string, onBlocked func(string, string), host string) (*http.Client, error) {
+	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: blockPrivate, AllowedHosts: allowedHosts}).Validate(); err != nil {
+		return nil, err
+	}
 	if len(allowedHosts) > 0 && !(httpclient.OutboundPolicy{AllowedHosts: allowedHosts}).AllowsHost(host) {
 		return nil, fmt.Errorf("endpoint host %q is not allowlisted", host)
 	}

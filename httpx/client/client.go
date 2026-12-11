@@ -152,6 +152,11 @@ func New(baseURL string, opts Options) (*Client, error) {
 	if opts.CheckRedirect == nil {
 		opts.CheckRedirect = redirectPolicy(opts.MaxRedirects)
 	}
+	if opts.BlockPrivateNetworks || len(opts.AllowedHosts) > 0 {
+		if err := (OutboundPolicy{BlockPrivateNetworks: opts.BlockPrivateNetworks, AllowedHosts: opts.AllowedHosts}).Validate(); err != nil {
+			return nil, err
+		}
+	}
 	if opts.MaxResponseBytes == 0 {
 		opts.MaxResponseBytes = 8 << 20
 	}

@@ -333,3 +333,9 @@ func TestWebPushAllowedHosts(t *testing.T) {
 		t.Fatal("non-allowlisted push endpoint should fail")
 	}
 }
+
+func TestNewRejectsInvalidAllowedHost(t *testing.T) {
+	if _, err := New(Config{AllowedHosts: []string{"https://example.com"}}); err == nil {
+		t.Fatal("invalid allowed host should fail")
+	}
+}

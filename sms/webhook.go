@@ -66,6 +66,9 @@ func NewWebhookSender(cfg WebhookConfig) (*WebhookSender, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("sms: invalid webhook url %q", raw)
 	}
+	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts}).Validate(); err != nil {
+		return nil, err
+	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 5 * time.Second
 	}

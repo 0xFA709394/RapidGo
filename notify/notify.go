@@ -65,6 +65,9 @@ type httpOptions struct {
 }
 
 func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool, allowedHosts []string, onBlocked func(string, string)) (httpOptions, error) {
+	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: blockPrivateNetworks, AllowedHosts: allowedHosts}).Validate(); err != nil {
+		return httpOptions{}, err
+	}
 	if retries < 0 {
 		return httpOptions{}, errors.New("notify: max retries must not be negative")
 	}

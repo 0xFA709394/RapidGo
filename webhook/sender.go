@@ -110,6 +110,9 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("webhook: invalid sender url %q", cfg.URL)
 	}
+	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts}).Validate(); err != nil {
+		return nil, err
+	}
 	if cfg.MaxRetries < 0 {
 		return nil, fmt.Errorf("webhook: max retries must not be negative")
 	}

@@ -35,6 +35,30 @@ type OutboundPolicy struct {
 }
 
 // AllowsHost 判断 host 是否满足白名单；空白名单允许任意 host。
+// Validate 检查 AllowedHosts 配置是否合法。
+func (p OutboundPolicy) Validate() error {
+	for _, raw := range p.AllowedHosts {
+		host := strings.TrimSpace(raw)
+		if host == "" {
+			return errors.New("http client: allowed host must not be empty")
+		}
+		if strings.Contains(host, "://") || strings.ContainsAny(host, "/ \t\r\n") {
+			return fmt.Errorf("http client: invalid allowed host %q", raw)
+		}
+		if strings.HasPrefix(host, "*.") {
+			body := host[2:]
+			if body == "" || strings.Contains(body, "*") {
+				return fmt.Errorf("http client: invalid wildcard host %q", raw)
+			}
+			continue
+		}
+		if strings.Contains(host, "*") {
+			return fmt.Errorf("http client: wildcard must be a *. prefix: %q", raw)
+		}
+	}
+	return nil
+}
+
 func (p OutboundPolicy) AllowsHost(host string) bool { return p.allowsHost(host) }
 
 func (p OutboundPolicy) allowsHost(host string) bool {
