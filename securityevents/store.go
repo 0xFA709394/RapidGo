@@ -510,3 +510,46 @@ func (s *GormStore) Write(ctx context.Context, events []middleware.SecurityEvent
 	}
 	return nil
 }
+
+// TrendPoint 是安全事件时间序列的一个桶。
+type TrendPoint struct {
+	Start time.Time `json:"start"`
+	Count int64     `json:"count"`
+}
+
+// Trend 按 step 对齐的时间桶统计事件数；返回连续桶（含 0）。
+func (s *GormStore) Trend(ctx context.Context, since, until time.Time, step time.Duration) ([]TrendPoint, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("securityevents: gorm store required")
+	}
+	if step <= 0 {
+		return nil, errors.New("securityevents: trend step must be positive")
+	}
+	if since.IsZero() || until.IsZero() || !since.Before(until) {
+		return nil, errors.New("securityevents: invalid trend range")
+	}
+	buckets := int(until.Sub(since) / step)
+	if since.Add(time.Duration(buckets) * step).Before(until) {
+		buckets++
+	}
+	if buckets <= 0 || buckets > 10000 {
+		return nil, errors.New("securityevents: trend range too large")
+	}
+	var times []time.Time
+	if err := s.db.WithContext(ctx).Model(&Record{}).
+		Where("created_at >= ? AND created_at < ?", since.UTC(), until.UTC()).
+		Pluck("created_at", &times).Error; err != nil {
+		return nil, fmt.Errorf("securityevents: trend query: %w", err)
+	}
+	points := make([]TrendPoint, buckets)
+	for i := range points {
+		points[i].Start = since.UTC().Add(time.Duration(i) * step)
+	}
+	for _, at := range times {
+		index := int(at.UTC().Sub(since.UTC()) / step)
+		if index >= 0 && index < len(points) {
+			points[index].Count++
+		}
+	}
+	return points, nil
+}

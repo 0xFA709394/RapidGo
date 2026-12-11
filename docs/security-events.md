@@ -103,6 +103,13 @@ records, total, err := store.List(ctx, securityevents.Filter{
 `List` 按 ID 倒序，`Limit` 默认 100、最大 1000，可按 reason/user/tenant/status/
 path 前缀/request_id/时间范围过滤。
 
+时间序列：
+
+```go
+points, err := store.Trend(ctx, since, until, time.Minute)
+// []TrendPoint{{Start, Count}, ...} 含 0 值桶，最多 10000 个
+```
+
 单条查询与聚合：
 
 ```go

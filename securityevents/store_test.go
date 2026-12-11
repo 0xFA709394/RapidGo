@@ -389,3 +389,41 @@ func TestGormStoreExportCSVFormulaInjection(t *testing.T) {
 		t.Fatalf("row = %+v", row)
 	}
 }
+
+func TestGormStoreTrend(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: since.Add(10 * time.Second), Reason: "forbidden", Status: 403},
+		{Time: since.Add(70 * time.Second), Reason: "forbidden", Status: 403},
+		{Time: since.Add(190 * time.Second), Reason: "rate_limited", Status: 429},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	points, err := store.Trend(context.Background(), since, since.Add(4*time.Minute), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 4 || points[0].Count != 1 || points[1].Count != 1 || points[2].Count != 0 || points[3].Count != 1 {
+		t.Fatalf("points = %+v", points)
+	}
+	if points[0].Start != since {
+		t.Fatalf("start = %v", points[0].Start)
+	}
+	if _, err := store.Trend(context.Background(), since, since, time.Minute); err == nil {
+		t.Fatal("empty range should fail")
+	}
+	if _, err := store.Trend(context.Background(), since, since.Add(time.Minute), 0); err == nil {
+		t.Fatal("zero step should fail")
+	}
+}
