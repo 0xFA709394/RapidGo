@@ -71,6 +71,23 @@ app_security_events_total{protocol="http",reason="rate_limited"} 1
 gRPC 使用 `grpcx.WithSecurityMetrics(m)` 或 `NewUnarySecurityEventsWithMetrics`，
 标签为 `protocol="grpc"`。指标适合告警曲线，明细事件仍写入 Sink/审计库。
 
+## GORM 存储
+
+`securityevents.GormStore` 可直接作为异步 Sink 的 Store：
+
+```go
+store, err := securityevents.NewGormStore(db)
+if err != nil { return err }
+if err := store.AutoMigrate(); err != nil { return err }
+
+sink, err := securityevents.NewSink(store, securityevents.Options{})
+app.Register(sink)
+router.Use(middleware.SecurityEvents(sink.Handler()))
+```
+
+表名 `rapidgo_security_events`，字段包含 reason/status/user/tenant/method/path/client_ip/
+request_id，不保存请求体或敏感 Header。生产环境应结合审计保留策略定期归档/清理。
+
 ## 异步批量写入
 
 安全拒绝路径不应等待数据库/消息队列。`securityevents.Sink` 提供队列 + 批量 + 重试：
