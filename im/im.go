@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/rapidgo/rapidgo/ratelimit"
+	"github.com/rapidgo/rapidgo/uuid"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/errorsx"

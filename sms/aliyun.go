@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 )
 
 // AliyunConfig 配置阿里云短信（dysmsapi 2017-05-25）。

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 )
 
 // RedisLocker 基于 Redis 的分布式锁（SET NX EX 获取 + Lua 校验释放），

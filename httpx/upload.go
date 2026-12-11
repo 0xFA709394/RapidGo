@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 )

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 	"github.com/rapidgo/rapidgo/websocket"
 
 	"github.com/rapidgo/rapidgo/logx"

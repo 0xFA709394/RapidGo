@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 )
 
 // ErrRejected 表示接收方以非 2xx 明确拒绝投递。

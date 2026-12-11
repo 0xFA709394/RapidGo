@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/logx"

@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"

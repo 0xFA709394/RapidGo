@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 )
 
 var (

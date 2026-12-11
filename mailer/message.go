@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 )
 
 // Sender 是邮件发送接口，便于业务测试和接入第三方邮件服务。

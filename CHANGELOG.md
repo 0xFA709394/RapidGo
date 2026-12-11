@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **UUID 内化**：新增内置 `uuid`（v4/v3、Parse、Text/SQL 接口），框架业务代码
+  移除对 `github.com/google/uuid` 的直接依赖。
 - **CLI 内化**：`internal/cli` 使用内置命令树/长参数解析替换 Cobra/pflag，
   支持子命令、必填参数、位置参数校验与 `--help`，移除 Cobra/pflag 依赖。
 - **限流器内化**：新增内置 `ratelimit` 令牌桶，HTTP/gRPC/IM 限流切换至内部实现，

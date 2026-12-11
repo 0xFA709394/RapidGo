@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/rapidgo/rapidgo/uuid"
 
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/logx"
