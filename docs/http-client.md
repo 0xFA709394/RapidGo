@@ -126,6 +126,7 @@ app_http_client_connections_total{client="payment",state="reused"} 40
 app_http_client_phase_duration_seconds_count{client="payment",phase="connect"} 2
 app_http_client_phase_duration_seconds_count{client="payment",phase="tls"} 2
 app_http_client_response_bytes_count{client="payment"} 44
+app_http_client_request_bytes_count{client="payment"} 44
 ```
 
 - `Name` 为空时使用 baseURL host；

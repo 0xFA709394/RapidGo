@@ -377,6 +377,9 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 	if int64(len(body)) > c.maxRequestBytes {
 		return fmt.Errorf("http client: request body exceeds %d bytes", c.maxRequestBytes)
 	}
+	if c.metrics != nil {
+		c.metrics.RecordHTTPClientRequestBytes(c.name, len(body))
+	}
 	endpoint := c.baseURL + "/" + strings.TrimPrefix(request.Path, "/")
 	if len(request.Query) > 0 {
 		endpoint += "?" + request.Query.Encode()

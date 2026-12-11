@@ -47,6 +47,7 @@ type Metrics struct {
 	ArchiveObjects          *CounterVec
 	HTTPClientConns         *CounterVec
 	HTTPClientPhases        *HistogramVec
+	HTTPClientRequestBytes  *HistogramVec
 	HTTPClientResponseBytes *HistogramVec
 	MQKafkaBacklog          *GaugeVec
 	DBOpen                  *Gauge
@@ -137,6 +138,8 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP connections by client and reuse state.", "client", "state")
 	m.HTTPClientPhases = NewHistogramVec(namespace+"_http_client_phase_duration_seconds",
 		"Downstream HTTP connection phase latency (dns/connect/tls).", DefBuckets, "client", "phase")
+	m.HTTPClientRequestBytes = NewHistogramVec(namespace+"_http_client_request_bytes",
+		"Downstream HTTP request body bytes by client.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "client")
 	m.HTTPClientResponseBytes = NewHistogramVec(namespace+"_http_client_response_bytes",
 		"Downstream HTTP response body bytes by client.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "client")
 	m.MQKafkaBacklog = NewGaugeVec(namespace+"_mq_kafka_backlog",
@@ -556,6 +559,14 @@ func (m *Metrics) RecordRedisPool(open, idle, inUse int, waitCount int64, waitDu
 	}
 }
 
+// RecordHTTPClientRequestBytes 记录下游请求体大小。
+func (m *Metrics) RecordHTTPClientRequestBytes(client string, n int) {
+	if m == nil || m.HTTPClientRequestBytes == nil {
+		return
+	}
+	m.HTTPClientRequestBytes.WithLabelValues(client).Observe(float64(n))
+}
+
 // RecordHTTPClientResponseBytes 记录下游响应体大小。
 func (m *Metrics) RecordHTTPClientResponseBytes(client string, n int) {
 	if m == nil || m.HTTPClientResponseBytes == nil {
@@ -685,6 +696,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveObjects.write(buf)
 	m.HTTPClientConns.write(buf)
 	m.HTTPClientPhases.write(buf)
+	m.HTTPClientRequestBytes.write(buf)
 	m.HTTPClientResponseBytes.write(buf)
 	m.MQKafkaBacklog.write(buf)
 	m.DBOpen.write(buf)

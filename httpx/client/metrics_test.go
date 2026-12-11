@@ -47,6 +47,9 @@ func TestClientMetrics(t *testing.T) {
 	if !strings.Contains(body, `test_http_client_response_bytes_count{client="downstream"} 2`) {
 		t.Fatalf("response size metric missing:\n%s", body)
 	}
+	if !strings.Contains(body, `test_http_client_request_bytes_count{client="downstream"} 2`) {
+		t.Fatalf("request size metric missing:\n%s", body)
+	}
 }
 
 func TestClientConnectionReuseMetrics(t *testing.T) {
