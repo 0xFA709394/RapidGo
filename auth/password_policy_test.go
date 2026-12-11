@@ -2,10 +2,13 @@ package auth_test
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/rapidgo/rapidgo/auth"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func TestDefaultPasswordPolicy(t *testing.T) {
@@ -45,5 +48,22 @@ func TestPasswordPolicySymbolAndLength(t *testing.T) {
 	}
 	if err := policy.Validate(strings.Repeat("x", 73)); !errors.Is(err, auth.ErrWeakPassword) {
 		t.Fatalf("long password error = %v", err)
+	}
+}
+
+func TestPasswordPolicyMetrics(t *testing.T) {
+	registry := metrics.New("test")
+	policy := auth.DefaultPasswordPolicy()
+	policy.Metrics = registry
+	if err := policy.Validate("weak"); err == nil {
+		t.Fatal("expected weak password")
+	}
+	if err := policy.Validate("StrongPass1"); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_auth_events_total{event="password_weak"} 1`) {
+		t.Fatalf("weak password metric missing:\n%s", rec.Body.String())
 	}
 }

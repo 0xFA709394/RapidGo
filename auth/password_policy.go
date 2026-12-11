@@ -4,6 +4,8 @@ import (
 	"errors"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // ErrWeakPassword 表示密码不满足强度策略。
@@ -24,6 +26,7 @@ type PasswordPolicy struct {
 	RequireLower  bool
 	RequireDigit  bool
 	RequireSymbol bool
+	Metrics       *metrics.Metrics
 }
 
 // DefaultPasswordPolicy 返回至少 8 个字符且包含大小写字母和数字的默认策略。
@@ -34,14 +37,14 @@ func DefaultPasswordPolicy() PasswordPolicy {
 // Validate 校验密码并返回第一个未满足规则的 PasswordRuleError。
 func (p PasswordPolicy) Validate(password string) error {
 	if len(password) > 72 {
-		return &PasswordRuleError{Rule: "max_72_bytes"}
+		return p.weak("max_72_bytes")
 	}
 	minLength := p.MinLength
 	if minLength <= 0 {
 		minLength = 8
 	}
 	if utf8.RuneCountInString(password) < minLength {
-		return &PasswordRuleError{Rule: "min_length"}
+		return p.weak("min_length")
 	}
 	var upper, lower, digit, symbol bool
 	for _, char := range password {
@@ -57,16 +60,21 @@ func (p PasswordPolicy) Validate(password string) error {
 		}
 	}
 	if p.RequireUpper && !upper {
-		return &PasswordRuleError{Rule: "upper"}
+		return p.weak("upper")
 	}
 	if p.RequireLower && !lower {
-		return &PasswordRuleError{Rule: "lower"}
+		return p.weak("lower")
 	}
 	if p.RequireDigit && !digit {
-		return &PasswordRuleError{Rule: "digit"}
+		return p.weak("digit")
 	}
 	if p.RequireSymbol && !symbol {
-		return &PasswordRuleError{Rule: "symbol"}
+		return p.weak("symbol")
 	}
 	return nil
+}
+
+func (p PasswordPolicy) weak(rule string) error {
+	p.Metrics.RecordAuthEvent("password_weak")
+	return &PasswordRuleError{Rule: rule}
 }

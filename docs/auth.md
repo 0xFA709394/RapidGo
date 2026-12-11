@@ -172,6 +172,9 @@ if err := auth.DefaultPasswordPolicy().Validate(req.Password); err != nil {
 hash, err := auth.HashPassword(req.Password)
 ```
 
+配置 `Metrics` 后，策略拒绝会输出 `auth_events_total{event="password_weak"}`；具体规则仍通过
+`PasswordRuleError.Rule` 返回。
+
 规则错误通过 `errors.Is(err, auth.ErrWeakPassword)` 和 `PasswordRuleError.Rule` 返回稳定
 min_length、upper、lower、digit、symbol、max_72_bytes。bcrypt 上限为 **72 字节**（不是
 72 个 Unicode 字符）。HashPassword 保持兼容，不自动强制策略；泄露口令检测仍应由业务
