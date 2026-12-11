@@ -44,6 +44,25 @@ http:
 - `min_version` 仅支持 `1.2`（默认）或 `1.3`；
 - 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
 
+## 异步 Serve 错误与就绪降级
+
+`Start` 只负责完成监听并启动 Serve goroutine；运行期 Serve 异常通过：
+
+```go
+select {
+case err := <-srv.Errors():
+    // 记录/告警；readiness 已自动置为未就绪
+case <-srv.Done():
+    // Serve goroutine 已退出
+}
+```
+
+- 非 `http.ErrServerClosed` 的 Serve 错误会写日志、将关联 readiness 置为
+  `SetReady(false)`，并向 `Errors()` 发送首个错误；
+- `Done()` 在 Serve goroutine 退出后关闭；`Stop` 会等待它，确保端口真正停止；
+- 通过 `WithListener` 可注入已创建的 `net.Listener`（测试、Unix socket、继承 FD）；
+  该监听器由 `http.Server`/`Stop` 负责关闭。
+
 ## 相关防护
 
 - 全局/按 IP 限流见 [rate-limit.md](rate-limit.md)；

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP Serve 错误上报**：新增 `Server.Errors()`、`Done()`、`WithListener`；
+  异步 Serve 异常自动降级 readiness，`Stop` 等待 Serve goroutine 退出。
 - **请求体上限与 413 语义**：新增 `CodePayloadTooLarge`（HTTP 413 /
   gRPC ResourceExhausted）、`middleware.BodyLimit`；Bind 的 JSON/form/multipart
   超限统一返回 413，上传超限同步修正。

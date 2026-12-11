@@ -18,15 +18,18 @@ import (
 // Server 实现 rapidgo.Component 的 HTTP 服务组件。
 // Start 同步完成端口监听（地址冲突立即报错），Serve 在后台 goroutine 承载。
 type Server struct {
-	cfg            config.HTTP
-	log            *slog.Logger
-	router         *Router
-	srv            *http.Server
-	lis            net.Listener
-	lisMu          sync.Mutex
-	metricsConfig  bool
-	metricsHandler http.Handler
-	healthRegistry *health.Registry
+	cfg              config.HTTP
+	log              *slog.Logger
+	router           *Router
+	srv              *http.Server
+	lis              net.Listener
+	lisMu            sync.Mutex
+	metricsConfig    bool
+	metricsHandler   http.Handler
+	healthRegistry   *health.Registry
+	externalListener net.Listener
+	serveErrCh       chan error
+	serveDone        chan struct{}
 }
 
 // NewServer 创建 HTTP 服务组件；路由通过 s.Router() 注册后再 Start。
@@ -35,9 +38,10 @@ func NewServer(cfg config.HTTP, log *slog.Logger) *Server {
 		log = slog.Default()
 	}
 	s := &Server{
-		cfg:    cfg,
-		log:    logx.Component(log, "http"),
-		router: NewRouter(),
+		cfg:        cfg,
+		log:        logx.Component(log, "http"),
+		router:     NewRouter(),
+		serveErrCh: make(chan error, 1),
 	}
 	s.router.SetLogger(log)
 	return s
@@ -57,6 +61,19 @@ func (s *Server) WithHealthRegistry(reg *health.Registry) *Server {
 	return s
 }
 
+// WithListener 指定已创建的监听器（测试、Unix socket、继承 FD 等场景）。
+// 未设置时 Start 使用 cfg.Addr 创建 TCP 监听。
+func (s *Server) WithListener(lis net.Listener) *Server {
+	s.externalListener = lis
+	return s
+}
+
+// Errors 返回异步 Serve 错误（缓冲 1，仅首个非正常关闭错误）。
+func (s *Server) Errors() <-chan error { return s.serveErrCh }
+
+// Done 在 Serve goroutine 退出后关闭，可用于等待端口真正停止。
+func (s *Server) Done() <-chan struct{} { return s.serveDone }
+
 // Router 返回路由器，供业务注册路由。
 func (s *Server) Router() *Router { return s.router }
 
@@ -72,9 +89,12 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	lis, err := net.Listen("tcp", s.cfg.Addr)
-	if err != nil {
-		return fmt.Errorf("httpx: listen %s: %w", s.cfg.Addr, err)
+	lis := s.externalListener
+	if lis == nil {
+		lis, err = net.Listen("tcp", s.cfg.Addr)
+		if err != nil {
+			return fmt.Errorf("httpx: listen %s: %w", s.cfg.Addr, err)
+		}
 	}
 	s.lisMu.Lock()
 	s.lis = lis
@@ -100,21 +120,24 @@ func (s *Server) Start(ctx context.Context) error {
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 
-	s.log.Info("listening", "addr", lis.Addr().String(), "tls", tlsConfig != nil)
-	go func() {
-		var err error
-		if tlsConfig != nil {
-			err = s.srv.ServeTLS(lis, "", "")
-		} else {
-			err = s.srv.Serve(lis)
-		}
-		if err != nil && err != http.ErrServerClosed {
-			s.log.Error("serve stopped", "err", err)
-		}
-	}()
+	s.serveDone = make(chan struct{})
+	// 监听器已就绪，先标记 ready；Serve 若立即失败会在 goroutine 中降级。
 	if s.healthRegistry != nil {
 		s.healthRegistry.SetReady(true)
 	}
+	s.log.Info("listening", "addr", lis.Addr().String(), "tls", tlsConfig != nil)
+	go func() {
+		defer close(s.serveDone)
+		var serveErr error
+		if tlsConfig != nil {
+			serveErr = s.srv.ServeTLS(lis, "", "")
+		} else {
+			serveErr = s.srv.Serve(lis)
+		}
+		if serveErr != nil && serveErr != http.ErrServerClosed {
+			s.reportServeError(serveErr)
+		}
+	}()
 	return nil
 }
 
@@ -171,7 +194,28 @@ func (s *Server) Stop(ctx context.Context) error {
 			timer.Stop()
 		}
 	}
-	return s.srv.Shutdown(sctx)
+	shutdownErr := s.srv.Shutdown(sctx)
+	if s.serveDone != nil {
+		select {
+		case <-s.serveDone:
+		case <-sctx.Done():
+			if shutdownErr == nil {
+				shutdownErr = sctx.Err()
+			}
+		}
+	}
+	return shutdownErr
+}
+
+func (s *Server) reportServeError(err error) {
+	s.log.Error("serve stopped", "err", err)
+	if s.healthRegistry != nil {
+		s.healthRegistry.SetReady(false)
+	}
+	select {
+	case s.serveErrCh <- err:
+	default:
+	}
 }
 
 // Addr 返回实际监听地址（Start 后有效；addr 配 :0 时为随机端口）。
