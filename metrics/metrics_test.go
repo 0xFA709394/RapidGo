@@ -133,3 +133,31 @@ func TestExpositionMetricNames(t *testing.T) {
 		}
 	}
 }
+
+func TestExpositionTypesPresent(t *testing.T) {
+	m := metrics.New("app")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	types := map[string]bool{}
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if strings.HasPrefix(line, "# TYPE ") {
+			fields := strings.Fields(line)
+			if len(fields) >= 3 {
+				types[fields[2]] = true
+			}
+		}
+	}
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name := strings.Fields(line)[0]
+		if i := strings.IndexByte(name, '{'); i >= 0 {
+			name = name[:i]
+		}
+		base := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(name, "_bucket"), "_sum"), "_count")
+		if !types[name] && !types[base] {
+			t.Fatalf("sample %q has no TYPE declaration", name)
+		}
+	}
+}
