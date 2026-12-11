@@ -14,6 +14,7 @@ manager, err := uploads.New(uploads.Options{
     MaxChunks: 100000,
     TTL:       24 * time.Hour,
     KeyPrefix: "uploads",             // 可选，最终对象 key 前缀
+    Scanner:   scanner,               // 可选，落库前流式内容校验/病毒扫描
 })
 if err != nil {
     log.Fatal(err)
@@ -71,6 +72,18 @@ POST /api/uploads/{id}/complete
 
 服务端按序合并分片，校验总大小与可选 SHA256，再调用 `storage.Store.Put`。成功后删除
 会话与临时分片，返回对象 `key/size`。
+
+## 内容扫描
+
+```go
+type Scanner interface {
+    Scan(ctx context.Context, r io.Reader) error
+}
+```
+
+`Complete` 在合并分片后、写入对象存储前调用 Scanner；返回错误时返回
+`uploads.ErrScanFailed`，不会写入对象存储。Scanner 应流式读取，避免大文件占用内存；
+扫描完成后框架会 Seek 分片重新读取，因此 Scanner 可以只读文件开头（如 magic bytes）。
 
 ## 完整性校验
 

@@ -31,7 +31,14 @@ var (
 	ErrTooLarge       = errors.New("uploads: file too large")
 	ErrInvalidChunk   = errors.New("uploads: invalid chunk")
 	ErrInvalidRequest = errors.New("uploads: invalid upload request")
+	ErrScanFailed     = errors.New("uploads: content scan failed")
 )
+
+// Scanner 在落库前检查完整文件内容；返回错误时 Complete 失败且不写入对象存储。
+// 实现应流式读取 r，避免把大文件整体加载到内存。
+type Scanner interface {
+	Scan(ctx context.Context, r io.Reader) error
+}
 
 // Options 配置上传管理器。
 type Options struct {
@@ -45,6 +52,7 @@ type Options struct {
 	TTL          time.Duration // 默认 24h
 	KeyPrefix    string        // 可选，拼接到最终对象 key 前
 	Now          func() time.Time
+	Scanner      Scanner // 可选，落库前内容校验/病毒扫描
 }
 
 // CreateRequest 是创建上传会话参数。
@@ -134,6 +142,7 @@ type Manager struct {
 	ttl       time.Duration
 	keyPrefix string
 	now       func() time.Time
+	scanner   Scanner
 	locks     [64]sync.Mutex
 }
 
@@ -184,6 +193,7 @@ func New(opts Options) (*Manager, error) {
 		ttl:       opts.TTL,
 		keyPrefix: opts.KeyPrefix,
 		now:       opts.Now,
+		scanner:   opts.Scanner,
 	}, nil
 }
 
@@ -339,6 +349,20 @@ func (m *Manager) Complete(ctx context.Context, id string) (storage.Object, erro
 		}
 		files = append(files, file)
 		readers = append(readers, file)
+	}
+	if m.scanner != nil {
+		if err := m.scanner.Scan(ctx, io.MultiReader(readers...)); err != nil {
+			return storage.Object{}, fmt.Errorf("%w: %v", ErrScanFailed, err)
+		}
+		for _, file := range files {
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				return storage.Object{}, fmt.Errorf("uploads: rewind chunk: %w", err)
+			}
+		}
+		readers = readers[:0]
+		for _, file := range files {
+			readers = append(readers, file)
+		}
 	}
 	var hasher hash.Hash
 	var content io.Reader = io.MultiReader(readers...)

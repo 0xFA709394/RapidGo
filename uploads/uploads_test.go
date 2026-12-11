@@ -318,3 +318,68 @@ func TestManagerValidation(t *testing.T) {
 		}
 	}
 }
+
+type scanFunc func(context.Context, io.Reader) error
+
+func (f scanFunc) Scan(ctx context.Context, r io.Reader) error { return f(ctx, r) }
+
+func TestCompleteScannerRejects(t *testing.T) {
+	manager, _, store := setup(t, Options{
+		ChunkSize: 4,
+		Scanner: scanFunc(func(_ context.Context, r io.Reader) error {
+			data, err := io.ReadAll(r)
+			if err != nil {
+				return err
+			}
+			if strings.Contains(string(data), "evil") {
+				return errors.New("malware detected")
+			}
+			return nil
+		}),
+	})
+	ctx := context.Background()
+	view, err := manager.Create(ctx, CreateRequest{Size: 4, Filename: "a.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.UploadChunk(ctx, view.ID, 0, strings.NewReader("evil")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Complete(ctx, view.ID); !errors.Is(err, ErrScanFailed) {
+		t.Fatalf("complete error = %v", err)
+	}
+	if _, _, err := store.Get(ctx, view.Key); err == nil {
+		t.Fatal("rejected content must not be stored")
+	}
+}
+
+func TestCompleteScannerAcceptsAndRewinds(t *testing.T) {
+	manager, _, store := setup(t, Options{
+		ChunkSize: 4,
+		Scanner: scanFunc(func(_ context.Context, r io.Reader) error {
+			_, err := io.Copy(io.Discard, r)
+			return err
+		}),
+	})
+	ctx := context.Background()
+	view, err := manager.Create(ctx, CreateRequest{Size: 4, Filename: "a.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.UploadChunk(ctx, view.ID, 0, strings.NewReader("data")); err != nil {
+		t.Fatal(err)
+	}
+	object, err := manager.Complete(ctx, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, _, err := store.Get(ctx, object.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(reader)
+	if err != nil || string(data) != "data" {
+		t.Fatalf("stored = %q %v", data, err)
+	}
+}
