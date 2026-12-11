@@ -33,6 +33,7 @@ type Metrics struct {
 	GRPCDuration         *HistogramVec
 	GRPCActiveStreams    *Gauge
 	GRPCActiveUnary      *Gauge
+	GRPCStreamLimit      *Gauge
 	WSConns              *Gauge
 	SecurityEvents       *CounterVec
 	MQMessages           *CounterVec
@@ -104,6 +105,7 @@ func New(namespace string) *Metrics {
 		"gRPC request latency by method.", DefBuckets, "method")
 	m.GRPCActiveStreams = NewGauge(namespace+"_grpc_streams_active", "Current active gRPC server streams.")
 	m.GRPCActiveUnary = NewGauge(namespace+"_grpc_unary_active", "Current active gRPC unary requests.")
+	m.GRPCStreamLimit = NewGauge(namespace+"_grpc_concurrent_streams_limit", "Configured gRPC max concurrent streams (0=default).")
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
 		"Security rejections by protocol and reason.", "protocol", "reason")
@@ -214,6 +216,13 @@ func (m *Metrics) UnaryStarted() {
 func (m *Metrics) UnaryFinished() {
 	if m != nil && m.GRPCActiveUnary != nil {
 		m.GRPCActiveUnary.Dec()
+	}
+}
+
+// SetGRPCStreamLimit 设置配置的 gRPC 并发流上限。
+func (m *Metrics) SetGRPCStreamLimit(limit int64) {
+	if m != nil && m.GRPCStreamLimit != nil {
+		m.GRPCStreamLimit.Set(float64(limit))
 	}
 }
 
@@ -595,6 +604,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCDuration.write(buf)
 	m.GRPCActiveStreams.write(buf)
 	m.GRPCActiveUnary.write(buf)
+	m.GRPCStreamLimit.write(buf)
 	m.WSConns.write(buf)
 	m.SecurityEvents.write(buf)
 	m.MQMessages.write(buf)

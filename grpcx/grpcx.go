@@ -121,6 +121,9 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		transportCredentials = credentials.NewTLS(tlsConfig)
 	}
+	if s.securityMetrics != nil {
+		s.securityMetrics.SetGRPCStreamLimit(int64(s.cfg.MaxConcurrentStreams))
+	}
 	lis := s.externalListener
 	if lis == nil {
 		var err error
