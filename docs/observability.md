@@ -60,6 +60,14 @@ app_health_check_duration_seconds_count{name="db"} 100
 
 `health_ready` 在 `SetReady(false)` 摘流时变为 0；依赖检查每次 `/readyz` 刷新。
 
+高频探针可启用短 TTL 缓存：
+
+```go
+healthReg := health.New().WithCache(time.Second)
+```
+
+缓存会推迟故障发现，默认关闭；不建议用于强一致摘流场景。
+
 ## 健康探针
 
 | 端点 | 语义 | 判定 |

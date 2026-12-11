@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rapidgo/rapidgo/health"
 	"github.com/rapidgo/rapidgo/metrics"
@@ -29,5 +31,24 @@ func TestHealthMetrics(t *testing.T) {
 		!strings.Contains(body, `test_health_checks_total{name="bad",result="error"} 1`) ||
 		!strings.Contains(body, "test_health_ready 0") {
 		t.Fatalf("health metrics missing:\n%s", body)
+	}
+}
+
+func TestHealthCheckCache(t *testing.T) {
+	h := health.New().WithCache(20 * time.Millisecond)
+	var calls atomic.Int32
+	h.Register("db", health.CheckerFunc(func(context.Context) error {
+		calls.Add(1)
+		return nil
+	}))
+	h.Check(context.Background())
+	h.Check(context.Background())
+	if calls.Load() != 1 {
+		t.Fatalf("cached calls = %d", calls.Load())
+	}
+	time.Sleep(30 * time.Millisecond)
+	h.Check(context.Background())
+	if calls.Load() != 2 {
+		t.Fatalf("refreshed calls = %d", calls.Load())
 	}
 }

@@ -28,16 +28,30 @@ func (f CheckerFunc) HealthCheck(ctx context.Context) error { return f(ctx) }
 
 // Registry 探活注册中心。
 type Registry struct {
-	mu      sync.RWMutex
-	items   map[string]Checker
-	ready   atomic.Bool
-	metrics *metrics.Metrics
+	mu       sync.RWMutex
+	items    map[string]Checker
+	ready    atomic.Bool
+	metrics  *metrics.Metrics
+	cacheTTL time.Duration
+
+	cacheMu      sync.Mutex
+	cacheUntil   time.Time
+	cacheResults map[string]error
 }
 
 // New 创建注册中心，初始状态为就绪。
 func New() *Registry {
 	r := &Registry{items: map[string]Checker{}}
 	r.ready.Store(true)
+	return r
+}
+
+// WithCache 缓存探活结果 ttl；0 表示不缓存。缓存会推迟故障发现，按探针频率权衡。
+func (r *Registry) WithCache(ttl time.Duration) *Registry {
+	if ttl < 0 {
+		ttl = 0
+	}
+	r.cacheTTL = ttl
 	return r
 }
 
@@ -69,6 +83,15 @@ func (r *Registry) Register(name string, c Checker) {
 
 // Check 并发探活全部依赖（单次调用总超时 5s），超时的未完成项返回 ctx 错误。
 func (r *Registry) Check(ctx context.Context) map[string]error {
+	if r.cacheTTL > 0 {
+		r.cacheMu.Lock()
+		if time.Now().Before(r.cacheUntil) {
+			cached := cloneErrors(r.cacheResults)
+			r.cacheMu.Unlock()
+			return cached
+		}
+		r.cacheMu.Unlock()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -106,7 +129,21 @@ func (r *Registry) Check(ctx context.Context) map[string]error {
 			return results
 		}
 	}
+	if r.cacheTTL > 0 {
+		r.cacheMu.Lock()
+		r.cacheResults = cloneErrors(results)
+		r.cacheUntil = time.Now().Add(r.cacheTTL)
+		r.cacheMu.Unlock()
+	}
 	return results
+}
+
+func cloneErrors(src map[string]error) map[string]error {
+	dst := make(map[string]error, len(src))
+	for name, err := range src {
+		dst[name] = err
+	}
+	return dst
 }
 
 func checkHealth(ctx context.Context, checker Checker) (err error) {
