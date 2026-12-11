@@ -26,6 +26,8 @@ func TestDoctorFindsProductionRisks(t *testing.T) {
 func TestDoctorTLSMismatch(t *testing.T) {
 	cfg := config.Default()
 	cfg.HTTP.TLS.CertFile = "cert.pem"
+	cfg.GRPC.Enabled = true
+	cfg.GRPC.TLS.CertFile = "cert.pem"
 	findings := Doctor(cfg)
 	found := false
 	for _, finding := range findings {
@@ -35,5 +37,14 @@ func TestDoctorTLSMismatch(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected key_file error: %+v", findings)
+	}
+	grpcFound := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "grpc.tls") {
+			grpcFound = true
+		}
+	}
+	if !grpcFound {
+		t.Fatalf("expected grpc tls error: %+v", findings)
 	}
 }

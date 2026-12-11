@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor TLS 检查扩展**：HTTP/gRPC/Redis/Kafka 证书配对与 mTLS CA。
 - **`rapidgo doctor`**：检查生产配置风险（TLS/JWT/CORS/DB/MQ/限制）。
 - **生产上线检查清单**：配置/TLS/认证/限流/数据/存储/可观测性/演练。
 - **嵌套配置环境变量**：支持 `RAPIDGO_HTTP_TLS_*`、`RAPIDGO_MQ_KAFKA_SASL_*` 等。

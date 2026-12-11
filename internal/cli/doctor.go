@@ -39,6 +39,12 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.HTTP.TLS.RequireClientCert && cfg.HTTP.TLS.ClientCAFile == "" {
 		add("error", "require_client_cert 需要 client_ca_file")
 	}
+	if cfg.GRPC.Enabled && cfg.GRPC.TLS.CertFile != "" && cfg.GRPC.TLS.KeyFile == "" {
+		add("error", "grpc.tls.cert_file 已配置但 key_file 为空")
+	}
+	if cfg.GRPC.Enabled && cfg.GRPC.TLS.RequireClientCert && cfg.GRPC.TLS.ClientCAFile == "" {
+		add("error", "grpc require_client_cert 需要 client_ca_file")
+	}
 	if prod && len(cfg.HTTP.CORSAllowOrigins) == 0 {
 		add("warn", "生产 CORS 为空（反射任意 Origin），建议配置白名单")
 	}
@@ -65,6 +71,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.Redis.Enabled && prod && !cfg.Redis.TLS.Enabled {
 		add("warn", "生产 Redis 未启用 TLS")
 	}
+	if cfg.Redis.Enabled && cfg.Redis.TLS.CertFile != "" && cfg.Redis.TLS.KeyFile == "" {
+		add("error", "redis.tls.cert_file 已配置但 key_file 为空")
+	}
 	if cfg.MQ.Driver == "kafka" {
 		if len(cfg.MQ.Brokers) == 0 {
 			add("error", "mq.brokers 为空")
@@ -74,6 +83,9 @@ func Doctor(cfg *config.Config) []Finding {
 		}
 		if cfg.MQ.Kafka.SASL.Mechanism != "" && (cfg.MQ.Kafka.SASL.Username == "" || cfg.MQ.Kafka.SASL.Password == "") {
 			add("error", "Kafka SASL 缺少 username/password")
+		}
+		if cfg.MQ.Kafka.TLS.CertFile != "" && cfg.MQ.Kafka.TLS.KeyFile == "" {
+			add("error", "kafka.tls.cert_file 已配置但 key_file 为空")
 		}
 		if cfg.MQ.DeadLetterTopic == "" {
 			add("warn", "未配置 mq.dead_letter_topic")
