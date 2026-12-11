@@ -47,6 +47,8 @@
 [deploy/alert-rules.yml](../internal/scaffold/templates/project/deploy/alert-rules.yml.tmpl)，
 以项目名作为指标前缀；可按需扩展为完整规则。
 
+CI 会校验 `deploy/alert-rules.yml` 的分组、alert/expr、severity、annotations 以及括号平衡。
+
 ## 指标来源
 
 | 指标 | 说明 |
