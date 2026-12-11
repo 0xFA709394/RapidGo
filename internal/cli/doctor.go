@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -279,6 +280,14 @@ func Doctor(cfg *config.Config) []Finding {
 	}
 	if cfg.HTTP.MaxInflight == 0 {
 		add("warn", "http.max_inflight_requests 为 0（不限制），建议按容量设置")
+	}
+	if cfg.HTTP.Enabled && cfg.HTTP.MaxConns == 0 {
+		add("warn", "http.max_conns 为 0（不限制），建议按容量设置")
+	}
+	if cfg.Log.Output != "" && cfg.Log.Output != "stdout" && cfg.Log.Output != "stderr" {
+		if _, err := os.Stat(filepath.Dir(cfg.Log.Output)); err != nil {
+			add("warn", "log.output 目录不存在: "+filepath.Dir(cfg.Log.Output))
+		}
 	}
 	return out
 }

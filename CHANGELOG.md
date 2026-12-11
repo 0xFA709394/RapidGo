@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 检查 max_conns 与日志目录**。
 - **doctor 提示静态目录缺失**。
 - **doctor 检查 HTTP/gRPC 监听地址**。
 - **doctor 检查 Cron 时区**。

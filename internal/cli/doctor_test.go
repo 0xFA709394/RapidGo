@@ -408,3 +408,19 @@ func TestDoctorWarnsMissingStaticDir(t *testing.T) {
 		t.Fatalf("expected static_dir warning: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsMaxConns(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.Enabled = true
+	cfg.HTTP.MaxConns = 0
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "http.max_conns") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected max_conns warning: %+v", findings)
+	}
+}
