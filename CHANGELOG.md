@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **微信支付 API v3**：`wechatpay` 实现商户请求签名、JSAPI/Native 下单、订单查询/关闭、
+  JSAPI 前端调起参数签名、支付通知验签与 AES-256-GCM 资源解密，并校验微信支付
+  响应/通知签名与时间戳窗口。
 - **数据库读写分离**：`orm.ReadWrite` GORM 插件将 Query/Row 轮询路由到副本，
   写入与事务固定主库；支持 `WithPrimary` 强一致读取、`Ping` 健康检查与副本轮询。
 - **动态配置热更新**：`config.Dynamic` 支持 YAML/环境变量热重载、生产严格校验、
