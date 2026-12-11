@@ -357,3 +357,19 @@ func TestDoctorWarnsInsecureTLS(t *testing.T) {
 		t.Fatalf("expected insecure TLS warnings: %+v", findings)
 	}
 }
+
+func TestDoctorRejectsInvalidTimezone(t *testing.T) {
+	cfg := config.Default()
+	cfg.Cron.Enabled = true
+	cfg.Cron.Timezone = "Mars/Olympus"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "error" && strings.Contains(finding.Message, "cron.timezone") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected timezone error: %+v", findings)
+	}
+}

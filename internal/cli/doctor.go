@@ -258,6 +258,11 @@ func Doctor(cfg *config.Config) []Finding {
 			add("warn", "mq.retry_max_attempts <= 0，使用默认 5")
 		}
 	}
+	if cfg.Cron.Enabled && cfg.Cron.Timezone != "" {
+		if _, err := time.LoadLocation(cfg.Cron.Timezone); err != nil {
+			add("error", "cron.timezone 无效: "+cfg.Cron.Timezone)
+		}
+	}
 	if cfg.HTTP.MaxBodyBytes == 0 {
 		add("warn", "http.max_body_bytes 为 0（不限制），建议设置上限")
 	}
