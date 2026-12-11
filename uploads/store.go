@@ -66,6 +66,20 @@ func (s *MemorySessionStore) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// List 返回全部会话副本，供 Manager.Cleanup 使用。
+func (s *MemorySessionStore) List(ctx context.Context) ([]Session, error) {
+	if err := ctxErr(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Session, 0, len(s.sessions))
+	for _, session := range s.sessions {
+		out = append(out, cloneSession(session))
+	}
+	return out, nil
+}
+
 // Len 返回会话数量。
 func (s *MemorySessionStore) Len() int {
 	s.mu.Lock()

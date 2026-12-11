@@ -58,16 +58,16 @@ type CreateRequest struct {
 
 // Session 是上传会话内部状态。
 type Session struct {
-	ID          string
-	Key         string
-	Filename    string
-	Size        int64
-	ChunkSize   int64
-	TotalChunks int
-	Received    map[int]int64
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	SHA256      string
+	ID          string        `json:"id"`
+	Key         string        `json:"key"`
+	Filename    string        `json:"filename,omitempty"`
+	Size        int64         `json:"size"`
+	ChunkSize   int64         `json:"chunk_size"`
+	TotalChunks int           `json:"total_chunks"`
+	Received    map[int]int64 `json:"received"`
+	CreatedAt   time.Time     `json:"created_at"`
+	ExpiresAt   time.Time     `json:"expires_at"`
+	SHA256      string        `json:"sha256,omitempty"`
 }
 
 // View 是返回给客户端的安全快照。
@@ -392,6 +392,36 @@ func (m *Manager) Abort(ctx context.Context, id string) error {
 	}
 	m.cleanup(ctx, session)
 	return nil
+}
+
+// SessionLister 是可选接口，供定期清理任务枚举会话。
+type SessionLister interface {
+	List(ctx context.Context) ([]Session, error)
+}
+
+// Cleanup 删除已过期会话与临时分片，返回清理数量。
+// 会话存储需实现 SessionLister（MemorySessionStore/RedisSessionStore 均支持）。
+func (m *Manager) Cleanup(ctx context.Context) (int, error) {
+	lister, ok := m.sessions.(SessionLister)
+	if !ok {
+		return 0, errors.New("uploads: session store does not support listing")
+	}
+	sessions, err := lister.List(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("uploads: list sessions: %w", err)
+	}
+	now := m.now()
+	cleaned := 0
+	for _, session := range sessions {
+		if now.Before(session.ExpiresAt) {
+			continue
+		}
+		unlock := m.lock(session.ID)
+		m.cleanup(ctx, session)
+		unlock()
+		cleaned++
+	}
+	return cleaned, nil
 }
 
 func (m *Manager) get(ctx context.Context, id string) (Session, error) {

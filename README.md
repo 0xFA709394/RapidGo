@@ -26,7 +26,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   静态密钥轮换与 Redis nonce 存储，提供验证中间件与客户端 Signer。
   详见 [docs/signature.md](docs/signature.md)。
 - **大文件分片上传**：创建会话、乱序/并发分片、断点续传查询、SHA256 校验、
-  合并落库、取消与过期清理，最终写入 `storage.Store`。详见 [docs/uploads.md](docs/uploads.md)。
+  合并落库、取消与过期清理，最终写入 `storage.Store`；支持 Redis 会话存储与
+  定期清理任务。详见 [docs/uploads.md](docs/uploads.md)。
 - **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
   前缀游标列表、路径穿越防护、公开 URL 和私有对象限时签名 URL；新增 S3/MinIO/OSS
   兼容驱动，支持 SigV4 签名、ListObjectsV2 与预签名下载 URL。详见
@@ -209,7 +210,7 @@ orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate
 cache/                Redis 组件（KV/JSON、Cache-Aside、分布式锁）
 idempotency/          HTTP 幂等存储（memory / Redis）
 storage/              对象存储接口与安全本地驱动
-uploads/              大文件分片上传 / 断点续传 / 合并落库
+uploads/              大文件分片上传 / 断点续传 / Redis 会话 / 清理任务
 signature/            开放 API HMAC 请求签名 / 防重放
 storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出

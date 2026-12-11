@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **上传会话 Redis 存储与清理任务**：`uploads.RedisSessionStore` 共享上传会话元数据，
+  `uploads.Janitor` 定期清理过期会话与临时分片，`Manager.Cleanup` 支持手动清理。
 - **Redis Streams 消息总线**：`mq.NewRedisBus` 支持广播/消费组、并发消费、XACK、
   pending 消息 XAUTOCLAIM 重投、MAXLEN 近似裁剪、消息 ID 与健康检查，复用现有 Redis 客户端。
 - **开放 API 请求签名**：`signature` 实现 HMAC-SHA256 请求签名、时间戳窗口、

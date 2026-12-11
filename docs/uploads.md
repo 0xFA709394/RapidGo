@@ -89,13 +89,27 @@ POST /api/uploads/{id}/complete
 
 ## 多实例与清理
 
-- 默认会话存储在进程内，分片在本地临时目录：仅适合单实例；
-- 多实例可将 `SessionStore` 替换为共享实现（如 Redis），并让 `TempDir` 指向共享存储；
-  跨实例并发写同一会话仍需外部协调；
-- TTL 在访问会话时惰性检查，过期后删除会话与临时目录；长期无人访问的临时文件需要
-  定时清理任务兜底；
+默认会话存储在进程内、分片在本地临时目录，仅适合单实例。多实例可组合：
+
+```go
+sessions := uploads.NewRedisSessionStore(redisClient, "uploads:session:")
+manager, err := uploads.New(uploads.Options{
+    Store:     files,
+    Sessions:  sessions,
+    TempDir:   "/shared/uploads-tmp", // 所有实例共享的临时目录（NFS/共享卷）
+})
+janitor, err := uploads.NewJanitor(manager, 10*time.Minute, log)
+app.Register(janitor)
+```
+
+- `RedisSessionStore` 共享会话元数据；分片仍需共享临时目录或改用对象存储分片方案；
+- 同一会话的跨实例并发分片写入仍依赖共享文件系统/外部锁，默认的进程内分片锁只保护
+  单实例；
+- `Janitor` 定期枚举会话，删除过期会话与临时目录（`Cleanup`）；TTL 仍会在访问时
+  惰性检查；
 - 临时目录权限 0700，文件名只使用服务端生成的索引，不信任客户端文件名；
-- 最终对象 key 会做路径穿越/空段校验，文件名仅作为元数据。
+- 最终对象 key 会做路径穿越/空段校验，文件名仅作为元数据；
+- 多实例部署时给临时目录设置容量上限与独立清理任务，避免共享卷被填满。
 
 ## 安全建议
 
