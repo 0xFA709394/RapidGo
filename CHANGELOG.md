@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 检查 MQ 重试/并发配置**。
 - **doctor 检查 DB/Redis 容量与慢阈值**。
 - **doctor 检查 HTTP 超时/停机配置**。
 - **doctor 检查 JWT TTL**：过长/过短告警。

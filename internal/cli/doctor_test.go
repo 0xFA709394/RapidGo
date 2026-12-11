@@ -250,3 +250,24 @@ func TestDoctorWarnsDBSettings(t *testing.T) {
 		t.Fatalf("expected db/redis warnings: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsMQRetry(t *testing.T) {
+	cfg := config.Default()
+	cfg.MQ.Driver = "kafka"
+	cfg.MQ.Brokers = []string{"kafka:9092"}
+	cfg.MQ.ConsumerConcurrency = 0
+	cfg.MQ.RetryMaxAttempts = 0
+	findings := Doctor(cfg)
+	var retryWarn, concurrencyWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "retry_max_attempts") {
+			retryWarn = true
+		}
+		if strings.Contains(finding.Message, "consumer_concurrency") {
+			concurrencyWarn = true
+		}
+	}
+	if !retryWarn || !concurrencyWarn {
+		t.Fatalf("expected MQ warnings: %+v", findings)
+	}
+}

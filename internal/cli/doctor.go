@@ -231,6 +231,12 @@ func Doctor(cfg *config.Config) []Finding {
 		if cfg.MQ.DeadLetterTopic == "" {
 			add("warn", "未配置 mq.dead_letter_topic")
 		}
+		if cfg.MQ.ConsumerConcurrency <= 0 {
+			add("warn", "mq.consumer_concurrency <= 0，使用默认 1")
+		}
+		if cfg.MQ.RetryMaxAttempts <= 0 {
+			add("warn", "mq.retry_max_attempts <= 0，使用默认 5")
+		}
 	}
 	if cfg.HTTP.MaxBodyBytes == 0 {
 		add("warn", "http.max_body_bytes 为 0（不限制），建议设置上限")
