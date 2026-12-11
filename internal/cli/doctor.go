@@ -113,8 +113,14 @@ func Doctor(cfg *config.Config) []Finding {
 	}
 	if cfg.JWT.Secret == "" {
 		add("error", "jwt.secret 为空（生产环境必须配置）")
-	} else if len(cfg.JWT.Secret) < 32 {
-		add("warn", "jwt.secret 少于 32 字节，建议使用高熵密钥")
+	} else {
+		if len(cfg.JWT.Secret) < 32 {
+			add("warn", "jwt.secret 少于 32 字节，建议使用高熵密钥")
+		}
+		switch strings.ToLower(cfg.JWT.Secret) {
+		case "secret", "changeme", "password", "rapidgo", "123456":
+			add("error", "jwt.secret 使用了常见弱值")
+		}
 	}
 	if cfg.JWT.Issuer == "" {
 		add("warn", "jwt.issuer 为空，建议设置以便审计")

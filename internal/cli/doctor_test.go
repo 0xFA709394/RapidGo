@@ -441,3 +441,18 @@ func TestDoctorWarnsGRPCReflection(t *testing.T) {
 		t.Fatalf("expected reflection warning: %+v", findings)
 	}
 }
+
+func TestDoctorRejectsCommonJWTSecret(t *testing.T) {
+	cfg := config.Default()
+	cfg.JWT.Secret = "secret"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "error" && strings.Contains(finding.Message, "常见弱值") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected weak secret error: %+v", findings)
+	}
+}
