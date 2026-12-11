@@ -57,6 +57,10 @@ redis:
   addr: "127.0.0.1:6379"
   password: ""
   db: 0
+  pool_size: 10
+  dial_timeout: 5s
+  read_timeout: 5s
+  write_timeout: 5s
 ```
 
 也可在代码中选择：
@@ -85,6 +89,7 @@ client := redisx.NewClient(redisx.Options{
 
 - 仅实现 RESP2，无 Redis Cluster/Sentinel/Redis 7 PubSub sharding；
 - 当前命令面按框架使用逐步扩展，不是完整 Redis 客户端；
-- 连接池为固定容量 channel，无空闲健康检查/自动剔除；
+- 连接池为固定容量 channel，`pool_size` 同时限制活跃连接总数与空闲连接数；
+- 无空闲连接健康检查/自动剔除；命令失败会关闭该连接，下次重新拨号；
 - TLS 尚未接入；
 - 生产使用前应对目标命令与故障恢复做压测。

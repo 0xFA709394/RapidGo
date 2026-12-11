@@ -138,3 +138,19 @@ func TestValidateDBPool(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateRedisPoolTimeouts(t *testing.T) {
+	cfg := devConfig()
+	cfg.Redis.Enabled = true
+	cfg.Redis.PoolSize = -1
+	cfg.Redis.ReadTimeout = -time.Second
+	err := cfg.Validate(false)
+	if err == nil {
+		t.Fatal("negative redis pool/timeouts should fail")
+	}
+	for _, want := range []string{"pool_size", "timeout"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error missing %q: %v", want, err)
+		}
+	}
+}

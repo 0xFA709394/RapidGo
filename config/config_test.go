@@ -144,3 +144,11 @@ func TestDBPoolDefaults(t *testing.T) {
 		t.Fatalf("lifetime defaults = %v/%v", cfg.DB.ConnMaxLifetime, cfg.DB.ConnMaxIdleTime)
 	}
 }
+
+func TestRedisPoolDefaults(t *testing.T) {
+	cfg := Default()
+	if cfg.Redis.PoolSize != 10 || cfg.Redis.DialTimeout != 5*time.Second ||
+		cfg.Redis.ReadTimeout != 5*time.Second || cfg.Redis.WriteTimeout != 5*time.Second {
+		t.Fatalf("redis defaults = %+v", cfg.Redis)
+	}
+}

@@ -45,6 +45,7 @@ type Client struct {
 	opts    Options
 	mu      sync.Mutex
 	pool    chan *connection
+	sem     chan struct{}
 	goRedis *goredis.Client
 }
 
@@ -73,7 +74,7 @@ func NewClient(opts Options) *Client {
 	if opts.Driver == "" || opts.Driver == "native" {
 		opts.Driver = DriverNative
 	}
-	client := &Client{opts: opts, pool: make(chan *connection, opts.PoolSize)}
+	client := &Client{opts: opts, pool: make(chan *connection, opts.PoolSize), sem: make(chan struct{}, opts.PoolSize)}
 	if opts.Driver == DriverGoRedis {
 		client.goRedis = goredis.NewClient(&goredis.Options{
 			Addr: opts.Addr, Password: opts.Password, DB: opts.DB,
@@ -423,6 +424,21 @@ func (c *Client) doNative(ctx context.Context, args ...any) *commandResult {
 }
 
 func (c *Client) acquire(ctx context.Context) (*connection, error) {
+	// sem 同时限制活跃连接总数，避免连接池被高并发无限放大。
+	select {
+	case c.sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	conn, err := c.acquireConn(ctx)
+	if err != nil {
+		<-c.sem
+		return nil, err
+	}
+	return conn, nil
+}
+
+func (c *Client) acquireConn(ctx context.Context) (*connection, error) {
 	select {
 	case conn := <-c.pool:
 		return conn, nil
@@ -473,6 +489,7 @@ func (c *Client) release(conn *connection, reusable bool) {
 	if conn == nil {
 		return
 	}
+	defer func() { <-c.sem }()
 	if !reusable {
 		_ = conn.conn.Close()
 		return

@@ -134,6 +134,9 @@ func (c *Config) Validate(strict bool) error {
 		default:
 			add("redis.driver %q 不合法（redisx|go-redis）", c.Redis.Driver)
 		}
+		if c.Redis.PoolSize < 0 || c.Redis.DialTimeout < 0 || c.Redis.ReadTimeout < 0 || c.Redis.WriteTimeout < 0 {
+			add("redis pool_size/timeout 不能为负数")
+		}
 	}
 
 	if c.MQ.Driver == "kafka" && len(c.MQ.Brokers) == 0 {
@@ -249,11 +252,15 @@ type DB struct {
 }
 
 type Redis struct {
-	Enabled  bool   `yaml:"enabled"`
-	Driver   string `yaml:"driver"` // redisx（默认）| go-redis
-	Addr     string `yaml:"addr"`
-	Password string `yaml:"password"`
-	DB       int    `yaml:"db"`
+	Enabled      bool          `yaml:"enabled"`
+	Driver       string        `yaml:"driver"` // redisx（默认）| go-redis
+	Addr         string        `yaml:"addr"`
+	Password     string        `yaml:"password"`
+	DB           int           `yaml:"db"`
+	PoolSize     int           `yaml:"pool_size"`     // 最多活跃连接数，默认 10
+	DialTimeout  time.Duration `yaml:"dial_timeout"`  // 默认 5s
+	ReadTimeout  time.Duration `yaml:"read_timeout"`  // 默认 5s
+	WriteTimeout time.Duration `yaml:"write_timeout"` // 默认 5s
 }
 
 type Cron struct {
@@ -320,7 +327,8 @@ func Default() *Config {
 			AutoMigrate:        true,
 			SlowQueryThreshold: 200 * time.Millisecond,
 		},
-		Redis: Redis{Enabled: false, Driver: "redisx", Addr: "127.0.0.1:6379"},
+		Redis: Redis{Enabled: false, Driver: "redisx", Addr: "127.0.0.1:6379", PoolSize: 10,
+			DialTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second},
 		Cron:  Cron{Enabled: false},
 		JWT:   JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
 		MQ:    MQ{Driver: "memory"},

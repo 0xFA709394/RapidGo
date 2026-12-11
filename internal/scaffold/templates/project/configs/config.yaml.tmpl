@@ -50,6 +50,10 @@ redis:
   enabled: false
   driver: redisx        # redisx（默认）| go-redis
   addr: "127.0.0.1:6379"
+  pool_size: 10
+  dial_timeout: 5s
+  read_timeout: 5s
+  write_timeout: 5s
 
 cron:
   enabled: true

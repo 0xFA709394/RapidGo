@@ -3,6 +3,8 @@ package redisx
 import (
 	"context"
 	"errors"
+	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -161,5 +163,68 @@ func TestGoRedisDriverTransactionAndStreams(t *testing.T) {
 	}
 	if err := client.XAck(ctx, "s", "g", streams[0].Messages[0].ID).Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConnectionPoolCapsActiveConnections(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lis.Close()
+	var mu sync.Mutex
+	var accepted []net.Conn
+	serverDone := make(chan struct{})
+	go func() {
+		defer close(serverDone)
+		for {
+			conn, err := lis.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			accepted = append(accepted, conn)
+			mu.Unlock()
+			// 不读取、不回复，让客户端命令阻塞。
+		}
+	}()
+	t.Cleanup(func() {
+		_ = lis.Close()
+		mu.Lock()
+		for _, conn := range accepted {
+			_ = conn.Close()
+		}
+		mu.Unlock()
+		<-serverDone
+	})
+
+	client := NewClient(Options{Addr: lis.Addr().String(), PoolSize: 1, ReadTimeout: 5 * time.Second})
+	t.Cleanup(func() { _ = client.Close() })
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- client.Get(context.Background(), "k").Err()
+	}()
+	time.Sleep(50 * time.Millisecond)
+
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := client.Get(ctx, "k").Err(); err == nil {
+		t.Fatal("second command should block on the capped pool")
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("second command was not blocked by pool cap: %s", elapsed)
+	}
+	client.Close()
+	lis.Close()
+	mu.Lock()
+	for _, conn := range accepted {
+		_ = conn.Close()
+	}
+	mu.Unlock()
+	select {
+	case <-firstDone:
+	case <-time.After(time.Second):
+		t.Fatal("first command did not return")
 	}
 }

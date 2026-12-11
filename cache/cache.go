@@ -36,10 +36,14 @@ func Open(cfg config.Redis, log *slog.Logger) (*Client, error) {
 	}
 	return &Client{
 		rdb: redisx.NewClient(redisx.Options{
-			Driver:   cfg.Driver,
-			Addr:     cfg.Addr,
-			Password: cfg.Password,
-			DB:       cfg.DB,
+			Driver:       cfg.Driver,
+			Addr:         cfg.Addr,
+			Password:     cfg.Password,
+			DB:           cfg.DB,
+			PoolSize:     cfg.PoolSize,
+			DialTimeout:  cfg.DialTimeout,
+			ReadTimeout:  cfg.ReadTimeout,
+			WriteTimeout: cfg.WriteTimeout,
 		}),
 		log: logx.Component(log, "cache"),
 	}, nil
