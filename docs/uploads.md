@@ -15,6 +15,7 @@ manager, err := uploads.New(uploads.Options{
     TTL:       24 * time.Hour,
     KeyPrefix: "uploads",             // 可选，最终对象 key 前缀
     Scanner:   scanner,               // 可选，落库前流式内容校验/病毒扫描
+    AllowedTypes: []string{"image/*", "application/pdf"}, // 可选 MIME 白名单
 })
 if err != nil {
     log.Fatal(err)
@@ -72,6 +73,18 @@ POST /api/uploads/{id}/complete
 
 服务端按序合并分片，校验总大小与可选 SHA256，再调用 `storage.Store.Put`。成功后删除
 会话与临时分片，返回对象 `key/size`。
+
+## MIME 白名单
+
+```go
+AllowedTypes: []string{"image/*", "application/pdf"}
+```
+
+- 读取合并后文件前 512 字节，使用 `http.DetectContentType` 判断；
+- 支持精确类型（`text/plain`）与类型通配（`image/*`）；
+- 不匹配返回 `uploads.ErrUnsupportedType`，不写入对象存储；
+- 检测基于内容而非扩展名/客户端 Content-Type，可被伪造，应配合内容扫描；
+- 白名单为空表示不限制。
 
 ## 内容扫描
 

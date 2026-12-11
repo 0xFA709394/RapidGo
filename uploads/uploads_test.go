@@ -383,3 +383,33 @@ func TestCompleteScannerAcceptsAndRewinds(t *testing.T) {
 		t.Fatalf("stored = %q %v", data, err)
 	}
 }
+
+func TestCompleteAllowedTypes(t *testing.T) {
+	manager, _, _ := setup(t, Options{ChunkSize: 4, AllowedTypes: []string{"text/plain"}})
+	ctx := context.Background()
+	view, err := manager.Create(ctx, CreateRequest{Size: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.UploadChunk(ctx, view.ID, 0, strings.NewReader("data")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Complete(ctx, view.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	rejecting, _, rejectingStore := setup(t, Options{ChunkSize: 4, AllowedTypes: []string{"image/*"}})
+	view, err = rejecting.Create(ctx, CreateRequest{Size: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rejecting.UploadChunk(ctx, view.ID, 0, strings.NewReader("data")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rejecting.Complete(ctx, view.ID); !errors.Is(err, ErrUnsupportedType) {
+		t.Fatalf("complete error = %v", err)
+	}
+	if _, _, err := rejectingStore.Get(ctx, view.Key); err == nil {
+		t.Fatal("rejected content must not be stored")
+	}
+}

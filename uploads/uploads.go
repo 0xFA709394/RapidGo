@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -23,15 +25,16 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("uploads: session not found")
-	ErrExpired        = errors.New("uploads: session expired")
-	ErrIncomplete     = errors.New("uploads: chunks incomplete")
-	ErrChunkSize      = errors.New("uploads: chunk size mismatch")
-	ErrChecksum       = errors.New("uploads: checksum mismatch")
-	ErrTooLarge       = errors.New("uploads: file too large")
-	ErrInvalidChunk   = errors.New("uploads: invalid chunk")
-	ErrInvalidRequest = errors.New("uploads: invalid upload request")
-	ErrScanFailed     = errors.New("uploads: content scan failed")
+	ErrNotFound        = errors.New("uploads: session not found")
+	ErrExpired         = errors.New("uploads: session expired")
+	ErrIncomplete      = errors.New("uploads: chunks incomplete")
+	ErrChunkSize       = errors.New("uploads: chunk size mismatch")
+	ErrChecksum        = errors.New("uploads: checksum mismatch")
+	ErrTooLarge        = errors.New("uploads: file too large")
+	ErrInvalidChunk    = errors.New("uploads: invalid chunk")
+	ErrInvalidRequest  = errors.New("uploads: invalid upload request")
+	ErrScanFailed      = errors.New("uploads: content scan failed")
+	ErrUnsupportedType = errors.New("uploads: unsupported content type")
 )
 
 // Scanner 在落库前检查完整文件内容；返回错误时 Complete 失败且不写入对象存储。
@@ -52,7 +55,8 @@ type Options struct {
 	TTL          time.Duration // 默认 24h
 	KeyPrefix    string        // 可选，拼接到最终对象 key 前
 	Now          func() time.Time
-	Scanner      Scanner // 可选，落库前内容校验/病毒扫描
+	Scanner      Scanner  // 可选，落库前内容校验/病毒扫描
+	AllowedTypes []string // 可选，允许的 MIME 类型（支持 image/*）
 }
 
 // CreateRequest 是创建上传会话参数。
@@ -132,18 +136,19 @@ type SessionStore interface {
 
 // Manager 上传管理器，可并发处理多个会话。
 type Manager struct {
-	store     storage.Store
-	sessions  SessionStore
-	tempDir   string
-	maxSize   int64
-	chunkSize int64
-	maxChunk  int64
-	maxChunks int
-	ttl       time.Duration
-	keyPrefix string
-	now       func() time.Time
-	scanner   Scanner
-	locks     [64]sync.Mutex
+	store        storage.Store
+	sessions     SessionStore
+	tempDir      string
+	maxSize      int64
+	chunkSize    int64
+	maxChunk     int64
+	maxChunks    int
+	ttl          time.Duration
+	keyPrefix    string
+	now          func() time.Time
+	scanner      Scanner
+	allowedTypes []string
+	locks        [64]sync.Mutex
 }
 
 // New 创建上传管理器。
@@ -183,17 +188,18 @@ func New(opts Options) (*Manager, error) {
 		return nil, fmt.Errorf("uploads: create temp dir: %w", err)
 	}
 	return &Manager{
-		store:     opts.Store,
-		sessions:  opts.Sessions,
-		tempDir:   opts.TempDir,
-		maxSize:   opts.MaxSize,
-		chunkSize: opts.ChunkSize,
-		maxChunk:  opts.MaxChunkSize,
-		maxChunks: opts.MaxChunks,
-		ttl:       opts.TTL,
-		keyPrefix: opts.KeyPrefix,
-		now:       opts.Now,
-		scanner:   opts.Scanner,
+		store:        opts.Store,
+		sessions:     opts.Sessions,
+		tempDir:      opts.TempDir,
+		maxSize:      opts.MaxSize,
+		chunkSize:    opts.ChunkSize,
+		maxChunk:     opts.MaxChunkSize,
+		maxChunks:    opts.MaxChunks,
+		ttl:          opts.TTL,
+		keyPrefix:    opts.KeyPrefix,
+		now:          opts.Now,
+		scanner:      opts.Scanner,
+		allowedTypes: normalizeTypes(opts.AllowedTypes),
 	}, nil
 }
 
@@ -350,18 +356,38 @@ func (m *Manager) Complete(ctx context.Context, id string) (storage.Object, erro
 		files = append(files, file)
 		readers = append(readers, file)
 	}
-	if m.scanner != nil {
-		if err := m.scanner.Scan(ctx, io.MultiReader(readers...)); err != nil {
-			return storage.Object{}, fmt.Errorf("%w: %v", ErrScanFailed, err)
-		}
+	rewind := func() error {
 		for _, file := range files {
 			if _, err := file.Seek(0, io.SeekStart); err != nil {
-				return storage.Object{}, fmt.Errorf("uploads: rewind chunk: %w", err)
+				return fmt.Errorf("uploads: rewind chunk: %w", err)
 			}
 		}
 		readers = readers[:0]
 		for _, file := range files {
 			readers = append(readers, file)
+		}
+		return nil
+	}
+	if len(m.allowedTypes) > 0 {
+		var header [512]byte
+		n, err := io.ReadFull(io.MultiReader(readers...), header[:])
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+			return storage.Object{}, fmt.Errorf("uploads: read content type: %w", err)
+		}
+		contentType := http.DetectContentType(header[:n])
+		if err := rewind(); err != nil {
+			return storage.Object{}, err
+		}
+		if !contentTypeAllowed(contentType, m.allowedTypes) {
+			return storage.Object{}, fmt.Errorf("%w: %s", ErrUnsupportedType, contentType)
+		}
+	}
+	if m.scanner != nil {
+		if err := m.scanner.Scan(ctx, io.MultiReader(readers...)); err != nil {
+			return storage.Object{}, fmt.Errorf("%w: %v", ErrScanFailed, err)
+		}
+		if err := rewind(); err != nil {
+			return storage.Object{}, err
 		}
 	}
 	var hasher hash.Hash
@@ -469,6 +495,30 @@ func (m *Manager) get(ctx context.Context, id string) (Session, error) {
 func (m *Manager) cleanup(ctx context.Context, session Session) {
 	_ = os.RemoveAll(m.sessionDir(session.ID))
 	_ = m.sessions.Delete(ctx, session.ID)
+}
+
+func normalizeTypes(types []string) []string {
+	out := make([]string, 0, len(types))
+	for _, value := range types {
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func contentTypeAllowed(contentType string, allowed []string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		mediaType = strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	}
+	for _, candidate := range allowed {
+		if candidate == mediaType || (strings.HasSuffix(candidate, "/*") && strings.HasPrefix(mediaType, strings.TrimSuffix(candidate, "*"))) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Manager) chunkLength(session Session, index int) int64 {
