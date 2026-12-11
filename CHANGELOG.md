@@ -11,6 +11,7 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **批量归档校验**：`audit.VerifyArchives` 按前缀分页校验全部 NDJSON 与 sidecar。
 - **归档校验**：新增 `audit.VerifyArchive`，流式校验 NDJSON 与 `.sha256` sidecar。
 - **Redis Streams 积压查询**：`RedisBus.Backlog` 支持 group pending / stream 长度，
   便于接入健康检查和运维指标。

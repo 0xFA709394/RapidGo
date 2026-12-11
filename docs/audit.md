@@ -163,3 +163,12 @@ if err := audit.VerifyArchive(ctx, objects, "audit/20261212T005000.000000000-1-1
 ```
 
 `VerifyArchive` 流式计算 SHA-256，与 `.sha256` sidecar 比对；数据被篡改或缺 sidecar 时返回错误。
+
+批量校验：
+
+```go
+count, err := audit.VerifyArchives(ctx, objects, "audit/")
+```
+
+要求目标实现 `storage.Lister`（Local/S3 均支持），按前缀分页遍历数据对象并跳过
+`.sha256` sidecar；适合定时巡检。

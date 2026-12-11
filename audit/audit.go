@@ -266,6 +266,41 @@ func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix st
 	}
 }
 
+// VerifyArchives 校验 prefix 下全部 NDJSON 归档及其 sidecar，返回校验对象数。
+func VerifyArchives(ctx context.Context, target storage.Store, prefix string) (int, error) {
+	lister, ok := target.(storage.Lister)
+	if !ok {
+		return 0, errors.New("audit: archive target does not support listing")
+	}
+	if prefix == "" {
+		prefix = "audit/"
+	}
+	if !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	after := ""
+	verified := 0
+	for {
+		objects, err := lister.List(ctx, storage.ListOptions{Prefix: prefix, After: after, Limit: 1000})
+		if err != nil {
+			return verified, fmt.Errorf("audit: list archives: %w", err)
+		}
+		if len(objects) == 0 {
+			return verified, nil
+		}
+		for _, object := range objects {
+			after = object.Key
+			if strings.HasSuffix(object.Key, ".sha256") {
+				continue
+			}
+			if err := VerifyArchive(ctx, target, object.Key); err != nil {
+				return verified, err
+			}
+			verified++
+		}
+	}
+}
+
 // VerifyArchive 校验归档对象与其 .sha256 sidecar 是否一致。
 func VerifyArchive(ctx context.Context, target storage.Store, key string) error {
 	if target == nil {
