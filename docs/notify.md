@@ -99,6 +99,23 @@ if errors.As(err, &httpErr) {
 }
 ```
 
+## 指标
+
+```go
+sender, _ := notify.NewSlack(notify.SlackConfig{
+    WebhookURL: url,
+    Metrics:    metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_notify_deliveries_total{provider="slack",result="ok"} 100
+app_notify_deliveries_total{provider="slack",result="error"} 1
+app_notify_duration_seconds_count{provider="slack"} 101
+```
+
+provider 取值：`slack`、`telegram`、`discord`、`wecom`、`dingtalk`。
+
 ## SSRF 防护
 
 如果通知 URL（例如租户自定义 Slack/企业微信 webhook）可能来自用户输入：

@@ -75,6 +75,8 @@ type Metrics struct {
 	WebhookDeliveries    *CounterVec
 	WebhookDuration      *HistogramVec
 	WebhookAttempts      *HistogramVec
+	NotifyDeliveries     *CounterVec
+	NotifyDuration       *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -151,6 +153,8 @@ func New(namespace string) *Metrics {
 	m.WebhookDeliveries = NewCounterVec(namespace+"_webhook_deliveries_total", "Webhook deliveries by result.", "result")
 	m.WebhookDuration = NewHistogramVec(namespace+"_webhook_delivery_duration_seconds", "Webhook delivery latency.", DefBuckets)
 	m.WebhookAttempts = NewHistogramVec(namespace+"_webhook_attempts", "Webhook delivery attempts.", []float64{1, 2, 3, 5})
+	m.NotifyDeliveries = NewCounterVec(namespace+"_notify_deliveries_total", "Notify channel deliveries by provider and result.", "provider", "result")
+	m.NotifyDuration = NewHistogramVec(namespace+"_notify_duration_seconds", "Notify channel delivery latency by provider.", DefBuckets, "provider")
 	return m
 }
 
@@ -281,6 +285,23 @@ func (m *Metrics) RecordOutboxAttempts(attempts int) {
 func (m *Metrics) RecordOutboxLeaseConflict() {
 	if m != nil && m.OutboxLeaseConflicts != nil {
 		m.OutboxLeaseConflicts.Inc()
+	}
+}
+
+// RecordNotify 记录一次通知渠道投递结果与耗时。
+func (m *Metrics) RecordNotify(provider string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.NotifyDeliveries != nil {
+		m.NotifyDeliveries.WithLabelValues(provider, result).Inc()
+	}
+	if m.NotifyDuration != nil {
+		m.NotifyDuration.WithLabelValues(provider).Observe(d.Seconds())
 	}
 }
 
@@ -534,6 +555,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.WebhookDeliveries.write(buf)
 	m.WebhookDuration.write(buf)
 	m.WebhookAttempts.write(buf)
+	m.NotifyDeliveries.write(buf)
+	m.NotifyDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

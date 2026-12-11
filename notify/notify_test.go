@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func TestSlack(t *testing.T) {
@@ -243,5 +245,27 @@ func TestNotifyBlockedCallback(t *testing.T) {
 	}
 	if host != "127.0.0.1" || reason != "private_address" {
 		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}
+
+func TestNotifyMetrics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewSlack(SlackConfig{WebhookURL: srv.URL, Metrics: registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), Message{Text: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_notify_deliveries_total{provider="slack",result="ok"} 1`) ||
+		!strings.Contains(body, `test_notify_duration_seconds_count{provider="slack"} 1`) {
+		t.Fatalf("notify metrics missing:\n%s", body)
 	}
 }

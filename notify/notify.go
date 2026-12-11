@@ -16,6 +16,7 @@ import (
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 	"github.com/rapidgo/rapidgo/internal/retryafter"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Message 是通知内容。Markdown 非空时优先使用 Markdown（各渠道支持程度不同）。
@@ -62,9 +63,10 @@ type httpOptions struct {
 	client  *http.Client
 	retries int
 	backoff time.Duration
+	metrics *metrics.Metrics
 }
 
-func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool, allowedHosts []string, onBlocked func(string, string)) (httpOptions, error) {
+func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool, allowedHosts []string, onBlocked func(string, string), registry *metrics.Metrics) (httpOptions, error) {
 	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: blockPrivateNetworks, AllowedHosts: allowedHosts}).Validate(); err != nil {
 		return httpOptions{}, err
 	}
@@ -90,10 +92,12 @@ func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, bac
 		}
 		client = &http.Client{Timeout: timeout, Transport: transport}
 	}
-	return httpOptions{client: client, retries: retries, backoff: backoff}, nil
+	return httpOptions{client: client, retries: retries, backoff: backoff, metrics: registry}, nil
 }
 
-func postJSON(ctx context.Context, provider, target string, opts httpOptions, headers map[string]string, payload any) error {
+func postJSON(ctx context.Context, provider, target string, opts httpOptions, headers map[string]string, payload any) (err error) {
+	started := time.Now()
+	defer func() { opts.metrics.RecordNotify(provider, time.Since(started), err) }()
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("notify: marshal %s payload: %w", provider, err)
