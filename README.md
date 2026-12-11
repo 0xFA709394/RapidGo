@@ -41,6 +41,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/oauth2.md](docs/oauth2.md)。
 - **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
   百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
+- **分布式 ID**：Snowflake（41 位时间 + 10 位节点 + 12 位序列、时钟回拨保护）、
+  ULID（时间有序 26 位字符串）、加密随机短 ID。详见 [docs/idgen.md](docs/idgen.md)。
 - **图形验证码**：服务端生成随机字符 PNG，答案仅存服务端并一次性消费；大小写/空白宽容、
   过期与错误区分、内存/Redis 存储、可配置尺寸/字符集/干扰强度，适合登录与敏感操作。
   详见 [docs/captcha.md](docs/captcha.md)。
@@ -152,6 +154,7 @@ auth/                 统一 JWT 身份、Principal 与角色权限策略
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
 featureflag/          特性开关、用户/租户灰度与配置热加载
+idgen/                Snowflake / ULID / 随机短 ID
 webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）

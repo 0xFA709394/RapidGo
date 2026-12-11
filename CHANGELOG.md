@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **分布式 ID**：`idgen` 提供 Snowflake（节点/序列/时钟回拨保护/时间戳耗尽检测）、
+  时间有序 ULID（Crockford Base32、解析与别名兼容）和基于 crypto/rand 的随机短 ID。
 - **出站 Webhook**：`webhook.Sender` 支持签名投递（事件 ID、时间戳、HMAC-SHA256）、
   JSON/原始 Body、可配置 Header 与签名头名、5xx/429/网络错误指数退避重试、4xx 拒绝分类
   与 `DeliveryError` 诊断；与入站 `webhook.HMAC` 签名规则一致。
