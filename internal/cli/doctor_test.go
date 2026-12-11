@@ -1,10 +1,18 @@
 package cli
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rapidgo/rapidgo/config"
 )
@@ -98,5 +106,52 @@ func TestDoctorRejectsInvalidCert(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected invalid cert error: %+v", findings)
+	}
+}
+
+func writeSelfSigned(t *testing.T, certPath, keyPath string, notAfter time.Time) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "localhost"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: notAfter,
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDoctorRejectsExpiredCert(t *testing.T) {
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	writeSelfSigned(t, certPath, keyPath, time.Now().Add(-time.Minute))
+	cfg := config.Default()
+	cfg.HTTP.TLS.CertFile = certPath
+	cfg.HTTP.TLS.KeyFile = keyPath
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "证书已过期") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected expired cert error: %+v", findings)
 	}
 }

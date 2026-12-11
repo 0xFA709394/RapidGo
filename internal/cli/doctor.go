@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/rapidgo/rapidgo/config"
 )
@@ -33,8 +34,28 @@ func Doctor(cfg *config.Config) []Finding {
 		if certPath == "" || keyPath == "" {
 			return
 		}
-		if _, err := tls.LoadX509KeyPair(certPath, keyPath); err != nil {
+		pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+		if err != nil {
 			add("error", label+" 证书/私钥无法加载: "+err.Error())
+			return
+		}
+		if len(pair.Certificate) == 0 {
+			add("error", label+" 证书链为空")
+			return
+		}
+		leaf, err := x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			add("error", label+" 证书无法解析: "+err.Error())
+			return
+		}
+		now := time.Now()
+		if now.After(leaf.NotAfter) {
+			add("error", label+" 证书已过期: "+leaf.NotAfter.Format(time.RFC3339))
+		} else if leaf.NotAfter.Sub(now) < 30*24*time.Hour {
+			add("warn", label+" 证书将在 30 天内过期: "+leaf.NotAfter.Format(time.RFC3339))
+		}
+		if now.Before(leaf.NotBefore) {
+			add("error", label+" 证书尚未生效: "+leaf.NotBefore.Format(time.RFC3339))
 		}
 	}
 	checkCA := func(label, path string) {
