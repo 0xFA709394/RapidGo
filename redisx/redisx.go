@@ -5,6 +5,7 @@ package redisx
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +33,7 @@ type Options struct {
 	WriteTimeout      time.Duration
 	PoolSize          int
 	IdleCheckInterval time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
+	TLSConfig         *tls.Config   // 非空时启用 TLS（含证书/最低版本）
 }
 
 const (
@@ -82,6 +84,7 @@ func NewClient(opts Options) *Client {
 			Addr: opts.Addr, Password: opts.Password, DB: opts.DB,
 			DialTimeout: opts.DialTimeout, ReadTimeout: opts.ReadTimeout,
 			WriteTimeout: opts.WriteTimeout, PoolSize: opts.PoolSize, Protocol: 2,
+			TLSConfig: opts.TLSConfig,
 		})
 	}
 	return client
@@ -453,7 +456,14 @@ func (c *Client) acquireConn(ctx context.Context) (*connection, error) {
 	default:
 	}
 	dialer := net.Dialer{Timeout: c.opts.DialTimeout}
-	netConn, err := dialer.DialContext(ctx, "tcp", c.opts.Addr)
+	var netConn net.Conn
+	var err error
+	if c.opts.TLSConfig != nil {
+		tlsDialer := tls.Dialer{NetDialer: &dialer, Config: c.opts.TLSConfig}
+		netConn, err = tlsDialer.DialContext(ctx, "tcp", c.opts.Addr)
+	} else {
+		netConn, err = dialer.DialContext(ctx, "tcp", c.opts.Addr)
+	}
 	if err != nil {
 		return nil, err
 	}

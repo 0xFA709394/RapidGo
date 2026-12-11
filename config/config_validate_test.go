@@ -176,3 +176,19 @@ func TestValidateMQConsumerConfig(t *testing.T) {
 		t.Fatalf("negative mq consumer config error = %v", err)
 	}
 }
+
+func TestValidateRedisTLS(t *testing.T) {
+	cfg := devConfig()
+	cfg.Redis.Enabled = true
+	cfg.Redis.TLS.CertFile = "/tmp/client.pem"
+	err := cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "redis.tls") {
+		t.Fatalf("partial redis tls error = %v", err)
+	}
+	cfg.Redis.TLS.KeyFile = "/tmp/client.key"
+	cfg.Redis.TLS.MinVersion = "1.1"
+	err = cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "min_version") {
+		t.Fatalf("invalid redis tls min version error = %v", err)
+	}
+}

@@ -82,6 +82,26 @@ client := redisx.NewClient(redisx.Options{
 `cache.Open` 会读取 `config.Redis.Driver`；`auth`/`mq` 等接收 `*redisx.Client` 的构造器
 按传入客户端实际使用的驱动运行。
 
+## TLS
+
+```yaml
+redis:
+  tls:
+    enabled: true
+    ca_file: "/etc/redis/ca.pem"
+    cert_file: "/etc/redis/client.pem"
+    key_file: "/etc/redis/client-key.pem"
+    server_name: "redis.internal"
+    min_version: "1.2" # 默认
+```
+
+- 支持服务端 TLS、可选客户端证书（mTLS）；
+- `ca_file` 为空时使用系统根证书；
+- `cert_file` 与 `key_file` 必须同时配置；
+- `min_version` 仅 1.2/1.3；
+- 内置 `redisx` 与 `go-redis` 驱动均使用该配置；
+- `insecure_skip_verify` 仅用于测试，生产禁止。
+
 ## 完整迁移
 
 `auth` 与 `mq` 已完成迁移，默认使用内置 `redisx`；`go-redis` 仅作为可选驱动保留。

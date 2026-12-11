@@ -146,6 +146,14 @@ func (c *Config) Validate(strict bool) error {
 		if c.Redis.PoolSize < 0 || c.Redis.DialTimeout < 0 || c.Redis.ReadTimeout < 0 || c.Redis.WriteTimeout < 0 || c.Redis.IdleCheckInterval < 0 {
 			add("redis pool_size/timeout 不能为负数")
 		}
+		if (c.Redis.TLS.CertFile == "") != (c.Redis.TLS.KeyFile == "") {
+			add("redis.tls: cert_file 与 key_file 必须同时配置")
+		}
+		switch c.Redis.TLS.MinVersion {
+		case "", "1.2", "1.3":
+		default:
+			add("redis.tls.min_version %q 不合法（1.2|1.3）", c.Redis.TLS.MinVersion)
+		}
 	}
 
 	if c.MQ.Driver == "kafka" && len(c.MQ.Brokers) == 0 {
@@ -281,6 +289,18 @@ type Redis struct {
 	ReadTimeout       time.Duration `yaml:"read_timeout"`        // 默认 5s
 	WriteTimeout      time.Duration `yaml:"write_timeout"`       // 默认 5s
 	IdleCheckInterval time.Duration `yaml:"idle_check_interval"` // 空闲连接复用前 PING，默认 30s；0=关闭
+	TLS               RedisTLS      `yaml:"tls"`
+}
+
+// RedisTLS 配置 Redis 客户端 TLS。
+type RedisTLS struct {
+	Enabled            bool   `yaml:"enabled"`
+	CAFile             string `yaml:"ca_file"`
+	CertFile           string `yaml:"cert_file"`
+	KeyFile            string `yaml:"key_file"`
+	ServerName         string `yaml:"server_name"`
+	InsecureSkipVerify bool   `yaml:"insecure_skip_verify"`
+	MinVersion         string `yaml:"min_version"` // 1.2（默认）|1.3
 }
 
 type Cron struct {

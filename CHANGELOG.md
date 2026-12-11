@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **Redis TLS/mTLS**：`redis.tls` 支持 CA、客户端证书、ServerName、最低 TLS 1.2/1.3，
+  内置 redisx 与 go-redis 驱动均生效。
 - **下游连接复用指标**：`http_client_connections_total{client,state}` 区分
   `new`/`reused`，用于评估连接池和 keep-alive 效果。
 - **告警规则示例**：新增 `deploy/alert-rules.yml` 与
