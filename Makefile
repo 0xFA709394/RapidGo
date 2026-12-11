@@ -1,6 +1,6 @@
 BIN := bin/rapidgo
 
-.PHONY: build test race vet lint fmt bench demo clean
+.PHONY: build test race vet lint fmt bench demo clean vuln sec
 
 build:
 	go build -o $(BIN) ./cmd/rapidgo
@@ -16,6 +16,12 @@ vet:
 
 lint:
 	golangci-lint run
+
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+sec:
+	go run github.com/securego/gosec/v2/cmd/gosec@latest -severity=high -confidence=high -exclude-dir=demo ./...
 
 fmt:
 	gofmt -w .
