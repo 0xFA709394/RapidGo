@@ -147,6 +147,7 @@ func TestValidateRedisPoolTimeouts(t *testing.T) {
 	cfg.Redis.Enabled = true
 	cfg.Redis.PoolSize = -1
 	cfg.Redis.ReadTimeout = -time.Second
+	cfg.Redis.IdleCheckInterval = -time.Second
 	err := cfg.Validate(false)
 	if err == nil {
 		t.Fatal("negative redis pool/timeouts should fail")

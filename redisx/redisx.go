@@ -23,14 +23,15 @@ var Nil = errors.New("redisx: nil")
 
 // Options 配置客户端。
 type Options struct {
-	Addr         string
-	Password     string
-	DB           int
-	Driver       string // redisx（默认）| go-redis
-	DialTimeout  time.Duration
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
-	PoolSize     int
+	Addr              string
+	Password          string
+	DB                int
+	Driver            string // redisx（默认）| go-redis
+	DialTimeout       time.Duration
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	PoolSize          int
+	IdleCheckInterval time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
 }
 
 const (
@@ -50,8 +51,9 @@ type Client struct {
 }
 
 type connection struct {
-	conn net.Conn
-	rw   *bufio.ReadWriter
+	conn     net.Conn
+	rw       *bufio.ReadWriter
+	lastUsed time.Time
 }
 
 // NewClient 创建客户端（首次命令时建立连接）。
@@ -441,7 +443,13 @@ func (c *Client) acquire(ctx context.Context) (*connection, error) {
 func (c *Client) acquireConn(ctx context.Context) (*connection, error) {
 	select {
 	case conn := <-c.pool:
-		return conn, nil
+		if c.opts.IdleCheckInterval <= 0 || time.Since(conn.lastUsed) < c.opts.IdleCheckInterval {
+			return conn, nil
+		}
+		if err := c.checkIdle(ctx, conn); err == nil {
+			return conn, nil
+		}
+		_ = conn.conn.Close()
 	default:
 	}
 	dialer := net.Dialer{Timeout: c.opts.DialTimeout}
@@ -485,6 +493,17 @@ func (c *Client) auth(ctx context.Context, conn *connection) error {
 	return err
 }
 
+func (c *Client) checkIdle(ctx context.Context, conn *connection) error {
+	deadline := time.Now().Add(c.opts.ReadTimeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	_ = conn.conn.SetDeadline(deadline)
+	_, err := connCommand(ctx, conn, "PING")
+	_ = conn.conn.SetDeadline(time.Time{})
+	return err
+}
+
 func (c *Client) release(conn *connection, reusable bool) {
 	if conn == nil {
 		return
@@ -494,6 +513,7 @@ func (c *Client) release(conn *connection, reusable bool) {
 		_ = conn.conn.Close()
 		return
 	}
+	conn.lastUsed = time.Now()
 	_ = conn.conn.SetDeadline(time.Time{})
 	select {
 	case c.pool <- conn:

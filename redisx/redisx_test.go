@@ -228,3 +228,34 @@ func TestConnectionPoolCapsActiveConnections(t *testing.T) {
 		t.Fatal("first command did not return")
 	}
 }
+
+func TestIdleConnectionRevalidation(t *testing.T) {
+	first := miniredis.NewMiniRedis()
+	if err := first.StartAddr("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	addr := first.Addr()
+	client := NewClient(Options{Addr: addr, PoolSize: 1, IdleCheckInterval: 10 * time.Millisecond})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := context.Background()
+	if err := client.Set(ctx, "k", "v", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := client.Get(ctx, "k").Result(); err != nil || value != "v" {
+		t.Fatalf("first get = %q %v", value, err)
+	}
+	first.Close()
+
+	time.Sleep(20 * time.Millisecond)
+	second := miniredis.NewMiniRedis()
+	if err := second.StartAddr(addr); err != nil {
+		t.Fatalf("restart miniredis: %v", err)
+	}
+	t.Cleanup(func() { second.Close() })
+	if err := client.Set(ctx, "k", "v2", 0).Err(); err != nil {
+		t.Fatalf("write after restart = %v", err)
+	}
+	if value, err := client.Get(ctx, "k").Result(); err != nil || value != "v2" {
+		t.Fatalf("get after restart = %q %v", value, err)
+	}
+}

@@ -57,6 +57,7 @@ redis:
   dial_timeout: 5s
   read_timeout: 5s
   write_timeout: 5s
+  idle_check_interval: 30s # 空闲连接复用前 PING；0=关闭
 
 cron:
   enabled: true

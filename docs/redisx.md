@@ -61,6 +61,7 @@ redis:
   dial_timeout: 5s
   read_timeout: 5s
   write_timeout: 5s
+  idle_check_interval: 30s
 ```
 
 也可在代码中选择：
