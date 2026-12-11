@@ -48,7 +48,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   支持 token 交换、刷新与 userinfo 标准化，自定义 mapper 适配非标准提供商。
   详见 [docs/oauth2.md](docs/oauth2.md)。
 - **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
-  百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
+  百分比灰度、YAML/JSON 文件热加载、Redis 共享开关源与评估原因追踪。
+  详见 [docs/feature-flag.md](docs/feature-flag.md)。
 - **推送通知**：统一 `Sender` 抽象，内置 FCM HTTP v1、APNs HTTP/2 直连与
   Web Push（VAPID + aes128gcm）；支持 token/topic、通知与数据消息、高优先级/
   声音/角标、token 缓存与自动刷新。详见 [docs/push.md](docs/push.md) ·
@@ -198,7 +199,7 @@ errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
-featureflag/          特性开关、用户/租户灰度与配置热加载
+featureflag/          特性开关、用户/租户灰度、文件/Redis 热加载
 idgen/                Snowflake / ULID / 随机短 ID
 search/               搜索抽象与内存倒排索引（分词/BM25/过滤/分页）
 imagex/               图片解码限制 / 缩放 / 缩略图 / 裁剪 / 编码

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Redis 共享特性开关**：`featureflag.RedisSource` 轮询 Redis JSON 开关配置，
+  支持 SHA256 变更检测、失败保留旧配置、空数组清空、多实例共享与组件化启停。
 - **运行时诊断端点**：`diagnostics` 提供 Authorizer 保护的 pprof、expvar 与
   构建/运行时信息，支持 profile 时长上限和 pprof-only/expvar-only 构造。
 - **HTTP → gRPC Gateway**：`grpcx.Gateway` 将 HTTP/JSON 映射到 unary gRPC 方法，

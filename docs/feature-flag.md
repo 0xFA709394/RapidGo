@@ -135,3 +135,33 @@ func (h *Handler) Checkout(c *httpx.Ctx) error {
 - 总开关 `enabled: false` 是紧急止血手段，优先于白名单。
 - 开关 key 建议使用 `模块.功能` 形式（如 `checkout.v2`），最长 128 字节，不能含空白/控制字符。
 - 配置文件属于可信输入；不要让用户请求直接修改开关配置。
+
+## Redis 共享开关源
+
+多实例部署时，可把开关 JSON 放在 Redis，由 `featureflag.RedisSource` 轮询并原子替换：
+
+```go
+redisClient := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR")})
+source, err := featureflag.NewRedisSource(flags, redisClient, "config:feature-flags", 15*time.Second)
+if err != nil {
+    return err
+}
+app.Register(source) // Name: featureflag-redis
+```
+
+Redis value 支持与文件相同的结构：
+
+```json
+{"flags":[{"key":"checkout.v2","enabled":true,"percentage":20,"bucket_by":"user"}]}
+```
+
+或裸数组 `[{"key":"...","enabled":true}]`。行为：
+
+- Start 首次读取，失败则不启动；运行期读取/解析失败保留旧配置并在下个周期重试；
+- 内容 SHA256 未变化时跳过解析与替换；
+- key 不存在视为错误（避免误清空全部开关）；需要清空时写入 `{"flags":[]}`；
+- value 上限 8 MiB；只支持 JSON（文件源支持 YAML/JSON）；
+- 轮询是最终一致：修改后最多一个 interval 生效；多实例各自轮询同一 key；
+- 写入方应使用完整 JSON `SET`，不要发布半截内容；需要秒级推送可后续接 Redis Pub/Sub。
+
+Redis 中的开关同样属于可信配置，应限制写权限，不要允许普通用户直接修改。
