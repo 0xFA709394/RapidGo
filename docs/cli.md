@@ -46,4 +46,5 @@ cmd.Flags().Uint64Var(&count, "count", 1, "次数")
 - `rapidgo new` 生成的 `configs/config.yaml` 会通过框架 `config.Load` 校验；
 - CI 中会执行 `go mod tidy` + `go build ./...` 验证生成工程可编译（`-short` 可跳过）；
 - CI 还会启动生成的服务并轮询 `/healthz`，验证默认配置可运行；
-- 使用 openssl 自签证书时还会验证 HTTPS TLS 启动与 healthz。
+- 使用 openssl 自签证书时还会验证 HTTPS TLS 启动与 healthz；
+- 生成 mTLS 配置时会验证无客户端证书被拒绝、有证书可访问。
