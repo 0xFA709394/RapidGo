@@ -98,6 +98,7 @@ redis:
 - 支持服务端 TLS、可选客户端证书（mTLS）；
 - `ca_file` 为空时使用系统根证书；
 - `cert_file` 与 `key_file` 必须同时配置；
+- 客户端证书支持热更新（文件 mtime 变化后新连接加载），CA 文件变更仍需重启；
 - `min_version` 仅 1.2/1.3；
 - 内置 `redisx` 与 `go-redis` 驱动均使用该配置；
 - `insecure_skip_verify` 仅用于测试，生产禁止。

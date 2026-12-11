@@ -16,6 +16,7 @@ import (
 	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
 )
 
@@ -81,11 +82,24 @@ func redisTLSConfig(cfg config.RedisTLS) (*tls.Config, error) {
 		tlsConfig.RootCAs = pool
 	}
 	if cfg.CertFile != "" {
-		cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
+		reloader, err := tlsutil.New(cfg.CertFile, cfg.KeyFile, minVersion)
 		if err != nil {
 			return nil, fmt.Errorf("cache: load redis client certificate: %w", err)
 		}
-		tlsConfig.Certificates = []tls.Certificate{cert}
+		tlsConfig = reloader.TLSConfig()
+		tlsConfig.ServerName = cfg.ServerName
+		tlsConfig.InsecureSkipVerify = cfg.InsecureSkipVerify
+		if cfg.CAFile != "" {
+			data, err := os.ReadFile(cfg.CAFile)
+			if err != nil {
+				return nil, fmt.Errorf("cache: read redis CA: %w", err)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(data) {
+				return nil, fmt.Errorf("cache: redis CA %s contains no certificate", cfg.CAFile)
+			}
+			tlsConfig.RootCAs = pool
+		}
 	}
 	return tlsConfig, nil
 }

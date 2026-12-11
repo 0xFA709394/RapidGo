@@ -308,5 +308,5 @@ mq:
 - TLS 支持自定义 CA、客户端证书（mTLS）、ServerName、最低 TLS 1.2/1.3；
 - SASL 当前支持 `plain`，应始终与 TLS 同时启用，避免明文凭据；
 - TLS/SASL 配置同时用于 Writer、Reader、Metadata 健康检查；
-- 证书文件在启动时加载，轮换证书后需重启服务（Kafka 客户端暂未热更新）；
+- 客户端证书支持热更新（文件 mtime 变化后新连接加载），CA 文件变更仍需重启；
 - SCRAM 机制尚未接入，需要时可在 `mq.kafkaSecurity` 扩展。

@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **Redis/Kafka 客户端证书热更新**：复用 `tlsutil`，客户端证书文件变化后
+  新连接自动加载，CA 变更仍需重启。
 - **安全事件 CSV 导出**：`securityevents.GormStore.ExportCSV` 支持过滤/分批导出，
   便于表格分析。
 - **出站拦截回调扩展**：Notify/SMS/Web Push/Mailer 均支持 `OnBlocked`，

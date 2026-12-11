@@ -23,6 +23,7 @@ import (
 	"github.com/segmentio/kafka-go/sasl/plain"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
 	"github.com/rapidgo/rapidgo/metrics"
 )
@@ -313,11 +314,24 @@ func kafkaSecurity(cfg config.KafkaConfig) (*tls.Config, sasl.Mechanism, error) 
 			tlsConfig.RootCAs = pool
 		}
 		if cfg.TLS.CertFile != "" {
-			cert, err := tls.LoadX509KeyPair(cfg.TLS.CertFile, cfg.TLS.KeyFile)
+			reloader, err := tlsutil.New(cfg.TLS.CertFile, cfg.TLS.KeyFile, minVersion)
 			if err != nil {
 				return nil, nil, fmt.Errorf("mq: load kafka client certificate: %w", err)
 			}
-			tlsConfig.Certificates = []tls.Certificate{cert}
+			tlsConfig = reloader.TLSConfig()
+			tlsConfig.ServerName = cfg.TLS.ServerName
+			tlsConfig.InsecureSkipVerify = cfg.TLS.InsecureSkipVerify
+			if cfg.TLS.CAFile != "" {
+				data, err := os.ReadFile(cfg.TLS.CAFile)
+				if err != nil {
+					return nil, nil, fmt.Errorf("mq: read kafka CA: %w", err)
+				}
+				pool := x509.NewCertPool()
+				if !pool.AppendCertsFromPEM(data) {
+					return nil, nil, fmt.Errorf("mq: kafka CA %s contains no certificate", cfg.TLS.CAFile)
+				}
+				tlsConfig.RootCAs = pool
+			}
 		}
 	}
 	var mechanism sasl.Mechanism
