@@ -103,3 +103,52 @@ SQLite、PostgreSQL 对多数事务性 DDL 可以随 Up 错误回滚。MySQL 的
 
 复杂迁移可分多条 SQL 执行，业务数据回填应使用批量和合适的事务边界。涉及大表
 变更、在线 DDL 或长时间锁表时，应使用数据库原生工具和独立发布流程。
+
+## SQL 文件迁移
+
+除 Go 函数外，可直接加载 `.up.sql` / `.down.sql` 文件，适合 DBA 审核 SQL 的团队：
+
+```go
+import "embed"
+
+//go:embed migrations/*.sql
+var migrationFS embed.FS
+
+migrations, err := orm.LoadMigrationsFS(migrationFS, "migrations")
+if err != nil {
+    return err
+}
+applied, err := migrator.Migrate(ctx, migrations...)
+```
+
+文件命名：
+
+```text
+migrations/
+  0001_create_users.up.sql
+  0001_create_users.down.sql   # 可选
+  0002_add_orders.up.sql
+  0002_add_orders.down.sql
+```
+
+- 版本号必须为正整数，可带前导零；同一版本重复会报错；
+- Up 文件必填，Down 可选；有 Down 无对应 Up 会报错；
+- 文件名中的名称会作为 `Migration.Name`，已应用的版本不要改 Name；
+- 非 `.up.sql` / `.down.sql` 文件会被忽略（README 等）；
+- 本地目录可用 `orm.LoadMigrationsDir("migrations")`。
+
+SQL 文件支持多语句，按分号拆分，并正确处理：
+
+- 单引号、双引号、反引号字符串中的分号与转义；
+- `--`、`#` 行注释和 `/* ... */` 块注释；
+- PostgreSQL `$$` / `$tag$` dollar-quoted 函数体。
+
+每个迁移仍由 `Migrator` 包在事务中执行，并写入版本记录。注意：
+
+- 拆分器不解析 MySQL 存储过程的 `BEGIN ... END` 块，过程体内的分号会被拆开；
+  这类迁移请使用 Go `Migration`，或把过程作为单条语句并通过其他方式执行；
+- MySQL 的 DDL 隐式提交等限制仍然存在，见上文；
+- 注释会被移除，MySQL 版本注释 `/*! ... */` / optimizer hint 不应依赖；
+- 文件内容不会被校验和锁定；生产应在发布流程中审核并确保迁移文件不可变。
+
+也可以用 `orm.SQLMigration(version, name, upSQL, downSQL)` 在 Go 中直接构造 SQL 迁移。
