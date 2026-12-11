@@ -195,6 +195,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.HTTP.Enabled && cfg.HTTP.ReadHeaderTimeout == 0 {
 		add("warn", "read_header_timeout 为 0，使用默认 10s；建议显式配置")
 	}
+	if cfg.HTTP.Enabled && cfg.HTTP.MaxHeaderBytes == 0 {
+		add("warn", "http.max_header_bytes 为 0，使用默认 1 MiB")
+	}
 	if cfg.HTTP.Enabled && cfg.HTTP.ReadTimeout == 0 {
 		add("warn", "http.read_timeout 为 0，建议设置请求读超时")
 	}

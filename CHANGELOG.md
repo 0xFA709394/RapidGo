@@ -9,6 +9,7 @@
 - **静态文件目录列表**：`HandleFileServer` 禁止目录列表，仅允许 index.html。
 - **IM 跨节点 presence 测试竞态**：先等待 alice 进房确认，再让 bob join；连续 10 次全量通过。
 ### 新增
+- **doctor 提示 max_header_bytes 默认值**。
 - **doctor 提示 access_log_trust_proxy 风险**。
 - **doctor 提示生产未启用 access_log**。
 - **生产检查清单加入 doctor 步骤**。

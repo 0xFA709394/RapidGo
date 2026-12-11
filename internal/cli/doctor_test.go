@@ -488,3 +488,19 @@ func TestDoctorWarnsTrustProxy(t *testing.T) {
 		t.Fatalf("expected trust_proxy warning: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsHeaderLimit(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.Enabled = true
+	cfg.HTTP.MaxHeaderBytes = 0
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "max_header_bytes") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected max_header_bytes warning: %+v", findings)
+	}
+}
