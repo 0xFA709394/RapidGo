@@ -41,8 +41,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/oauth2.md](docs/oauth2.md)。
 - **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
   百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
-- **推送通知**：统一 `Sender` 抽象与 FCM HTTP v1 实现，支持设备 token/topic、
-  通知与数据消息、高优先级/声音/角标、OAuth token 缓存与 401 刷新。
+- **推送通知**：统一 `Sender` 抽象，内置 FCM HTTP v1 与 APNs HTTP/2 直连；
+  支持 token/topic、通知与数据消息、高优先级/声音/角标、token 缓存与自动刷新。
   详见 [docs/push.md](docs/push.md)。
 - **多租户隔离**：租户上下文 + GORM 插件，自动为注册表追加查询/更新/删除条件、
   创建时写入租户并禁止搬迁；无租户上下文直接报错，支持系统上下文与 HTTP 中间件。

@@ -31,7 +31,7 @@
 │  imagex            图片解码限制 / 双线性缩放 / 缩略图 / 裁剪 / 编码                │
 │  cryptox           AES-256-GCM / AAD / 版本化密文 / 密钥轮换                       │
 │  tenancy           租户上下文 / GORM 自动隔离 / 系统上下文 / HTTP 注入              │
-│  push              推送抽象 / FCM HTTP v1 / OAuth token 缓存 / 重试与错误分类      │
+│  push              推送抽象 / FCM HTTP v1 / APNs HTTP-2 / token 缓存与重试          │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
 │  openapi           OpenAPI 3.0 文档生成 / Swagger UI                              │
 │  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │
