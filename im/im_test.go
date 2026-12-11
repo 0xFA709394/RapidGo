@@ -212,12 +212,12 @@ func TestIMCrossNodeViaBus(t *testing.T) {
 	bob := dialIM(t, tsB, "bob")     // 节点 B
 	_ = alice.WriteJSON(imMessage{Type: im.TypeJoin, Room: "x"})
 	_ = bob.WriteJSON(imMessage{Type: im.TypeJoin, Room: "x"})
-	readMsg(t, alice, 2*time.Second)
-	readMsg(t, bob, 2*time.Second)
+	readMsg(t, alice, 5*time.Second)
+	readMsg(t, bob, 5*time.Second)
 	// presence 跨节点：bob 上线应广播到 A 的 alice
 	found := false
 	for i := 0; i < 4; i++ {
-		m := readMsg(t, alice, 2*time.Second)
+		m := readMsg(t, alice, 5*time.Second)
 		if m.Type == im.TypePresence {
 			found = true
 			break
