@@ -88,6 +88,7 @@ type Metrics struct {
 	WebhookAttempts         *HistogramVec
 	NotifyDeliveries        *CounterVec
 	NotifyDuration          *HistogramVec
+	NotifyErrors            *CounterVec
 	BuildInfo               *GaugeVec
 	SMSDeliveries           *CounterVec
 	SMSDuration             *HistogramVec
@@ -193,6 +194,7 @@ func New(namespace string) *Metrics {
 	m.WebhookAttempts = NewHistogramVec(namespace+"_webhook_attempts", "Webhook delivery attempts.", []float64{1, 2, 3, 5})
 	m.NotifyDeliveries = NewCounterVec(namespace+"_notify_deliveries_total", "Notify channel deliveries by provider and result.", "provider", "result")
 	m.NotifyDuration = NewHistogramVec(namespace+"_notify_duration_seconds", "Notify channel delivery latency by provider.", DefBuckets, "provider")
+	m.NotifyErrors = NewCounterVec(namespace+"_notify_errors_total", "Notify channel errors by provider and reason.", "provider", "reason")
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
 	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
@@ -464,6 +466,13 @@ func (m *Metrics) RecordSMS(provider string, d time.Duration, err error) {
 	}
 	if m.SMSDuration != nil {
 		m.SMSDuration.WithLabelValues(provider).Observe(d.Seconds())
+	}
+}
+
+// RecordNotifyError 记录通知渠道失败原因。
+func (m *Metrics) RecordNotifyError(provider, reason string) {
+	if m != nil && m.NotifyErrors != nil && reason != "" {
+		m.NotifyErrors.WithLabelValues(provider, reason).Inc()
 	}
 }
 
@@ -787,6 +796,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.WebhookAttempts.write(buf)
 	m.NotifyDeliveries.write(buf)
 	m.NotifyDuration.write(buf)
+	m.NotifyErrors.write(buf)
 	m.BuildInfo.write(buf)
 	m.SMSDeliveries.write(buf)
 	m.SMSDuration.write(buf)

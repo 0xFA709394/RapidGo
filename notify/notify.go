@@ -97,7 +97,29 @@ func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, bac
 
 func postJSON(ctx context.Context, provider, target string, opts httpOptions, headers map[string]string, payload any) (err error) {
 	started := time.Now()
-	defer func() { opts.metrics.RecordNotify(provider, time.Since(started), err) }()
+	defer func() {
+		opts.metrics.RecordNotify(provider, time.Since(started), err)
+		if err != nil {
+			reason := "transport"
+			var httpErr *HTTPError
+			switch {
+			case errors.Is(err, context.Canceled):
+				reason = "canceled"
+			case errors.Is(err, context.DeadlineExceeded):
+				reason = "timeout"
+			case errors.As(err, &httpErr):
+				switch {
+				case httpErr.Status == 429:
+					reason = "rate_limited"
+				case httpErr.Status >= 500:
+					reason = "http_5xx"
+				case httpErr.Status >= 400:
+					reason = "http_4xx"
+				}
+			}
+			opts.metrics.RecordNotifyError(provider, reason)
+		}
+	}()
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("notify: marshal %s payload: %w", provider, err)

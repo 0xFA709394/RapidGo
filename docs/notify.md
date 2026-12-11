@@ -116,6 +116,15 @@ app_notify_duration_seconds_count{provider="slack"} 101
 
 provider 取值：`slack`、`telegram`、`discord`、`wecom`、`dingtalk`。
 
+失败原因：
+
+```text
+app_notify_errors_total{provider="slack",reason="http_5xx"} 1
+app_notify_errors_total{provider="slack",reason="rate_limited"} 0
+```
+
+原因：`http_4xx`、`http_5xx`、`rate_limited`、`timeout`、`canceled`、`transport`。
+
 ## SSRF 防护
 
 如果通知 URL（例如租户自定义 Slack/企业微信 webhook）可能来自用户输入：

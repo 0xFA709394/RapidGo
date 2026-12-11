@@ -269,3 +269,23 @@ func TestNotifyMetrics(t *testing.T) {
 		t.Fatalf("notify metrics missing:\n%s", body)
 	}
 }
+
+func TestNotifyErrorReasonMetric(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewSlack(SlackConfig{WebhookURL: srv.URL, Metrics: registry, MaxRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), Message{Text: "hi"}); err == nil {
+		t.Fatal("expected failure")
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_notify_errors_total{provider="slack",reason="http_5xx"} 1`) {
+		t.Fatalf("error reason metric missing:\n%s", rec.Body.String())
+	}
+}
