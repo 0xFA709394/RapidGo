@@ -527,3 +527,32 @@ func TestExportObserverPanicIsolation(t *testing.T) {
 		t.Fatalf("second observer calls = %d", calls.Load())
 	}
 }
+
+func TestExportObserverTimeout(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{{Time: time.Now().UTC(), Reason: "forbidden", Status: 403}}); err != nil {
+		t.Fatal(err)
+	}
+	store.SetExportObserverTimeout(20 * time.Millisecond)
+	store.SetExportObserver(func(string, Filter, int64, error) {
+		time.Sleep(200 * time.Millisecond)
+	})
+	var buf bytes.Buffer
+	started := time.Now()
+	if _, err := store.ExportNDJSON(context.Background(), Filter{}, &buf, 10); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 150*time.Millisecond {
+		t.Fatalf("export blocked for %v", elapsed)
+	}
+}

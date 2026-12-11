@@ -49,6 +49,7 @@ type GormStore struct {
 
 	mu             sync.RWMutex
 	exportObserver ExportObserver
+	exportTimeout  time.Duration
 }
 
 // NewGormStore 创建安全事件 GORM 存储。
@@ -57,6 +58,14 @@ func NewGormStore(db *gorm.DB) (*GormStore, error) {
 		return nil, errors.New("securityevents: gorm db required")
 	}
 	return &GormStore{db: db}, nil
+}
+
+// SetExportObserverTimeout 限制观察者同步执行时间；0 表示不限制。
+// 超时后观察者 goroutine 可能继续运行，观察者必须自行避免永久阻塞。
+func (s *GormStore) SetExportObserverTimeout(d time.Duration) {
+	s.mu.Lock()
+	s.exportTimeout = d
+	s.mu.Unlock()
 }
 
 // SetExportObserver 设置导出观察者。
@@ -71,10 +80,28 @@ func (s *GormStore) notifyExport(format string, filter Filter, rows int64, err e
 	observer := s.exportObserver
 	s.mu.RUnlock()
 	if observer != nil {
-		func() {
+		call := func() {
 			defer func() { _ = recover() }()
 			observer(format, filter, rows, err)
+		}
+		s.mu.RLock()
+		timeout := s.exportTimeout
+		s.mu.RUnlock()
+		if timeout <= 0 {
+			call()
+			return
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			call()
 		}()
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		select {
+		case <-done:
+		case <-timer.C:
+		}
 	}
 }
 

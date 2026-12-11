@@ -173,7 +173,15 @@ store.SetExportObserver(securityevents.MultiExportObserver(
 ```
 
 `MultiExportObserver` 忽略 nil，按注册顺序同步调用。观察者 panic 会被隔离，
-不会中断导出或其他观察者；生产代码仍应避免在观察者中 panic。生产环境应结合保留策略定期清理：
+不会中断导出或其他观察者；生产代码仍应避免在观察者中 panic。
+
+可限制观察者同步执行时间：
+
+```go
+store.SetExportObserverTimeout(100 * time.Millisecond)
+```
+
+超时后导出继续返回；观察者 goroutine 可能仍在运行，观察者必须自行避免永久阻塞。生产环境应结合保留策略定期清理：
 
 ```go
 for {
