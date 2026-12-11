@@ -67,9 +67,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **图片处理**：安全解码（像素/边长上限）、双线性缩放（contain/cover/exact）、
   缩略图、裁剪与 JPEG/PNG/GIF 编码，适合头像与上传图片。
   详见 [docs/imagex.md](docs/imagex.md)。
-- **搜索**：后端无关 `Index` 抽象 + 内存倒排索引，支持中英文分词、BM25 排序、
-  字段过滤、排序与分页，可替换为 Elasticsearch/Meilisearch 等实现。
-  详见 [docs/search.md](docs/search.md)。
+- **搜索**：后端无关 `Index` 抽象 + 内存倒排索引（中英文分词、BM25、过滤/排序/分页），
+  内置 Meilisearch 适配器；可继续实现 Elasticsearch 等后端。详见 [docs/search.md](docs/search.md)。
 - **分布式 ID**：Snowflake（41 位时间 + 10 位节点 + 12 位序列、时钟回拨保护）、
   ULID（时间有序 26 位字符串）、加密随机短 ID。详见 [docs/idgen.md](docs/idgen.md)。
 - **图形验证码**：服务端生成随机字符 PNG，答案仅存服务端并一次性消费；大小写/空白宽容、
@@ -201,7 +200,7 @@ oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
 featureflag/          特性开关、用户/租户灰度、文件/Redis 热加载
 idgen/                Snowflake / ULID / 随机短 ID
-search/               搜索抽象与内存倒排索引（分词/BM25/过滤/分页）
+search/               搜索抽象、内存倒排索引、Meilisearch 适配器（分词/BM25/过滤/分页）
 imagex/               图片解码限制 / 缩放 / 缩略图 / 裁剪 / 编码
 cryptox/              AES-256-GCM 敏感字段加密与密钥轮换
 tenancy/              多租户上下文与 GORM 自动隔离插件

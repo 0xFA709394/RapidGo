@@ -96,3 +96,53 @@ idx.Clear()
 - 索引中避免存放密码、完整证件号等敏感字段；搜索摘要返回前做脱敏。
 - 高写入场景建议异步批量 Upsert，并与数据库事务/Outbox 配合保证最终一致。
 - 需要高亮、拼写纠错、聚合 facet、向量检索时，实现 `Index` 接口接入专用引擎。
+
+## Meilisearch 适配器
+
+`search.NewMeilisearch` 实现同一 `Index` 接口，适合需要持久化、高亮、拼写纠错或大数据量
+的场景：
+
+```go
+idx, err := search.NewMeilisearch(search.MeilisearchConfig{
+    Host:       "http://127.0.0.1:7700",
+    APIKey:     os.Getenv("MEILI_MASTER_KEY"),
+    Index:      "products",
+    PrimaryKey: "id",
+    WaitTimeout: 10 * time.Second,
+})
+if err != nil {
+    return err
+}
+if err := idx.Upsert(ctx, search.Document{
+    ID: "p1",
+    Fields: map[string]any{"name": "Phone", "price": 10, "category": "electronics"},
+}); err != nil {
+    return err
+}
+result, err := idx.Search(ctx, search.Query{Text: "phone", Filters: []search.Filter{
+    {Field: "category", Op: search.FilterEQ, Value: "electronics"},
+}})
+```
+
+需要在 Meilisearch 中把参与过滤/排序的属性配置为 filterable/sortable；Adapter 不会自动
+改索引设置。字段名直接映射为 Meilisearch 文档属性。
+
+- `Upsert` 使用 documents API，默认等待异步任务成功；`NoWait` 可关闭等待；
+- `Delete` 使用 delete-batch，同样等待任务；
+- 搜索文本、字段限制（`attributesToSearchOn`）、排序、过滤、分页映射到 Meilisearch；
+- 支持 eq/ne/gt/gte/lt/lte/in/prefix/exists 过滤；
+- 命中分数读取 `_rankingScore`，需要 Meilisearch 支持 `showRankingScore`；
+- `Len()` 读取 `/stats` 的 `numberOfDocuments`，失败时返回上次已知值；
+- API Key 通过 Bearer Header 发送，生产必须使用 HTTPS/受限 Key。
+
+语义差异：
+
+- Meilisearch 的匹配策略由引擎控制，`Query.Operator` 不直接映射为布尔 OR；
+  需要严格 AND/OR 时使用过滤条件或在业务层拆分查询；
+- 中文分词/同义词/拼音以 Meilisearch 配置为准，与内存索引的二元组分词不同；
+- `prefix` 使用 `STARTS WITH`，要求字段可过滤；
+- 索引更新是异步的；默认等待任务适合测试/强一致场景，高吞吐写入可 `NoWait` 并接受
+  最终一致。
+
+多实例可共享同一 Meilisearch 索引；写入仍建议经 Outbox/异步任务，避免业务事务与
+索引更新不一致。
