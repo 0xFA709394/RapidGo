@@ -78,6 +78,12 @@ type Page struct {
 	lineWidth float64
 }
 
+// Width 返回页面宽度（点）。
+func (p *Page) Width() float64 { return p.width }
+
+// Height 返回页面高度（点）。
+func (p *Page) Height() float64 { return p.height }
+
 // SetFillColor 设置填充色（0-1）。
 func (p *Page) SetFillColor(r, g, b float64) {
 	p.fill = [3]float64{clamp01(r), clamp01(g), clamp01(b)}

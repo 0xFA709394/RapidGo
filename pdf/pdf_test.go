@@ -241,3 +241,51 @@ func TestImageValidation(t *testing.T) {
 		t.Fatal("zero width should fail")
 	}
 }
+
+func TestTable(t *testing.T) {
+	font := testFont(t)
+	doc := New()
+	page := doc.AddPage()
+	rows := [][]string{
+		{"Item", "Amount"},
+		{"Hosting", "100.00"},
+		{"Support with a much longer description that wraps", "50.00"},
+	}
+	bottom, err := page.Table(font, 40, 80, []float64{200, 100}, rows, TableOptions{HeaderRows: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bottom <= 80 {
+		t.Fatalf("bottom = %v", bottom)
+	}
+	content := page.content.String()
+	if !strings.Contains(content, " re f") || strings.Count(content, "Tj") < len(rows)*2 {
+		t.Fatalf("content missing table cells/header: %q", content)
+	}
+	if page.Width() <= 0 || page.Height() <= 0 {
+		t.Fatal("page dimensions missing")
+	}
+}
+
+func TestTableValidation(t *testing.T) {
+	font := testFont(t)
+	page := New().AddPage()
+	for _, tc := range []struct {
+		widths []float64
+		rows   [][]string
+		opts   TableOptions
+	}{
+		{nil, [][]string{{"a"}}, TableOptions{}},
+		{[]float64{0}, [][]string{{"a"}}, TableOptions{}},
+		{[]float64{10}, nil, TableOptions{}},
+		{[]float64{10}, [][]string{{"a"}}, TableOptions{HeaderRows: -1}},
+		{[]float64{10}, [][]string{{"a"}}, TableOptions{Padding: -1}},
+	} {
+		if _, err := page.Table(font, 0, 0, tc.widths, tc.rows, tc.opts); err == nil {
+			t.Fatalf("case %+v should fail", tc)
+		}
+	}
+	if _, err := page.Table(nil, 0, 0, []float64{10}, [][]string{{"a"}}, TableOptions{}); err == nil {
+		t.Fatal("nil font should fail")
+	}
+}
