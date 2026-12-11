@@ -20,7 +20,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。
   详见 [docs/http-client.md](docs/http-client.md)。
 - **PDF 生成**：嵌入 TrueType 字体（支持中文）、JPEG/PNG 图片与透明 SMask、表格、
-  多页、文本/段落换行、线条矩形、颜色与元数据，零外部服务依赖。详见 [docs/pdf.md](docs/pdf.md)。
+  自动分页报表、多页、文本/段落换行、线条矩形、颜色与元数据，零外部服务依赖。
+  详见 [docs/pdf.md](docs/pdf.md)。
 - **Excel 读写**：零第三方依赖的 XLSX 构建与读取，支持多工作表、表头加粗/冻结、
   列宽、日期/布尔/数字、内联与共享字符串、富文本、稀疏单元格，以及解压/行列/单元格
   上限防护。详见 [docs/xlsx.md](docs/xlsx.md)。
@@ -239,7 +240,7 @@ uploads/              大文件分片上传 / 断点续传 / Redis 会话 / 清�
 signature/            开放 API HMAC 请求签名 / 防重放
 storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名、Multipart、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
-pdf/                  PDF 生成：嵌入字体 / 图片 / 表格 / 文本段落 / 线条矩形
+pdf/                  PDF 生成：嵌入字体 / 图片 / 表格 / 自动分页 / 线条矩形
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
 sms/                  阿里云/腾讯云短信 / Webhook / 内存发送器
 notify/               聊天告警：Slack / Telegram / Discord / 企业微信 / 钉钉

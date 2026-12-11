@@ -93,6 +93,34 @@ bottom, err := page.Table(font, 50, 120, []float64{240, 100, 120}, [][]string{
 - 返回表格底部 y，便于继续绘制签名、合计等；
 - 当前表格**不自动分页**：超过页面高度时需业务拆分为多页（按行调用 Table）。
 
+## 自动分页 / 报表
+
+`pdf.Flow` 按页面剩余空间自动分页排版段落与表格，适合长报表/合同：
+
+```go
+flow, err := pdf.NewFlow(doc, pdf.FlowOptions{
+    Font: font, FontSize: 10, LineHeight: 15,
+    Left: 50, Right: 50, Top: 50, Bottom: 50, Width: 495,
+    Header: func(page *pdf.Page) error {
+        return page.Text(font, 8, 50, 25, "ACME 月度账单")
+    },
+    Footer: func(page *pdf.Page, number int) error {
+        return page.Text(font, 8, 50, page.Height()-20, fmt.Sprintf("第 %d 页", number))
+    },
+})
+if err != nil { ... }
+
+if err := flow.Paragraph("这是会自动跨页的长段落……"); err != nil { ... }
+if err := flow.Table([]float64{250, 120, 125}, rows, pdf.TableOptions{HeaderRows: 1}); err != nil { ... }
+```
+
+- `Paragraph` 按内容宽度换行，空间不足自动新建页；
+- `Table` 按行拆分，`HeaderRows` 表头在每页重复；
+- `Header/Footer` 回调在新页/旧页时调用，可用于页码、公司抬头；
+- `NewPage` 可手动分页；
+- 单行/单行表格行高于整页内容区时返回错误，避免无限循环；
+- 表格不会拆分单个超高行；需要时先缩短文本或减小字号。
+
 ## 表头/页脚
 
 ```go

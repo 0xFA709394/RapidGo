@@ -16,17 +16,19 @@ type TableOptions struct {
 	BorderWidth  float64
 }
 
-// Table 绘制表格（不自动分页），返回表格底部 y。
-// widths 为各列绝对宽度；rows 中缺失单元格按空处理，多余列忽略。
-func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]string, opts TableOptions) (float64, error) {
+type tableLayout struct {
+	opts       TableOptions
+	rowHeights []float64
+	cellLines  [][][]string
+	totalWidth float64
+}
+
+func layoutTable(font *Font, widths []float64, rows [][]string, opts TableOptions) (*tableLayout, error) {
 	if font == nil {
-		return top, errors.New("pdf: nil font")
+		return nil, errors.New("pdf: nil font")
 	}
 	if len(widths) == 0 {
-		return top, errors.New("pdf: table columns required")
-	}
-	if len(rows) == 0 {
-		return top, errors.New("pdf: table rows required")
+		return nil, errors.New("pdf: table columns required")
 	}
 	if opts.FontSize <= 0 {
 		opts.FontSize = 10
@@ -35,13 +37,13 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 		opts.LineHeight = opts.FontSize * 1.4
 	}
 	if opts.Padding < 0 {
-		return top, errors.New("pdf: table padding must not be negative")
+		return nil, errors.New("pdf: table padding must not be negative")
 	}
 	if opts.BorderWidth <= 0 {
 		opts.BorderWidth = 0.5
 	}
 	if opts.HeaderRows < 0 {
-		return top, errors.New("pdf: table header rows must not be negative")
+		return nil, errors.New("pdf: table header rows must not be negative")
 	}
 	if opts.HeaderRows > len(rows) {
 		opts.HeaderRows = len(rows)
@@ -55,17 +57,15 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 	var totalWidth float64
 	for _, width := range widths {
 		if width <= 0 {
-			return top, errors.New("pdf: table column width must be positive")
+			return nil, errors.New("pdf: table column width must be positive")
 		}
 		if width <= 2*opts.Padding {
-			return top, errors.New("pdf: table column too narrow for padding")
+			return nil, errors.New("pdf: table column too narrow for padding")
 		}
 		totalWidth += width
 	}
-
-	// 计算每行高度（取该行最高单元格）。
-	rowHeights := make([]float64, len(rows))
-	cellLines := make([][][]string, len(rows))
+	layout := &tableLayout{opts: opts, rowHeights: make([]float64, len(rows)),
+		cellLines: make([][][]string, len(rows)), totalWidth: totalWidth}
 	for rowIndex, row := range rows {
 		linesByColumn := make([][]string, len(widths))
 		maxLines := 1
@@ -84,14 +84,52 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 		if height < opts.MinRowHeight {
 			height = opts.MinRowHeight
 		}
-		rowHeights[rowIndex] = height
-		cellLines[rowIndex] = linesByColumn
+		layout.rowHeights[rowIndex] = height
+		layout.cellLines[rowIndex] = linesByColumn
 	}
+	return layout, nil
+}
+
+// TableHeight 返回表格高度（不含 x/y），便于分页布局。
+func TableHeight(font *Font, widths []float64, rows [][]string, opts TableOptions) (float64, error) {
+	if len(rows) == 0 {
+		if font == nil {
+			return 0, errors.New("pdf: nil font")
+		}
+		if len(widths) == 0 {
+			return 0, errors.New("pdf: table columns required")
+		}
+		return 0, nil
+	}
+	layout, err := layoutTable(font, widths, rows, opts)
+	if err != nil {
+		return 0, err
+	}
+	var total float64
+	for _, height := range layout.rowHeights {
+		total += height
+	}
+	return total, nil
+}
+
+// Table 绘制表格（不自动分页），返回表格底部 y。
+// widths 为各列绝对宽度；rows 中缺失单元格按空处理，多余列忽略。
+func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]string, opts TableOptions) (float64, error) {
+	if len(rows) == 0 {
+		return top, errors.New("pdf: table rows required")
+	}
+	layout, err := layoutTable(font, widths, rows, opts)
+	if err != nil {
+		return top, err
+	}
+	opts = layout.opts
+	rowHeights := layout.rowHeights
+	cellLines := layout.cellLines
+	totalWidth := layout.totalWidth
 
 	oldFill, oldStroke, oldWidth := p.fill, p.stroke, p.lineWidth
 	defer func() { p.fill, p.stroke, p.lineWidth = oldFill, oldStroke, oldWidth }()
 
-	// 表头背景。
 	if opts.HeaderRows > 0 {
 		p.fill = opts.HeaderFill
 		y := top
@@ -101,7 +139,6 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 		}
 	}
 
-	// 网格线。
 	p.stroke = opts.BorderColor
 	p.lineWidth = opts.BorderWidth
 	xPositions := make([]float64, len(widths)+1)
@@ -121,7 +158,6 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 		p.Line(columnX, top, columnX, yPositions[len(yPositions)-1])
 	}
 
-	// 单元格文本（左上对齐）。
 	for row, linesByColumn := range cellLines {
 		y := yPositions[row] + opts.Padding + opts.FontSize
 		for column, lines := range linesByColumn {
@@ -136,5 +172,5 @@ func (p *Page) Table(font *Font, x, top float64, widths []float64, rows [][]stri
 			}
 		}
 	}
-	return top + (yPositions[len(yPositions)-1] - top), nil
+	return yPositions[len(yPositions)-1], nil
 }

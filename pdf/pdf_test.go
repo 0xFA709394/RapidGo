@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -287,5 +288,84 @@ func TestTableValidation(t *testing.T) {
 	}
 	if _, err := page.Table(nil, 0, 0, []float64{10}, [][]string{{"a"}}, TableOptions{}); err == nil {
 		t.Fatal("nil font should fail")
+	}
+}
+
+func TestFlowAutoPagination(t *testing.T) {
+	font := testFont(t)
+	doc := NewWithSize(300, 300)
+	headers, footers := 0, 0
+	flow, err := NewFlow(doc, FlowOptions{
+		Font: font, FontSize: 10, LineHeight: 14, Left: 30, Right: 30, Top: 30, Bottom: 30, Width: 240,
+		Header: func(*Page) error { headers++; return nil },
+		Footer: func(*Page, int) error { footers++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if err := flow.Paragraph("This is a long paragraph used to force multiple page breaks in the flow layout. "); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if doc.PageCount() < 2 || headers < 2 || footers < 1 {
+		t.Fatalf("pages=%d headers=%d footers=%d", doc.PageCount(), headers, footers)
+	}
+	if flow.Y() < 30 || flow.Page() == nil {
+		t.Fatalf("flow y=%v page=%v", flow.Y(), flow.Page())
+	}
+}
+
+func TestFlowTablePagination(t *testing.T) {
+	font := testFont(t)
+	doc := NewWithSize(300, 300)
+	flow, err := NewFlow(doc, FlowOptions{
+		Font: font, FontSize: 9, LineHeight: 12, Left: 30, Right: 30, Top: 30, Bottom: 30, Width: 240,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := [][]string{{"Name", "Value"}}
+	for i := 0; i < 30; i++ {
+		rows = append(rows, []string{fmt.Sprintf("row-%d", i), "some value"})
+	}
+	if err := flow.Table([]float64{120, 120}, rows, TableOptions{HeaderRows: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if doc.PageCount() < 2 {
+		t.Fatalf("pages = %d", doc.PageCount())
+	}
+	if err := flow.Table([]float64{120, 120}, nil, TableOptions{}); err != nil {
+		t.Fatalf("empty table = %v", err)
+	}
+}
+
+func TestFlowValidation(t *testing.T) {
+	font := testFont(t)
+	if _, err := NewFlow(nil, FlowOptions{Font: font}); err == nil {
+		t.Fatal("nil doc should fail")
+	}
+	if _, err := NewFlow(New(), FlowOptions{}); err == nil {
+		t.Fatal("nil font should fail")
+	}
+	if _, err := NewFlow(NewWithSize(100, 100), FlowOptions{Font: font, Left: -1}); err == nil {
+		t.Fatal("negative margin should fail")
+	}
+	if _, err := NewFlow(NewWithSize(100, 100), FlowOptions{Font: font, Left: 80, Right: 80}); err == nil {
+		t.Fatal("non-positive width should fail")
+	}
+	flow, _ := NewFlow(NewWithSize(200, 200), FlowOptions{Font: font, FontSize: 10, LineHeight: 14, Top: 20, Bottom: 20, Width: 100})
+	if err := flow.Table([]float64{}, [][]string{{"a"}}, TableOptions{}); err == nil {
+		t.Fatal("empty widths should fail")
+	}
+	if err := flow.Table([]float64{100}, [][]string{{strings.Repeat("x", 2000)}}, TableOptions{HeaderRows: 1}); err == nil {
+		// 单行高于页面时返回错误。
+		t.Fatal("oversized row should fail")
+	}
+	if _, err := TableHeight(font, []float64{100}, [][]string{{"a"}}, TableOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if height, err := TableHeight(font, []float64{100}, nil, TableOptions{}); err != nil || height != 0 {
+		t.Fatalf("empty height = %v %v", height, err)
 	}
 }
