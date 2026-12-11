@@ -21,6 +21,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/uuid"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/storage"
 )
 
@@ -59,6 +60,7 @@ type Options struct {
 	Scanner      Scanner  // 可选，落库前内容校验/病毒扫描
 	AllowedTypes []string // 可选，允许的 MIME 类型（支持 image/*）
 	AllowedExts  []string // 可选，允许的文件扩展名（如 .png/.jpg）
+	Metrics      *metrics.Metrics
 }
 
 // CreateRequest 是创建上传会话参数。
@@ -151,6 +153,7 @@ type Manager struct {
 	scanner      Scanner
 	allowedTypes []string
 	allowedExts  []string
+	metrics      *metrics.Metrics
 	locks        [64]sync.Mutex
 }
 
@@ -204,6 +207,7 @@ func New(opts Options) (*Manager, error) {
 		scanner:      opts.Scanner,
 		allowedTypes: normalizeTypes(opts.AllowedTypes),
 		allowedExts:  normalizeExts(opts.AllowedExts),
+		metrics:      opts.Metrics,
 	}, nil
 }
 
@@ -277,7 +281,8 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (View, error) {
 }
 
 // UploadChunk 上传指定分片；同一分片可重复上传覆盖。
-func (m *Manager) UploadChunk(ctx context.Context, id string, index int, reader io.Reader) (View, error) {
+func (m *Manager) UploadChunk(ctx context.Context, id string, index int, reader io.Reader) (view View, err error) {
+	defer func() { m.metrics.RecordUploadChunk(err) }()
 	unlock := m.lock(id)
 	defer unlock()
 	if err := ctxErr(ctx); err != nil {
@@ -326,11 +331,17 @@ func (m *Manager) UploadChunk(ctx context.Context, id string, index int, reader 
 	if err := m.sessions.Update(ctx, session); err != nil {
 		return View{}, fmt.Errorf("uploads: update session: %w", err)
 	}
+	m.metrics.RecordUploadBytes(written)
 	return session.View(), nil
 }
 
 // Complete 校验全部分片、合并并写入对象存储。
-func (m *Manager) Complete(ctx context.Context, id string) (storage.Object, error) {
+func (m *Manager) Complete(ctx context.Context, id string) (object storage.Object, err error) {
+	defer func() {
+		if err == nil {
+			m.metrics.RecordUploadCompleted()
+		}
+	}()
 	unlock := m.lock(id)
 	defer unlock()
 	if err := ctxErr(ctx); err != nil {
@@ -403,7 +414,7 @@ func (m *Manager) Complete(ctx context.Context, id string) (storage.Object, erro
 		hasher = sha256.New()
 		content = io.TeeReader(content, hasher)
 	}
-	object, err := m.store.Put(ctx, session.Key, content, session.Size)
+	object, err = m.store.Put(ctx, session.Key, content, session.Size)
 	if err != nil {
 		return storage.Object{}, fmt.Errorf("uploads: store object: %w", err)
 	}

@@ -95,6 +95,27 @@ AllowedTypes: []string{"image/*", "application/pdf"}
 - 检测基于内容而非扩展名/客户端 Content-Type，可被伪造，应配合内容扫描；
 - 白名单为空表示不限制。
 
+## 指标
+
+```go
+manager, _ := uploads.New(uploads.Options{
+    Store:   files,
+    Metrics: metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_upload_chunks_total{result="ok"} 120
+app_upload_chunks_total{result="error"} 1
+app_upload_bytes_total 5242880
+app_upload_completed_total 30
+```
+
+- 分片成功/失败计数；
+- 成功写入的分片字节数；
+- 完成的上传数；
+- 失败分片不增加字节数。
+
 ## 内容扫描
 
 ```go

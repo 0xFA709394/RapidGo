@@ -68,6 +68,9 @@ type Metrics struct {
 	WorkerSucceeded      *Counter
 	WorkerFailed         *Counter
 	WorkerRetries        *Counter
+	UploadChunks         *CounterVec
+	UploadBytes          *Counter
+	UploadCompleted      *Counter
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -137,6 +140,9 @@ func New(namespace string) *Metrics {
 	m.WorkerSucceeded = NewCounter(namespace+"_worker_succeeded_total", "Worker tasks succeeded.")
 	m.WorkerFailed = NewCounter(namespace+"_worker_failed_total", "Worker tasks failed after retries.")
 	m.WorkerRetries = NewCounter(namespace+"_worker_retries_total", "Worker task retries.")
+	m.UploadChunks = NewCounterVec(namespace+"_upload_chunks_total", "Upload chunks by result.", "result")
+	m.UploadBytes = NewCounter(namespace+"_upload_bytes_total", "Uploaded chunk bytes.")
+	m.UploadCompleted = NewCounter(namespace+"_upload_completed_total", "Completed uploads.")
 	return m
 }
 
@@ -260,6 +266,32 @@ func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
 func (m *Metrics) RecordOutboxLeaseConflict() {
 	if m != nil && m.OutboxLeaseConflicts != nil {
 		m.OutboxLeaseConflicts.Inc()
+	}
+}
+
+// RecordUploadChunk 记录一次分片上传结果。
+func (m *Metrics) RecordUploadChunk(err error) {
+	if m == nil || m.UploadChunks == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	m.UploadChunks.WithLabelValues(result).Inc()
+}
+
+// RecordUploadBytes 记录成功写入的分片字节数。
+func (m *Metrics) RecordUploadBytes(n int64) {
+	if m != nil && m.UploadBytes != nil && n > 0 {
+		m.UploadBytes.Add(uint64(n))
+	}
+}
+
+// RecordUploadCompleted 记录一次完成的上传。
+func (m *Metrics) RecordUploadCompleted() {
+	if m != nil && m.UploadCompleted != nil {
+		m.UploadCompleted.Inc()
 	}
 }
 
@@ -460,6 +492,9 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.WorkerSucceeded.write(buf)
 	m.WorkerFailed.write(buf)
 	m.WorkerRetries.write(buf)
+	m.UploadChunks.write(buf)
+	m.UploadBytes.write(buf)
+	m.UploadCompleted.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
