@@ -5,6 +5,7 @@
 ## 配置与密钥
 
 - [ ] 上线前运行 `rapidgo doctor --format json` 且无 ERROR
+- [ ] `make verify` 通过（build/vet/test/race/demo）
 
 - [ ] `app.env: prod`，`app.name` 稳定且用于指标/日志
 - [ ] 所有密钥通过环境变量/密钥管理注入，不写入仓库

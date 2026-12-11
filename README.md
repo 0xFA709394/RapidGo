@@ -10,6 +10,14 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - 生产检查清单、TLS/mTLS 轮换、SLO 与告警规则
 - 证书/客户端 CA 过期指标与分级告警
 
+## 快速验证
+
+```bash
+make verify
+```
+
+依次执行 build、vet、全量测试、race 测试与 demo 模块编译；也可单独运行 `make test`/`make race`。
+
 ## 特性
 
 - **可观测性**：HTTP/gRPC/DB/Redis/MQ/Outbox/Worker/Cron/上传指标，业务自定义

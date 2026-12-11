@@ -9,6 +9,7 @@
 - **静态文件目录列表**：`HandleFileServer` 禁止目录列表，仅允许 index.html。
 - **IM 跨节点 presence 测试竞态**：先等待 alice 进房确认，再让 bob join；连续 10 次全量通过。
 ### 新增
+- **README/清单加入 `make verify` 门禁**。
 - **指标名/标签名构造校验**：非法名称在注册时 panic。
 - **`make verify` 全量门禁**：build/vet/test/race/demo 编译。
 - **doctor 检查静态缓存头注入**。
