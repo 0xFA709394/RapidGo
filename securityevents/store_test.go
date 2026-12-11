@@ -1,8 +1,11 @@
 package securityevents
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,5 +161,46 @@ func TestGormStoreList(t *testing.T) {
 	}
 	if _, _, err := store.List(context.Background(), Filter{RequestID: "missing"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGormStoreExportNDJSON(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: now.Add(-2 * time.Minute), Reason: "forbidden", UserID: "alice", Status: 403},
+		{Time: now.Add(-time.Minute), Reason: "rate_limited", Status: 429},
+		{Time: now, Reason: "forbidden", UserID: "bob", Status: 403},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	count, err := store.ExportNDJSON(context.Background(), Filter{Reason: "forbidden"}, &buf, 1)
+	if err != nil || count != 2 {
+		t.Fatalf("export = %d %v", count, err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("lines = %d: %s", len(lines), buf.String())
+	}
+	var first, second Record
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil {
+		t.Fatal(err)
+	}
+	if first.UserID != "alice" || second.UserID != "bob" {
+		t.Fatalf("order = %s/%s", first.UserID, second.UserID)
 	}
 }

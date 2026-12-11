@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **安全事件导出**：`securityevents.GormStore.ExportNDJSON` 按过滤条件分批导出
+  NDJSON，适合取证与离线分析。
 - **安全事件查询**：`securityevents.GormStore.List` 支持 reason/user/tenant/status/
   path/request_id/时间范围过滤与分页。
 - **下游连接阶段指标**：新增 `http_client_phase_duration_seconds{client,phase}`，

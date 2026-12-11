@@ -101,7 +101,17 @@ records, total, err := store.List(ctx, securityevents.Filter{
 ```
 
 `List` 按 ID 倒序，`Limit` 默认 100、最大 1000，可按 reason/user/tenant/status/
-path 前缀/request_id/时间范围过滤。生产环境应结合保留策略定期清理：
+path 前缀/request_id/时间范围过滤。
+
+导出为 NDJSON（适合事件响应取证/离线分析）：
+
+```go
+file, _ := os.Create("security-events.ndjson")
+defer file.Close()
+count, err := store.ExportNDJSON(ctx, securityevents.Filter{Reason: "forbidden"}, file, 1000)
+```
+
+导出按 ID 升序分批，返回导出条数；写入失败返回错误。生产环境应结合保留策略定期清理：
 
 ```go
 for {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -103,6 +104,72 @@ func (s *GormStore) List(ctx context.Context, filter Filter) ([]Record, int64, e
 	if s == nil || s.db == nil {
 		return nil, 0, errors.New("securityevents: gorm store required")
 	}
+	query := s.filtered(ctx, filter)
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("securityevents: count records: %w", err)
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	var records []Record
+	if err := query.Order("id DESC").Offset(offset).Limit(limit).Find(&records).Error; err != nil {
+		return nil, 0, fmt.Errorf("securityevents: list records: %w", err)
+	}
+	return records, total, nil
+}
+
+// ExportNDJSON 按过滤条件分批导出安全事件为 NDJSON，返回导出条数。
+func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer, batchSize int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("securityevents: gorm store required")
+	}
+	if w == nil {
+		return 0, errors.New("securityevents: export writer required")
+	}
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	if batchSize > 10000 {
+		batchSize = 10000
+	}
+	var total int64
+	var afterID uint64
+	encoder := json.NewEncoder(w)
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		query := s.filtered(ctx, filter).Order("id ASC").Limit(batchSize)
+		if afterID > 0 {
+			query = query.Where("id > ?", afterID)
+		}
+		var records []Record
+		if err := query.Find(&records).Error; err != nil {
+			return total, fmt.Errorf("securityevents: export batch: %w", err)
+		}
+		if len(records) == 0 {
+			return total, nil
+		}
+		for _, record := range records {
+			if err := encoder.Encode(record); err != nil {
+				return total, fmt.Errorf("securityevents: encode export: %w", err)
+			}
+			total++
+			afterID = record.ID
+		}
+	}
+}
+
+func (s *GormStore) filtered(ctx context.Context, filter Filter) *gorm.DB {
 	query := s.db.WithContext(ctx).Model(&Record{})
 	if filter.Reason != "" {
 		query = query.Where("reason = ?", filter.Reason)
@@ -133,26 +200,7 @@ func (s *GormStore) List(ctx context.Context, filter Filter) ([]Record, int64, e
 	if filter.Until != nil {
 		query = query.Where("created_at < ?", *filter.Until)
 	}
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("securityevents: count records: %w", err)
-	}
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 100
-	}
-	if limit > 1000 {
-		limit = 1000
-	}
-	offset := filter.Offset
-	if offset < 0 {
-		offset = 0
-	}
-	var records []Record
-	if err := query.Order("id DESC").Offset(offset).Limit(limit).Find(&records).Error; err != nil {
-		return nil, 0, fmt.Errorf("securityevents: list records: %w", err)
-	}
-	return records, total, nil
+	return query
 }
 
 func escapeLike(value string) string {
