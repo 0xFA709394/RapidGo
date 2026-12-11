@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -233,5 +234,46 @@ func TestGormStoreExportCSV(t *testing.T) {
 	}
 	if len(rows) != 2 || len(rows[0]) != 10 || rows[1][2] != "forbidden" || rows[1][3] != "alice" {
 		t.Fatalf("rows = %+v", rows)
+	}
+}
+
+func TestGormStoreGetAndCountByReason(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: now.Add(-2 * time.Minute), Reason: "forbidden", Status: 403},
+		{Time: now.Add(-time.Minute), Reason: "forbidden", Status: 403},
+		{Time: now, Reason: "rate_limited", Status: 429},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var first Record
+	if err := db.First(&first).Error; err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(context.Background(), first.ID)
+	if err != nil || got.ID != first.ID || got.Reason != "forbidden" {
+		t.Fatalf("get = %+v %v", got, err)
+	}
+	if _, err := store.Get(context.Background(), 99999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing get error = %v", err)
+	}
+	counts, err := store.CountByReason(context.Background(), &now, nil)
+	if err != nil || len(counts) != 1 || counts[0].Reason != "rate_limited" || counts[0].Count != 1 {
+		t.Fatalf("counts = %+v %v", counts, err)
+	}
+	counts, err = store.CountByReason(context.Background(), nil, nil)
+	if err != nil || len(counts) != 2 || counts[0].Reason != "forbidden" || counts[0].Count != 2 {
+		t.Fatalf("all counts = %+v %v", counts, err)
 	}
 }

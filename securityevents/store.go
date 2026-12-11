@@ -87,6 +87,50 @@ func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int
 	return result.RowsAffected, nil
 }
 
+// ErrNotFound 表示安全事件不存在。
+var ErrNotFound = errors.New("securityevents: record not found")
+
+// Get 按 ID 返回单条安全事件。
+func (s *GormStore) Get(ctx context.Context, id uint64) (Record, error) {
+	if s == nil || s.db == nil {
+		return Record{}, errors.New("securityevents: gorm store required")
+	}
+	var record Record
+	if err := s.db.WithContext(ctx).First(&record, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return Record{}, ErrNotFound
+		}
+		return Record{}, fmt.Errorf("securityevents: get record: %w", err)
+	}
+	return record, nil
+}
+
+// ReasonCount 是按 reason 聚合的事件数。
+type ReasonCount struct {
+	Reason string `json:"reason"`
+	Count  int64  `json:"count"`
+}
+
+// CountByReason 按 reason 聚合指定时间范围内的事件，按数量倒序。
+func (s *GormStore) CountByReason(ctx context.Context, since, until *time.Time) ([]ReasonCount, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("securityevents: gorm store required")
+	}
+	query := s.db.WithContext(ctx).Model(&Record{})
+	if since != nil {
+		query = query.Where("created_at >= ?", *since)
+	}
+	if until != nil {
+		query = query.Where("created_at < ?", *until)
+	}
+	var counts []ReasonCount
+	if err := query.Select("reason, COUNT(*) AS count").Group("reason").
+		Order("count DESC, reason ASC").Scan(&counts).Error; err != nil {
+		return nil, fmt.Errorf("securityevents: count by reason: %w", err)
+	}
+	return counts, nil
+}
+
 // Filter 是安全事件查询条件。
 type Filter struct {
 	Reason     string
