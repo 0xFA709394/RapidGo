@@ -2,6 +2,10 @@ package pdf
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"strconv"
 	"strings"
 	"testing"
@@ -149,5 +153,91 @@ func TestWrite(t *testing.T) {
 	}
 	if out.Len() == 0 {
 		t.Fatal("empty output")
+	}
+}
+
+func TestPDFImages(t *testing.T) {
+	// PNG with alpha.
+	rgba := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	rgba.SetNRGBA(0, 0, color.NRGBA{R: 255, A: 255})
+	rgba.SetNRGBA(1, 0, color.NRGBA{G: 255, A: 128})
+	rgba.SetNRGBA(0, 1, color.NRGBA{B: 255, A: 255})
+	rgba.SetNRGBA(1, 1, color.NRGBA{R: 10, G: 20, B: 30, A: 0})
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, rgba); err != nil {
+		t.Fatal(err)
+	}
+	pngImage, err := LoadImage(pngData.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pngImage.Width() != 2 || pngImage.Height() != 2 || len(pngImage.rgb) != 12 || pngImage.alpha == nil {
+		t.Fatalf("png image = %+v", pngImage)
+	}
+	doc := New()
+	page := doc.AddPage()
+	if err := page.Image(pngImage, 10, 20, 100, 100); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page.content.String(), "/Im1 Do") {
+		t.Fatalf("content = %q", page.content.String())
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "/XObject") || !strings.Contains(text, "/SMask") ||
+		!strings.Contains(text, "/Subtype /Image") || !strings.Contains(text, "/FlateDecode") {
+		t.Fatalf("png pdf missing image objects")
+	}
+
+	// JPEG without alpha.
+	jpegSrc := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	jpegSrc.Set(0, 0, color.RGBA{R: 255, A: 255})
+	var jpegData bytes.Buffer
+	if err := jpeg.Encode(&jpegData, jpegSrc, nil); err != nil {
+		t.Fatal(err)
+	}
+	jpegImage, err := LoadImage(jpegData.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc = New()
+	page = doc.AddPage()
+	if err := page.Image(jpegImage, 0, 0, 50, 50); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = doc.Bytes()
+	if !bytes.Contains(data, []byte("/DCTDecode")) {
+		t.Fatal("jpeg DCTDecode missing")
+	}
+	if bytes.Contains(data, []byte("/SMask")) {
+		t.Fatal("jpeg should not have SMask")
+	}
+}
+
+func TestImageValidation(t *testing.T) {
+	if _, err := LoadImage(nil); err == nil {
+		t.Fatal("nil image should fail")
+	}
+	if _, err := LoadImage([]byte("not an image")); err == nil {
+		t.Fatal("invalid image should fail")
+	}
+	doc := New()
+	page := doc.AddPage()
+	if err := page.Image(nil, 0, 0, 1, 1); err == nil {
+		t.Fatal("nil image should fail")
+	}
+	img, err := LoadImage(func() []byte {
+		var buf bytes.Buffer
+		_ = png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1)))
+		return buf.Bytes()
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := page.Image(img, 0, 0, 0, 1); err == nil {
+		t.Fatal("zero width should fail")
 	}
 }

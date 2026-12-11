@@ -5,10 +5,11 @@
 - A4/自定义页面尺寸、多页
 - 文本、自动换行段落
 - 线条、矩形、填充/描边、颜色
+- JPEG/PNG 图片（PNG 透明度转 SMask）
 - 嵌入 TrueType 字体（可显示中文等 Unicode 字形）
 - 标题/作者/主题元数据、Flate 压缩、标准交叉引用表
 
-> 当前不包含图片、表格组件、HTML/CSS 渲染、PDF/A 与字体子集化；表格可用 Line/Rect
+> 当前不包含表格组件、HTML/CSS 渲染、PDF/A 与字体子集化；表格可用 Line/Rect
 > 自行绘制。
 
 ## 字体
@@ -57,6 +58,21 @@ if err := doc.Write(w); err != nil { ... }
 - `SetFillColor/SetStrokeColor` 使用 0-1 的 RGB；
 - 多页：重复 `AddPage()`。
 
+## 图片
+
+```go
+logo, err := pdf.LoadImageFile("logo.png")
+if err != nil { ... }
+page.Image(logo, 50, 40, 120, 48) // x, y, 宽, 高（拉伸到目标矩形）
+```
+
+- 支持 JPEG（直接 DCTDecode 嵌入，保持原压缩）与 PNG（解码为 RGB + Flate）；
+- PNG alpha 写入 PDF `/SMask`，透明背景正常显示；
+- 灰度 JPEG 使用 DeviceGray，CMYK JPEG 使用 DeviceCMYK + Decode；
+- 默认 5000 万像素上限，防止解压炸弹；图片较大时先在 `imagex` 中缩放/压缩；
+- `Page.Image` 会拉伸到指定宽高；需要等比缩放时自行计算宽高；
+- 图片资源按文档去重，同一 Image 多次绘制只嵌入一次。
+
 ## 表头/页脚
 
 ```go
@@ -71,7 +87,8 @@ for i, page := range pages {
 ## 边界与安全
 
 - 文本内容按字形 ID 编码并放入十六进制字符串，不会被解释为 PDF 指令；
-- 字体文件来自可信来源；解析异常会返回错误，不会执行字体代码；
+- 字体/图片来自可信来源；解析异常会返回错误，不会执行代码；
+- 图片解码有像素上限，但大图仍会占用内存/CPU，建议上传时先压缩；
 - 元数据字符串做了 PDF 转义；
 - 敏感内容生成 PDF 后按对象存储权限保护，下载 URL 使用限时签名；
 - 大文档建议异步生成（Worker/Outbox），避免阻塞 HTTP 请求；

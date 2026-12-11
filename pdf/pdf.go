@@ -30,6 +30,8 @@ type Document struct {
 	pages         []*Page
 	fonts         []*Font
 	fontNames     map[*Font]string
+	images        []*Image
+	imageNames    map[*Image]string
 	title         string
 	author        string
 	subject       string
@@ -43,7 +45,7 @@ func NewWithSize(width, height float64) *Document {
 	if width <= 0 || height <= 0 {
 		width, height = A4Width, A4Height
 	}
-	return &Document{width: width, height: height, fontNames: map[*Font]string{}}
+	return &Document{width: width, height: height, fontNames: map[*Font]string{}, imageNames: map[*Image]string{}}
 }
 
 // SetTitle 设置文档标题元数据。
@@ -149,6 +151,20 @@ func (p *Page) Line(x1, y1, x2, y2 float64) {
 		x1, p.height-y1, x2, p.height-y2)
 }
 
+// Image 在指定矩形内绘制图片；x/y 为左上角，宽高会拉伸到目标矩形。
+func (p *Page) Image(img *Image, x, y, width, height float64) error {
+	if img == nil {
+		return errors.New("pdf: nil image")
+	}
+	if width <= 0 || height <= 0 {
+		return errors.New("pdf: image width/height must be positive")
+	}
+	name := p.doc.imageResource(img)
+	pdfY := p.height - y - height
+	fmt.Fprintf(&p.content, "q\n%.3f 0 0 %.3f %.3f %.3f cm\n/%s Do\nQ\n", width, height, x, pdfY, name)
+	return nil
+}
+
 // Rect 绘制矩形；x/y 为左上角，fill 为 true 时填充，否则描边。
 func (p *Page) Rect(x, y, width, height float64, fill bool) {
 	y = p.height - y - height
@@ -189,7 +205,23 @@ func (d *Document) Bytes() ([]byte, error) {
 		}
 		fontResources = append(fontResources, fmt.Sprintf("/%s %d 0 R", name, ref))
 	}
-	resources := "<< /Font << " + strings.Join(fontResources, " ") + " >> >>"
+	imageResources := make([]string, 0, len(d.images))
+	for i, img := range d.images {
+		name := fmt.Sprintf("Im%d", i+1)
+		ref, err := writeImage(writer, img)
+		if err != nil {
+			return nil, err
+		}
+		imageResources = append(imageResources, fmt.Sprintf("/%s %d 0 R", name, ref))
+	}
+	resources := "<< "
+	if len(fontResources) > 0 {
+		resources += "/Font << " + strings.Join(fontResources, " ") + " >> "
+	}
+	if len(imageResources) > 0 {
+		resources += "/XObject << " + strings.Join(imageResources, " ") + " >> "
+	}
+	resources += ">>"
 
 	kids := make([]string, 0, len(d.pages))
 	for _, page := range d.pages {
@@ -207,6 +239,16 @@ func (d *Document) Bytes() ([]byte, error) {
 			pdfString(d.title), pdfString(d.author), pdfString(d.subject))))
 	}
 	return writer.bytes(catalogID, infoID)
+}
+
+func (d *Document) imageResource(img *Image) string {
+	if name, ok := d.imageNames[img]; ok {
+		return name
+	}
+	d.images = append(d.images, img)
+	name := fmt.Sprintf("Im%d", len(d.images))
+	d.imageNames[img] = name
+	return name
 }
 
 func (d *Document) fontResource(font *Font) string {
@@ -252,6 +294,36 @@ func writeFont(writer *objectWriter, font *Font) (int, error) {
 		"<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>",
 		font.base, cidID, toUnicodeID)))
 	return type0ID, nil
+}
+
+func writeImage(writer *objectWriter, img *Image) (int, error) {
+	if img == nil {
+		return 0, errors.New("pdf: nil image")
+	}
+	if img.format == "jpeg" {
+		decode := ""
+		if img.decode {
+			decode = " /Decode [1 0 1 0 1 0 1 0]"
+		}
+		dict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8 /Filter /DCTDecode%s",
+			img.width, img.height, img.colorSpace, decode)
+		return writer.add(rawStreamObject(img.raw, dict)), nil
+	}
+	dict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8", img.width, img.height)
+	if img.alpha != nil {
+		alphaID := writer.add(rawStreamObject(deflate(img.alpha), fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode", img.width, img.height)))
+		dict += fmt.Sprintf(" /SMask %d 0 R", alphaID)
+	}
+	dict += " /Filter /FlateDecode"
+	return writer.add(rawStreamObject(deflate(img.rgb), dict)), nil
+}
+
+func rawStreamObject(data []byte, dict string) []byte {
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "<< %s /Length %d >>\nstream\n", strings.TrimSpace(dict), len(data))
+	out.Write(data)
+	out.WriteString("\nendstream")
+	return out.Bytes()
 }
 
 func toUnicodeCMap(font *Font) string {
