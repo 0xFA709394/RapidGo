@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **依赖内化清单**：新增 `docs/dependencies.md`，记录已内化模块、保留的基础设施
+  依赖及验证基线。
 - **YAML 解析内化**：`internal/yaml` 内化 go-yaml v3（保留 MIT/Apache 许可），
   `config`、`featureflag`、`i18n` 切换，移除 `gopkg.in/yaml.v3` 依赖。
 - **TrueType 解析内化**：PDF 字体改用内置 TrueType 表解析（head/hhea/hmtx/

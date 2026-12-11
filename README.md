@@ -341,6 +341,12 @@ grpcServer.Register(func(gs *grpc.Server) {
 })
 ```
 
+## 依赖策略
+
+框架已内化 cron、JWT、validator、WebSocket、限流器、CLI、UUID、指标、日志轮转、
+Redis 客户端、bcrypt/HKDF、YAML、TrueType 解析等应用级依赖；GORM、Kafka、gRPC、
+OpenTelemetry 与数据库驱动作为基础设施保留。详见 [docs/dependencies.md](docs/dependencies.md)。
+
 ## 测试
 
 ```bash
