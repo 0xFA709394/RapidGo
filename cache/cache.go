@@ -193,7 +193,11 @@ func (c *Client) Stop(ctx context.Context) error {
 func (c *Client) Get(ctx context.Context, key string) (string, error) {
 	v, err := c.rdb.Get(ctx, key).Result()
 	if errors.Is(err, redisx.Nil) {
+		c.metrics.RecordCacheMiss()
 		return "", ErrNotFound
+	}
+	if err == nil {
+		c.metrics.RecordCacheHit()
 	}
 	return v, err
 }

@@ -2,6 +2,7 @@ package cache_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,6 +35,12 @@ func TestRedisPoolMetrics(t *testing.T) {
 	if err := client.Set(context.Background(), "k", "v", time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := client.Get(context.Background(), "k"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Get(context.Background(), "missing"); !errors.Is(err, cache.ErrNotFound) {
+		t.Fatalf("missing get = %v", err)
+	}
 	rec := httptest.NewRecorder()
 	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
@@ -41,6 +48,9 @@ func TestRedisPoolMetrics(t *testing.T) {
 		if !strings.Contains(body, name) {
 			t.Fatalf("%s missing:\n%s", name, body)
 		}
+	}
+	if !strings.Contains(body, "test_cache_hits_total 1") || !strings.Contains(body, "test_cache_misses_total 1") {
+		t.Fatalf("cache hit/miss metrics missing:\n%s", body)
 	}
 	if !strings.Contains(body, `test_redis_commands_total{command="SET",result="ok"} 1`) {
 		t.Fatalf("redis command metric missing:\n%s", body)

@@ -72,6 +72,8 @@ type Metrics struct {
 	RedisWaitCount          *Counter
 	RedisWaitDuration       *Counter
 	RedisSlowLogDrops       *Counter
+	CacheHits               *Counter
+	CacheMisses             *Counter
 	RedisCommands           *CounterVec
 	RedisDuration           *HistogramVec
 	OutboxEvents            *GaugeVec
@@ -187,6 +189,8 @@ func New(namespace string) *Metrics {
 	m.RedisWaitCount = NewCounter(namespace+"_redis_pool_wait_count_total", "Total Redis pool waits.")
 	m.RedisWaitDuration = NewCounter(namespace+"_redis_pool_wait_duration_seconds_total", "Total time waiting for Redis connections.")
 	m.RedisSlowLogDrops = NewCounter(namespace+"_redis_slow_logs_dropped_total", "Redis slow command logs dropped by rate limiting.")
+	m.CacheHits = NewCounter(namespace+"_cache_hits_total", "Cache hits.")
+	m.CacheMisses = NewCounter(namespace+"_cache_misses_total", "Cache misses.")
 	m.RedisCommands = NewCounterVec(namespace+"_redis_commands_total",
 		"Redis commands by command and result.", "command", "result")
 	m.RedisDuration = NewHistogramVec(namespace+"_redis_command_duration_seconds",
@@ -376,6 +380,20 @@ func (m *Metrics) RecordDBStats(stats sql.DBStats) {
 	}
 	if m.DBWaitDuration != nil && stats.WaitDuration > 0 {
 		m.DBWaitDuration.Add(uint64(stats.WaitDuration / time.Second))
+	}
+}
+
+// RecordCacheHit 记录一次缓存命中。
+func (m *Metrics) RecordCacheHit() {
+	if m != nil && m.CacheHits != nil {
+		m.CacheHits.Inc()
+	}
+}
+
+// RecordCacheMiss 记录一次缓存未命中。
+func (m *Metrics) RecordCacheMiss() {
+	if m != nil && m.CacheMisses != nil {
+		m.CacheMisses.Inc()
 	}
 }
 
@@ -883,6 +901,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.RedisWaitCount.write(buf)
 	m.RedisWaitDuration.write(buf)
 	m.RedisSlowLogDrops.write(buf)
+	m.CacheHits.write(buf)
+	m.CacheMisses.write(buf)
 	m.RedisCommands.write(buf)
 	m.RedisDuration.write(buf)
 	m.OutboxEvents.write(buf)
