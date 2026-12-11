@@ -1,0 +1,78 @@
+# PDF 生成
+
+`pdf` 是零服务依赖的 PDF 生成器，支持：
+
+- A4/自定义页面尺寸、多页
+- 文本、自动换行段落
+- 线条、矩形、填充/描边、颜色
+- 嵌入 TrueType 字体（可显示中文等 Unicode 字形）
+- 标题/作者/主题元数据、Flate 压缩、标准交叉引用表
+
+> 当前不包含图片、表格组件、HTML/CSS 渲染、PDF/A 与字体子集化；表格可用 Line/Rect
+> 自行绘制。
+
+## 字体
+
+```go
+font, err := pdf.LoadFontFile("fonts/NotoSansSC-Regular.ttf")
+// 或 pdf.LoadFont(ttfBytes)
+if err != nil {
+    return err
+}
+```
+
+- 只支持 TrueType 轮廓字体（TTF）；CFF/OTF 请先转换为 TTF；
+- 字体必须包含要显示的字符（中文字体需含对应汉字）；
+- 字体以完整文件嵌入，文件体积会包含字体大小；生产请确认字体许可证允许嵌入；
+- `Font` 由文档共享，同一字体只嵌入一次；不要并发复用同一个 Document。
+
+## 生成
+
+```go
+doc := pdf.New() // A4；或 pdf.NewWithSize(width, height)
+doc.SetTitle("订单 invoice")
+doc.SetAuthor("RapidGo")
+
+page := doc.AddPage()
+page.SetFillColor(0.1, 0.1, 0.1)
+if err := page.Text(font, 14, 50, 60, "Invoice #1001"); err != nil { ... }
+
+bottom, err := page.Paragraph(font, 10, 50, 100, 495, 16,
+    "感谢您的订单。以下为订单明细与付款说明……")
+if err != nil { ... }
+
+page.SetStrokeColor(0.8, 0.8, 0.8)
+page.Line(50, bottom+10, 545, bottom+10)
+page.Rect(50, bottom+20, 100, 24, true)
+
+if err := doc.Write(w); err != nil { ... }
+// 或 data, err := doc.Bytes()
+```
+
+坐标原点在**页面左上角**，y 向下；`Text` 的 y 是基线，`Paragraph` 的 top 是文本块顶部。
+
+- `Paragraph` 按宽度自动换行（空格处优先，超长词/中文可按字断行），返回文本块底部 y；
+- `Text` 只支持单行，包含换行会返回错误；
+- `Rect(x,y,w,h,fill)`、`Line(x1,y1,x2,y2)` 可直接画表格边框与分隔线；
+- `SetFillColor/SetStrokeColor` 使用 0-1 的 RGB；
+- 多页：重复 `AddPage()`。
+
+## 表头/页脚
+
+```go
+for i, page := range pages {
+    // 每页添加页脚
+    page.Text(font, 8, 50, pageHeight-30, fmt.Sprintf("第 %d 页", i+1))
+}
+```
+
+（当前 Page 尺寸不直接暴露；可在生成时记录页面高度，或使用自定义尺寸常量。）
+
+## 边界与安全
+
+- 文本内容按字形 ID 编码并放入十六进制字符串，不会被解释为 PDF 指令；
+- 字体文件来自可信来源；解析异常会返回错误，不会执行字体代码；
+- 元数据字符串做了 PDF 转义；
+- 敏感内容生成 PDF 后按对象存储权限保护，下载 URL 使用限时签名；
+- 大文档建议异步生成（Worker/Outbox），避免阻塞 HTTP 请求；
+- 不支持字体子集化，大字体/多字体文档体积较大；需要压缩字体可先用外部工具子集化。
