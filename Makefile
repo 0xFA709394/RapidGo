@@ -1,6 +1,6 @@
 BIN := bin/rapidgo
 
-.PHONY: build test race vet lint fmt bench demo clean vuln sec
+.PHONY: verify build test race vet lint fmt bench demo demo-build clean vuln sec
 
 build:
 	go build -o $(BIN) ./cmd/rapidgo
@@ -13,6 +13,12 @@ race:
 
 vet:
 	go vet ./...
+
+# 本地/CI 全量门禁：构建、静态检查、测试、race、demo 模块编译。
+verify: build vet test race demo-build
+
+demo-build:
+	cd demo && go build ./...
 
 lint:
 	golangci-lint run
