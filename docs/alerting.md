@@ -24,6 +24,7 @@
 - 数据库超时/取消、错误率、慢查询
 - Redis 连接等待/命令错误
 - Redis 慢日志被限流丢弃
+- 缓存命中率持续低于 50%
 - Kafka consumer lag
 - MQ 积压检查阈值
 - 安全事件导出观察者超时
@@ -62,6 +63,7 @@
 | `*_redis_pool_wait_count_total` | Redis 等待 |
 | `*_redis_commands_total{result}` | Redis 命令 |
 | `*_redis_slow_logs_dropped_total` | 慢日志丢弃 |
+| `*_cache_hits_total` / `*_cache_misses_total` | 缓存命中 |
 | `*_mq_kafka_backlog` | Kafka 积压 |
 | `*_mq_backlog{topic,group}` | MQ 健康检查积压 |
 | `*_security_export_observer_timeouts_total` | 导出观察者超时 |

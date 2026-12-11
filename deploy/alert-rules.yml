@@ -322,3 +322,20 @@ groups:
           severity: warning
         annotations:
           summary: "Redis slow-command logs are being rate-limited"
+
+  - name: rapidgo-cache
+    rules:
+      - alert: RapidGoCacheHitRatioLow
+        expr: |
+          (
+            sum(rate(rapidgo_cache_hits_total[5m]))
+            /
+            clamp_min(sum(rate(rapidgo_cache_hits_total[5m])) + sum(rate(rapidgo_cache_misses_total[5m])), 1e-9)
+          ) < 0.5
+          and
+          (sum(rate(rapidgo_cache_hits_total[5m])) + sum(rate(rapidgo_cache_misses_total[5m]))) > 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cache hit ratio below 50%"
