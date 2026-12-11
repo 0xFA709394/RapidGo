@@ -10,6 +10,11 @@
 - Outbox 状态与发布耗时
 - 审计/安全事件归档与安全拒绝
 - 下游 HTTP 错误/延迟
+- 外发通道：Notify/Webhook/SMS/Mail/Web Push
+- Worker 活跃/队列
+- 上传分片与会话生命周期
+- Build Info
+- Outbox 尝试次数分布
 - Go goroutine/heap
 
 ## 导入
