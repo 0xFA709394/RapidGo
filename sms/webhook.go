@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 )
 
 // WebhookConfig 配置通用短信网关。网关接收 JSON：
@@ -29,6 +31,9 @@ type WebhookConfig struct {
 	MaxRetries   int               // 可重试失败后的重试次数，默认 2
 	RetryBackoff time.Duration     // 首次重试等待，默认 200ms，指数增长
 	Client       *http.Client
+	// BlockPrivateNetworks 禁止默认 Client 访问回环/私网/链路本地/CGNAT 地址，
+	// 用于用户可控短信网关 URL 的 SSRF 防护；与自定义 Client 互斥。
+	BlockPrivateNetworks bool
 
 	TimestampHeader string // 默认 X-SMS-Timestamp
 	SignatureHeader string // 默认 X-SMS-Signature
@@ -68,8 +73,15 @@ func NewWebhookSender(cfg WebhookConfig) (*WebhookSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
+	if cfg.BlockPrivateNetworks && cfg.Client != nil {
+		return nil, fmt.Errorf("sms: BlockPrivateNetworks cannot be combined with a custom Client")
+	}
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: cfg.Timeout}
+		transport := http.DefaultTransport
+		if cfg.BlockPrivateNetworks {
+			transport = httpclient.SafeTransport(cfg.Timeout)
+		}
+		cfg.Client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
 	}
 	if cfg.TimestampHeader == "" {
 		cfg.TimestampHeader = "X-SMS-Timestamp"

@@ -83,6 +83,21 @@ sender, err := sms.NewWebhookSender(sms.WebhookConfig{
 `{"message_id":"..."}` 读取；5xx/429 与网络错误按指数退避重试，网关可依据
 `request_id` 做幂等去重。
 
+### 网关 URL SSRF 防护
+
+如果短信网关 URL 可能由租户/运营配置：
+
+```go
+sender, err := sms.NewWebhookSender(sms.WebhookConfig{
+    URL:                  gatewayURL,
+    BlockPrivateNetworks: true,
+})
+```
+
+启用后默认 HTTP Client 会拒绝回环、RFC1918、链路本地（含云元数据）、CGNAT、
+IPv6 ULA 和组播地址，并禁用环境代理。该选项不能与自定义 `Client` 同时使用；
+内部网关需要访问私网时应保持关闭并改用域名白名单/网络策略。
+
 ## 腾讯云直连
 
 ```go

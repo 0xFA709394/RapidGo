@@ -336,3 +336,26 @@ func TestAliyunValidation(t *testing.T) {
 		t.Fatalf("missing template error = %v", err)
 	}
 }
+
+func TestWebhookBlocksPrivateNetworks(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	sender, err := NewWebhookSender(WebhookConfig{URL: srv.URL, BlockPrivateNetworks: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.Send(context.Background(), Message{To: "+8613800138000", Content: "hello"}); err == nil {
+		t.Fatal("private SMS gateway should be blocked")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("blocked SMS gateway was reached")
+	}
+	if _, err := NewWebhookSender(WebhookConfig{URL: srv.URL, BlockPrivateNetworks: true,
+		Client: &http.Client{}}); err == nil {
+		t.Fatal("custom client with SSRF blocking should be rejected")
+	}
+}
