@@ -125,3 +125,54 @@ healthReg.Register("smtp", sender)
 探活复用实际发送的 TLS、STARTTLS 和认证连接逻辑，完成 SMTP 问候与 QUIT 后立即返回，
 不会发送 MAIL FROM、RCPT TO 或邮件正文。连接失败、TLS 握手失败或认证失败会使实例
 就绪检查失败，便于提前发现邮件基础设施异常。
+
+## 邮件模板渲染
+
+`mailer.Renderer` 用 `text/template` 渲染主题/纯文本、用 `html/template` 渲染 HTML 正文，
+HTML 中的用户数据会自动转义：
+
+```go
+renderer, err := mailer.NewRenderer(
+    "欢迎 {{.Name}}",
+    "你好 {{.Name}}，验证码：{{.Code}}",
+    "<p>你好 {{.Name}}</p><p>验证码：<b>{{.Code}}</b></p>",
+    map[string]any{"upper": strings.ToUpper},
+)
+if err != nil {
+    log.Fatal(err)
+}
+
+rendered, err := renderer.Render(map[string]string{
+    "Name": "Alice",
+    "Code": "1234",
+})
+// rendered.Subject / Text / HTML
+
+// 或保留收件人/附件/Header，只替换主题与正文
+message, err := renderer.RenderMessage(mailer.Message{
+    To: []string{"alice@example.com"},
+}, data)
+err = sender.Send(ctx, message)
+
+// 一步渲染并发送
+err = renderer.Send(ctx, sender, mailer.Message{To: []string{"alice@example.com"}}, data)
+```
+
+从文件加载：
+
+```go
+renderer, err := mailer.NewRendererFromDir("templates/mail",
+    "welcome.subject.tmpl",
+    "welcome.txt.tmpl",
+    "welcome.html.tmpl",
+    nil,
+)
+```
+
+- 主题模板必填，文本/HTML 至少一个；空文本或 HTML 路径表示不启用该格式；
+- 模板缺少 map 键会返回错误（`missingkey=error`），避免发出 `map has no entry` 占位；
+- 自定义函数通过 `Funcs` 传入，函数映射会在创建时复制；
+- HTML 模板自动转义 `<script>` 等不可信内容；如确需输出受信任 HTML，使用
+  `template.HTML` 并确保来源完全可信；
+- 主题渲染结果若包含换行，`Send` 会在邮件头校验阶段拒绝，防止 Header 注入；
+- 模板渲染是纯内存操作，Renderer 可并发复用；模板源文件属于可信代码，不要从用户输入加载。

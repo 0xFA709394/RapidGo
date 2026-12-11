@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **邮件模板渲染**：`mailer.Renderer` 支持主题/文本/HTML 模板、自定义函数、
+  HTML 自动转义、`missingkey=error`、从目录/文件系统加载，以及 RenderMessage/Send 助手。
 - **管理端点**：`admin` 提供受 Authorizer 保护的 cron 任务查看/手动执行、
   worker 统计与聚合健康检查；支持自定义前缀、执行超时与错误状态映射。
 - **支付宝开放平台**：`alipay` 实现 RSA2 请求签名、电脑网站/APP/当面付下单、
