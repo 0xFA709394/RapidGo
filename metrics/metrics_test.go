@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,24 @@ func TestExpositionHelpNonEmpty(t *testing.T) {
 		fields := strings.Fields(line)
 		if len(fields) < 4 {
 			t.Fatalf("empty HELP: %q", line)
+		}
+	}
+}
+
+func TestExpositionSampleValues(t *testing.T) {
+	m := metrics.New("app")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			t.Fatalf("malformed sample: %q", line)
+		}
+		if _, err := strconv.ParseFloat(fields[1], 64); err != nil {
+			t.Fatalf("invalid value in %q: %v", line, err)
 		}
 	}
 }
