@@ -97,6 +97,18 @@ func TestCreateProject(t *testing.T) {
 	if !json.Valid(dashSource) || !strings.Contains(string(dashSource), "myapp_http_requests_total") {
 		t.Fatalf("generated dashboard should be valid and namespaced: %s", dashSource)
 	}
+	var dashboard struct {
+		Panels []json.RawMessage `json:"panels"`
+	}
+	if err := json.Unmarshal(dashSource, &dashboard); err != nil {
+		t.Fatal(err)
+	}
+	if len(dashboard.Panels) < 8 {
+		t.Fatalf("generated dashboard panels = %d, want >= 8", len(dashboard.Panels))
+	}
+	if !strings.Contains(string(alertSource), "groups:") || !strings.Contains(string(alertSource), "alert:") {
+		t.Fatalf("generated alerts should contain rules: %s", alertSource)
+	}
 
 	mainSource, _ := os.ReadFile(filepath.Join(dir, "cmd/server/main.go"))
 	if !strings.Contains(string(mainSource), "SetBuildInfo") {
