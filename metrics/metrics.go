@@ -66,6 +66,7 @@ type Metrics struct {
 	DBQueries               *CounterVec
 	DBQueryDuration         *HistogramVec
 	DBSlowQueries           *Counter
+	DBErrors                *CounterVec
 	RedisPoolOpen           *Gauge
 	RedisPoolIdle           *Gauge
 	RedisPoolInUse          *Gauge
@@ -184,6 +185,7 @@ func New(namespace string) *Metrics {
 	m.DBQueries = NewCounterVec(namespace+"_db_queries_total", "Database queries by result.", "result")
 	m.DBQueryDuration = NewHistogramVec(namespace+"_db_query_duration_seconds", "Database query latency.", DefBuckets)
 	m.DBSlowQueries = NewCounter(namespace+"_db_slow_queries_total", "Database queries above the slow threshold.")
+	m.DBErrors = NewCounterVec(namespace+"_db_errors_total", "Database errors by kind.", "kind")
 	m.RedisPoolOpen = NewGauge(namespace+"_redis_pool_open_connections", "Current Redis open connections.")
 	m.RedisPoolIdle = NewGauge(namespace+"_redis_pool_idle_connections", "Current Redis idle connections.")
 	m.RedisPoolInUse = NewGauge(namespace+"_redis_pool_in_use_connections", "Current Redis in-use connections.")
@@ -360,6 +362,13 @@ func (m *Metrics) RecordDBQuery(d time.Duration, slow bool, err error) {
 	}
 	if slow && m.DBSlowQueries != nil {
 		m.DBSlowQueries.Inc()
+	}
+}
+
+// RecordDBError 记录数据库错误类型。
+func (m *Metrics) RecordDBError(kind string) {
+	if m != nil && m.DBErrors != nil && kind != "" {
+		m.DBErrors.WithLabelValues(kind).Inc()
 	}
 }
 
@@ -904,6 +913,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.DBQueries.write(buf)
 	m.DBQueryDuration.write(buf)
 	m.DBSlowQueries.write(buf)
+	m.DBErrors.write(buf)
 	m.RedisPoolOpen.write(buf)
 	m.RedisPoolIdle.write(buf)
 	m.RedisPoolInUse.write(buf)
