@@ -43,6 +43,7 @@ SHA256(body)  // 小写十六进制
 keys, _ := signature.NewStaticKeyStore(map[string]string{
     "client-1": os.Getenv("CLIENT1_SIGNING_SECRET"),
 })
+redisClient := redisx.NewClient(redisx.Options{Addr: os.Getenv("REDIS_ADDR")})
 nonces := signature.NewRedisNonceStore(redisClient, "sig:nonce:")
 
 verifier, err := signature.HMACVerifier(signature.VerifierOptions{

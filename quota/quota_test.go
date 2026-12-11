@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
@@ -67,7 +67,7 @@ func TestMemoryQuotaWindows(t *testing.T) {
 
 func TestRedisQuota(t *testing.T) {
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 	store, err := NewRedisStore(rdb)
 	if err != nil {

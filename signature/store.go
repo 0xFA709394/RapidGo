@@ -6,17 +6,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // RedisNonceStore 使用 SET NX 实现多实例共享的 nonce 防重放。
 type RedisNonceStore struct {
-	rdb    redis.UniversalClient
+	rdb    *redisx.Client
 	prefix string
 }
 
 // NewRedisNonceStore 创建 Redis nonce 存储；prefix 默认 "signature:nonce:"。
-func NewRedisNonceStore(rdb redis.UniversalClient, prefix string) *RedisNonceStore {
+func NewRedisNonceStore(rdb *redisx.Client, prefix string) *RedisNonceStore {
 	if strings.TrimSpace(prefix) == "" {
 		prefix = "signature:nonce:"
 	}

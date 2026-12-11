@@ -7,6 +7,7 @@ AI token 等资源上限。与请求速率限流不同：限流控制“每秒/�
 ## 初始化
 
 ```go
+redisClient := redisx.NewClient(redisx.Options{Addr: os.Getenv("REDIS_ADDR")})
 store, err := quota.NewRedisStore(redisClient)
 if err != nil {
     return err

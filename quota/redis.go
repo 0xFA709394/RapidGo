@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 const takeScript = `
@@ -25,11 +25,11 @@ return {1, value}
 
 // RedisStore 使用 Lua 原子扣减 Redis 配额，多实例共享。
 type RedisStore struct {
-	rdb redis.UniversalClient
+	rdb *redisx.Client
 }
 
 // NewRedisStore 创建 Redis 配额存储。
-func NewRedisStore(rdb redis.UniversalClient) (*RedisStore, error) {
+func NewRedisStore(rdb *redisx.Client) (*RedisStore, error) {
 	if rdb == nil {
 		return nil, errors.New("quota: redis client required")
 	}
