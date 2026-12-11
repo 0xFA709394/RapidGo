@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **JWT 内化**：新增内置 `jwt` 包（HS256/384/512、RegisteredClaims、kid、iss/aud/leeway），
+  `auth`、HTTP 中间件与 IM 鉴权切换至内部实现，移除 `golang-jwt/jwt/v5` 依赖。
 - **cron 内化**：`cronx` 用内置 5 字段 cron 解析/调度替换 `robfig/cron/v3`，支持
   描述符、@every、月份/星期名称、DOM/DOW OR 语义、时区与 SkipIfStillRunning。
 - **S3 Multipart 上传**：`storage/s3` 支持创建/上传/列出/完成/取消分片，以及分片预签名

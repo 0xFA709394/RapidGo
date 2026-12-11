@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/rapidgo/rapidgo/jwt"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"

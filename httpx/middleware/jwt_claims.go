@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/rapidgo/rapidgo/jwt"
 	"golang.org/x/time/rate"
 
 	"github.com/rapidgo/rapidgo/auth"

@@ -49,7 +49,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、AccessLog（可配置代理信任）、JWT、SecurityHeaders、
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)
   与异步数据库审计 Sink。
-- **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
+- **统一认证授权**：内置 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器、HS256/384/512）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
   支持自定义 Claims、组合策略、管理员通配符及摘要密钥索引。详见 [docs/auth.md](docs/auth.md)。
 - **OAuth2 登录**：授权码 + PKCE + 一次性 state，内置 GitHub / Google 预设，
   支持 token 交换、刷新与 userinfo 标准化，自定义 mapper 适配非标准提供商。
@@ -212,6 +212,7 @@ logx/                 slog 封装（console/json、组件级、请求上下文�
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
+jwt/                  内置 JWT（HS256/384/512、Claims、kid、iss/aud/leeway）
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
 featureflag/          特性开关、用户/租户灰度、文件/Redis 热加载
