@@ -8,13 +8,19 @@ package mq
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
 	kafka "github.com/segmentio/kafka-go"
+	"github.com/segmentio/kafka-go/sasl"
+	"github.com/segmentio/kafka-go/sasl/plain"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
@@ -56,7 +62,7 @@ func NewBus(cfg config.MQ, log *slog.Logger) (Bus, error) {
 	case "", "memory":
 		bus = NewMemoryBus(log)
 	case "kafka":
-		bus, err = NewKafkaBus(cfg.Brokers, log)
+		bus, err = NewKafkaBusWithConfig(cfg, log)
 	default:
 		return nil, fmt.Errorf("mq: unsupported driver %q (memory|kafka)", cfg.Driver)
 	}
@@ -250,8 +256,10 @@ func (b *MemoryBus) updateQueueDepthLocked(topic string) {
 // KafkaBus Kafka 总线。按 topic 复用底层 writer（连接复用 + 内部批量），
 // 应用停机时应调用 Close 释放全部生产者连接。
 type KafkaBus struct {
-	brokers []string
-	log     *slog.Logger
+	brokers   []string
+	log       *slog.Logger
+	transport *kafka.Transport
+	dialer    *kafka.Dialer
 
 	mu      sync.Mutex
 	writers map[string]*kafka.Writer
@@ -259,17 +267,68 @@ type KafkaBus struct {
 
 // NewKafkaBus 创建 Kafka 总线。
 func NewKafkaBus(brokers []string, log *slog.Logger) (*KafkaBus, error) {
-	if len(brokers) == 0 {
+	return NewKafkaBusWithConfig(config.MQ{Brokers: brokers}, log)
+}
+
+// NewKafkaBusWithConfig 按全局 MQ 配置创建 Kafka 总线，支持 TLS/SASL。
+func NewKafkaBusWithConfig(cfg config.MQ, log *slog.Logger) (*KafkaBus, error) {
+	if len(cfg.Brokers) == 0 {
 		return nil, fmt.Errorf("mq: kafka brokers required")
 	}
 	if log == nil {
 		log = slog.Default()
 	}
+	tlsConfig, mechanism, err := kafkaSecurity(cfg.Kafka)
+	if err != nil {
+		return nil, err
+	}
+	transport := &kafka.Transport{TLS: tlsConfig, SASL: mechanism}
+	dialer := &kafka.Dialer{Timeout: 10 * time.Second, TLS: tlsConfig, SASLMechanism: mechanism}
 	return &KafkaBus{
-		brokers: brokers,
-		log:     logx.Component(log, "mq-kafka"),
-		writers: map[string]*kafka.Writer{},
+		brokers: cfg.Brokers, log: logx.Component(log, "mq-kafka"),
+		transport: transport, dialer: dialer, writers: map[string]*kafka.Writer{},
 	}, nil
+}
+
+func kafkaSecurity(cfg config.KafkaConfig) (*tls.Config, sasl.Mechanism, error) {
+	var tlsConfig *tls.Config
+	if cfg.TLS.Enabled {
+		minVersion := uint16(tls.VersionTLS12)
+		if cfg.TLS.MinVersion == "1.3" {
+			minVersion = tls.VersionTLS13
+		}
+		tlsConfig = &tls.Config{
+			MinVersion: minVersion, ServerName: cfg.TLS.ServerName,
+			InsecureSkipVerify: cfg.TLS.InsecureSkipVerify,
+		}
+		if cfg.TLS.CAFile != "" {
+			data, err := os.ReadFile(cfg.TLS.CAFile)
+			if err != nil {
+				return nil, nil, fmt.Errorf("mq: read kafka CA: %w", err)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(data) {
+				return nil, nil, fmt.Errorf("mq: kafka CA %s contains no certificate", cfg.TLS.CAFile)
+			}
+			tlsConfig.RootCAs = pool
+		}
+		if cfg.TLS.CertFile != "" {
+			cert, err := tls.LoadX509KeyPair(cfg.TLS.CertFile, cfg.TLS.KeyFile)
+			if err != nil {
+				return nil, nil, fmt.Errorf("mq: load kafka client certificate: %w", err)
+			}
+			tlsConfig.Certificates = []tls.Certificate{cert}
+		}
+	}
+	var mechanism sasl.Mechanism
+	switch strings.ToLower(cfg.SASL.Mechanism) {
+	case "":
+	case "plain":
+		mechanism = plain.Mechanism{Username: cfg.SASL.Username, Password: cfg.SASL.Password}
+	default:
+		return nil, nil, fmt.Errorf("mq: unsupported kafka SASL mechanism %q", cfg.SASL.Mechanism)
+	}
+	return tlsConfig, mechanism, nil
 }
 
 // writer 获取（或创建）topic 对应的共享 writer。
@@ -286,6 +345,7 @@ func (b *KafkaBus) writer(topic string) *kafka.Writer {
 		BatchTimeout: 50 * time.Millisecond,
 		BatchSize:    100,
 		RequiredAcks: kafka.RequireOne,
+		Transport:    b.transport,
 	}
 	b.writers[topic] = w
 	return w
@@ -305,6 +365,7 @@ func (b *KafkaBus) Publish(ctx context.Context, msg Message) error {
 func (b *KafkaBus) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer b.transport.CloseIdleConnections()
 	var firstErr error
 	for topic, w := range b.writers {
 		if err := w.Close(); err != nil && firstErr == nil {
@@ -330,6 +391,7 @@ func (b *KafkaBus) Subscribe(ctx context.Context, opts SubscribeOptions, handler
 			Topic:    opts.Topic,
 			MinBytes: 1,
 			MaxBytes: 10e6,
+			Dialer:   b.dialer,
 		}
 		if opts.Group == "" && opts.StartFromNewest {
 			rc.StartOffset = kafka.LastOffset

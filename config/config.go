@@ -166,6 +166,22 @@ func (c *Config) Validate(strict bool) error {
 		c.MQ.RetryInitialBackoff < 0 || c.MQ.RetryMaxBackoff < 0 {
 		add("mq consumer_concurrency/retry 配置不能为负数")
 	}
+	if (c.MQ.Kafka.TLS.CertFile == "") != (c.MQ.Kafka.TLS.KeyFile == "") {
+		add("mq.kafka.tls: cert_file 与 key_file 必须同时配置")
+	}
+	switch c.MQ.Kafka.TLS.MinVersion {
+	case "", "1.2", "1.3":
+	default:
+		add("mq.kafka.tls.min_version %q 不合法（1.2|1.3）", c.MQ.Kafka.TLS.MinVersion)
+	}
+	switch c.MQ.Kafka.SASL.Mechanism {
+	case "", "plain":
+	default:
+		add("mq.kafka.sasl.mechanism %q 不合法（当前支持 plain）", c.MQ.Kafka.SASL.Mechanism)
+	}
+	if c.MQ.Kafka.SASL.Mechanism != "" && (c.MQ.Kafka.SASL.Username == "" || c.MQ.Kafka.SASL.Password == "") {
+		add("mq.kafka.sasl: username 与 password 必填")
+	}
 
 	if c.IM.Enabled {
 		switch c.IM.AuthMode {
@@ -324,6 +340,29 @@ type MQ struct {
 	RetryInitialBackoff time.Duration `yaml:"retry_initial_backoff"`
 	RetryMaxBackoff     time.Duration `yaml:"retry_max_backoff"`
 	DeadLetterTopic     string        `yaml:"dead_letter_topic"`
+	Kafka               KafkaConfig   `yaml:"kafka"`
+}
+
+// KafkaConfig 配置 Kafka TLS/SASL。
+type KafkaConfig struct {
+	TLS  KafkaTLS  `yaml:"tls"`
+	SASL KafkaSASL `yaml:"sasl"`
+}
+
+type KafkaTLS struct {
+	Enabled            bool   `yaml:"enabled"`
+	CAFile             string `yaml:"ca_file"`
+	CertFile           string `yaml:"cert_file"`
+	KeyFile            string `yaml:"key_file"`
+	ServerName         string `yaml:"server_name"`
+	InsecureSkipVerify bool   `yaml:"insecure_skip_verify"`
+	MinVersion         string `yaml:"min_version"`
+}
+
+type KafkaSASL struct {
+	Mechanism string `yaml:"mechanism"` // plain|scram-sha-256|scram-sha-512
+	Username  string `yaml:"username"`
+	Password  string `yaml:"password"`
 }
 
 type IM struct {

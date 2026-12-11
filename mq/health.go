@@ -41,7 +41,7 @@ func (b *KafkaBus) HealthCheck(ctx context.Context) error {
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	client := &kafka.Client{Addr: kafka.TCP(b.brokers...), Timeout: 3 * time.Second}
+	client := &kafka.Client{Addr: kafka.TCP(b.brokers...), Timeout: 3 * time.Second, Transport: b.transport}
 	if _, err := client.Metadata(checkCtx, &kafka.MetadataRequest{}); err != nil {
 		return fmt.Errorf("mq: kafka metadata: %w", err)
 	}

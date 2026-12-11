@@ -284,3 +284,29 @@ total, err := redisBus.Backlog(ctx, "orders", "")               // stream 长度
 - 无 group 使用 `XLEN`；
 - 适合接入定时任务/自定义指标，不替代 Redis 自身的监控；
 - 只反映 Redis Streams，Kafka 积压需通过 Kafka 管理 API 采集。
+
+## Kafka TLS 与 SASL
+
+```yaml
+mq:
+  driver: kafka
+  brokers: ["kafka.internal:9093"]
+  kafka:
+    tls:
+      enabled: true
+      ca_file: "/etc/kafka/ca.pem"
+      cert_file: "/etc/kafka/client.pem"
+      key_file: "/etc/kafka/client-key.pem"
+      server_name: "kafka.internal"
+      min_version: "1.2"
+    sasl:
+      mechanism: plain
+      username: "${KAFKA_USERNAME}"
+      password: "${KAFKA_PASSWORD}"
+```
+
+- TLS 支持自定义 CA、客户端证书（mTLS）、ServerName、最低 TLS 1.2/1.3；
+- SASL 当前支持 `plain`，应始终与 TLS 同时启用，避免明文凭据；
+- TLS/SASL 配置同时用于 Writer、Reader、Metadata 健康检查；
+- 证书文件在启动时加载，轮换证书后需重启服务（Kafka 客户端暂未热更新）；
+- SCRAM 机制尚未接入，需要时可在 `mq.kafkaSecurity` 扩展。

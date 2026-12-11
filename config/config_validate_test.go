@@ -192,3 +192,28 @@ func TestValidateRedisTLS(t *testing.T) {
 		t.Fatalf("invalid redis tls min version error = %v", err)
 	}
 }
+
+func TestValidateKafkaSecurity(t *testing.T) {
+	cfg := devConfig()
+	cfg.MQ.Driver = "kafka"
+	cfg.MQ.Brokers = []string{"b:9092"}
+	cfg.MQ.Kafka.TLS.CertFile = "/tmp/client.pem"
+	err := cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "kafka.tls") {
+		t.Fatalf("partial kafka tls error = %v", err)
+	}
+	cfg.MQ.Kafka.TLS.KeyFile = "/tmp/client.key"
+	cfg.MQ.Kafka.TLS.MinVersion = "1.1"
+	cfg.MQ.Kafka.SASL.Mechanism = "invalid"
+	err = cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "min_version") || !strings.Contains(err.Error(), "sasl.mechanism") {
+		t.Fatalf("invalid kafka security error = %v", err)
+	}
+	cfg.MQ.Kafka.TLS.MinVersion = "1.2"
+	cfg.MQ.Kafka.SASL.Mechanism = "plain"
+	cfg.MQ.Kafka.SASL.Username = "u"
+	cfg.MQ.Kafka.SASL.Password = "p"
+	if err := cfg.Validate(false); err != nil {
+		t.Fatalf("valid kafka security should pass: %v", err)
+	}
+}
