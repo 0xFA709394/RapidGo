@@ -179,3 +179,86 @@ func TestGRPCTLSRejectsInvalidClientCA(t *testing.T) {
 		t.Fatal("listener should not open when client CA loading fails")
 	}
 }
+
+func TestGRPCMutualTLSReloadsClientCA(t *testing.T) {
+	oldCert, oldKey, oldPool := writeTestCertificate(t)
+	s := grpcx.NewServer(config.GRPC{
+		Addr: "127.0.0.1:0",
+		TLS: config.GRPCTLS{
+			CertFile: oldCert, KeyFile: oldKey,
+			ClientCAFile: oldCert, RequireClientCert: true,
+		},
+	}, slog.New(slog.NewTextHandler(&discard{}, nil)))
+	if err := s.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop(context.Background())
+
+	dial := func(certFile, keyFile string, roots *x509.CertPool) (*grpc.ClientConn, error) {
+		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return nil, err
+		}
+		return grpc.NewClient(s.Addr(), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+			RootCAs: roots, Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12,
+		})))
+	}
+	oldConn, err := dial(oldCert, oldKey, oldPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if _, err := healthpb.NewHealthClient(oldConn).Check(ctx, &healthpb.HealthCheckRequest{}); err != nil {
+		cancel()
+		t.Fatalf("old client before rotation: %v", err)
+	}
+	cancel()
+	_ = oldConn.Close()
+
+	oldCertPEM, err := os.ReadFile(oldCert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKeyPEM, err := os.ReadFile(oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldClientDir := t.TempDir()
+	oldClientCert := filepath.Join(oldClientDir, "client.pem")
+	oldClientKey := filepath.Join(oldClientDir, "client-key.pem")
+	if err := os.WriteFile(oldClientCert, oldCertPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oldClientKey, oldKeyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	newCert, newKey, _ := writeTestCertificate(t)
+	newCA, err := os.ReadFile(newCert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if err := os.WriteFile(oldCert, newCA, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	newConn, err := dial(newCert, newKey, oldPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer newConn.Close()
+	ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := healthpb.NewHealthClient(newConn).Check(ctx, &healthpb.HealthCheckRequest{}); err != nil {
+		t.Fatalf("new CA client rejected: %v", err)
+	}
+
+	oldClientConn, err := dial(oldClientCert, oldClientKey, oldPool)
+	if err == nil {
+		defer oldClientConn.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, err := healthpb.NewHealthClient(oldClientConn).Check(ctx, &healthpb.HealthCheckRequest{}); err == nil {
+			t.Fatal("old CA client should be rejected after CA rotation")
+		}
+	}
+}
