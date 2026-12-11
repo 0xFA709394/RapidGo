@@ -163,6 +163,18 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.HTTP.Enabled && cfg.HTTP.ReadHeaderTimeout == 0 {
 		add("warn", "read_header_timeout 为 0，使用默认 10s；建议显式配置")
 	}
+	if cfg.HTTP.Enabled && cfg.HTTP.ReadTimeout == 0 {
+		add("warn", "http.read_timeout 为 0，建议设置请求读超时")
+	}
+	if cfg.HTTP.Enabled && cfg.HTTP.WriteTimeout == 0 {
+		add("warn", "http.write_timeout 为 0，建议设置响应写超时")
+	}
+	if cfg.HTTP.Enabled && cfg.HTTP.ShutdownTimeout == 0 {
+		add("warn", "http.shutdown_timeout 为 0，使用默认 5s")
+	}
+	if cfg.HTTP.ShutdownTimeout > 0 && cfg.HTTP.DrainDelay > cfg.HTTP.ShutdownTimeout {
+		add("error", "http.drain_delay 大于 shutdown_timeout，停机可能无法排空")
+	}
 	if cfg.DB.Enabled && cfg.DB.DSN == "" {
 		add("error", "db.dsn 为空")
 	}

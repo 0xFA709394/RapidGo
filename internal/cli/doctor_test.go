@@ -212,3 +212,19 @@ func TestDoctorWarnsJWTTTL(t *testing.T) {
 		t.Fatalf("expected jwt ttl warning: %+v", findings)
 	}
 }
+
+func TestDoctorChecksHTTPTimeouts(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.DrainDelay = 10 * time.Second
+	cfg.HTTP.ShutdownTimeout = 5 * time.Second
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "error" && strings.Contains(finding.Message, "drain_delay") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected drain/shutdown error: %+v", findings)
+	}
+}
