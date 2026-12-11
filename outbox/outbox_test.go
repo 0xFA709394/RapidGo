@@ -3,7 +3,10 @@ package outbox
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +14,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/mq"
 )
 
@@ -311,6 +315,8 @@ func TestFlushRenewsLeaseWhilePublishing(t *testing.T) {
 		LeaseDuration:      200 * time.Millisecond,
 		LeaseRenewInterval: 20 * time.Millisecond,
 	})
+	registry := metrics.New("test")
+	r.WithMetrics(registry)
 	enqueue(t, r, db, mq.Message{Topic: "slow", Value: []byte("x")})
 	done := make(chan error, 1)
 	go func() {
@@ -329,5 +335,10 @@ func TestFlushRenewsLeaseWhilePublishing(t *testing.T) {
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), "test_outbox_lease_renewals_total") {
+		t.Fatalf("lease renewal metric missing:\n%s", rec.Body.String())
 	}
 }

@@ -29,95 +29,97 @@ type Metrics struct {
 	namespace string
 	started   time.Time
 
-	HTTPRequests            *CounterVec
-	HTTPDuration            *HistogramVec
-	HTTPInflight            *Gauge
-	HTTPRequestBytes        *HistogramVec
-	HTTPResponseBytes       *HistogramVec
-	GRPCRequests            *CounterVec
-	GRPCDuration            *HistogramVec
-	GRPCActiveStreams       *Gauge
-	GRPCActiveUnary         *Gauge
-	GRPCStreamLimit         *Gauge
-	GRPCRequestBytes        *HistogramVec
-	GRPCResponseBytes       *HistogramVec
-	WSConns                 *Gauge
-	SecurityEvents          *CounterVec
-	SecurityExportTimeouts  *Counter
-	MQMessages              *CounterVec
-	MQDuration              *HistogramVec
-	MQQueueDepth            *GaugeVec
-	HTTPClientRequests      *CounterVec
-	HTTPClientDuration      *HistogramVec
-	ArchiveRuns             *CounterVec
-	ArchiveRecords          *CounterVec
-	ArchiveLastSuccess      *GaugeVec
-	ArchiveObjects          *CounterVec
-	HTTPClientConns         *CounterVec
-	HTTPClientPhases        *HistogramVec
-	HTTPClientRequestBytes  *HistogramVec
-	HTTPClientResponseBytes *HistogramVec
-	MQKafkaBacklog          *GaugeVec
-	MQDeadLetters           *CounterVec
-	MQBacklog               *GaugeVec
-	DBOpen                  *Gauge
-	DBInUse                 *Gauge
-	DBIdle                  *Gauge
-	DBWaitCount             *Counter
-	DBWaitDuration          *Counter
-	DBQueries               *CounterVec
-	DBQueryDuration         *HistogramVec
-	DBSlowQueries           *Counter
-	DBErrors                *CounterVec
-	RedisPoolOpen           *Gauge
-	RedisPoolIdle           *Gauge
-	RedisPoolInUse          *Gauge
-	RedisWaitCount          *Counter
-	RedisWaitDuration       *Counter
-	RedisSlowLogDrops       *Counter
-	CacheHits               *Counter
-	CacheMisses             *Counter
-	RedisCommands           *CounterVec
-	RedisDuration           *HistogramVec
-	OutboxEvents            *GaugeVec
-	OutboxPublish           *CounterVec
-	OutboxPublishTime       *HistogramVec
-	OutboxLeaseConflicts    *Counter
-	OutboxAttempts          *HistogramVec
-	WorkerActive            *Gauge
-	WorkerQueue             *Gauge
-	WorkerSucceeded         *Counter
-	WorkerFailed            *Counter
-	WorkerRetries           *Counter
-	UploadChunks            *CounterVec
-	UploadBytes             *Counter
-	UploadCompleted         *Counter
-	UploadSessions          *CounterVec
-	UploadCleanups          *CounterVec
-	UploadCleanupRemoved    *Counter
-	WebhookDeliveries       *CounterVec
-	WebhookDuration         *HistogramVec
-	WebhookAttempts         *HistogramVec
-	NotifyDeliveries        *CounterVec
-	NotifyDuration          *HistogramVec
-	NotifyErrors            *CounterVec
-	BuildInfo               *GaugeVec
-	SMSDeliveries           *CounterVec
-	SMSDuration             *HistogramVec
-	SMSErrors               *CounterVec
-	MailDeliveries          *CounterVec
-	MailDuration            *HistogramVec
-	MailErrors              *CounterVec
-	HealthChecks            *CounterVec
-	HealthDuration          *HistogramVec
-	HealthReady             *Gauge
-	AuthEvents              *CounterVec
-	CronRuns                *CounterVec
-	CronDuration            *HistogramVec
-	CronNextRun             *GaugeVec
-	WebPushDeliveries       *CounterVec
-	WebPushDuration         *HistogramVec
-	WebPushErrors           *CounterVec
+	HTTPRequests             *CounterVec
+	HTTPDuration             *HistogramVec
+	HTTPInflight             *Gauge
+	HTTPRequestBytes         *HistogramVec
+	HTTPResponseBytes        *HistogramVec
+	GRPCRequests             *CounterVec
+	GRPCDuration             *HistogramVec
+	GRPCActiveStreams        *Gauge
+	GRPCActiveUnary          *Gauge
+	GRPCStreamLimit          *Gauge
+	GRPCRequestBytes         *HistogramVec
+	GRPCResponseBytes        *HistogramVec
+	WSConns                  *Gauge
+	SecurityEvents           *CounterVec
+	SecurityExportTimeouts   *Counter
+	MQMessages               *CounterVec
+	MQDuration               *HistogramVec
+	MQQueueDepth             *GaugeVec
+	HTTPClientRequests       *CounterVec
+	HTTPClientDuration       *HistogramVec
+	ArchiveRuns              *CounterVec
+	ArchiveRecords           *CounterVec
+	ArchiveLastSuccess       *GaugeVec
+	ArchiveObjects           *CounterVec
+	HTTPClientConns          *CounterVec
+	HTTPClientPhases         *HistogramVec
+	HTTPClientRequestBytes   *HistogramVec
+	HTTPClientResponseBytes  *HistogramVec
+	MQKafkaBacklog           *GaugeVec
+	MQDeadLetters            *CounterVec
+	MQBacklog                *GaugeVec
+	DBOpen                   *Gauge
+	DBInUse                  *Gauge
+	DBIdle                   *Gauge
+	DBWaitCount              *Counter
+	DBWaitDuration           *Counter
+	DBQueries                *CounterVec
+	DBQueryDuration          *HistogramVec
+	DBSlowQueries            *Counter
+	DBErrors                 *CounterVec
+	RedisPoolOpen            *Gauge
+	RedisPoolIdle            *Gauge
+	RedisPoolInUse           *Gauge
+	RedisWaitCount           *Counter
+	RedisWaitDuration        *Counter
+	RedisSlowLogDrops        *Counter
+	CacheHits                *Counter
+	CacheMisses              *Counter
+	RedisCommands            *CounterVec
+	RedisDuration            *HistogramVec
+	OutboxEvents             *GaugeVec
+	OutboxPublish            *CounterVec
+	OutboxPublishTime        *HistogramVec
+	OutboxLeaseConflicts     *Counter
+	OutboxAttempts           *HistogramVec
+	OutboxLeaseRenewals      *Counter
+	OutboxLeaseRenewFailures *Counter
+	WorkerActive             *Gauge
+	WorkerQueue              *Gauge
+	WorkerSucceeded          *Counter
+	WorkerFailed             *Counter
+	WorkerRetries            *Counter
+	UploadChunks             *CounterVec
+	UploadBytes              *Counter
+	UploadCompleted          *Counter
+	UploadSessions           *CounterVec
+	UploadCleanups           *CounterVec
+	UploadCleanupRemoved     *Counter
+	WebhookDeliveries        *CounterVec
+	WebhookDuration          *HistogramVec
+	WebhookAttempts          *HistogramVec
+	NotifyDeliveries         *CounterVec
+	NotifyDuration           *HistogramVec
+	NotifyErrors             *CounterVec
+	BuildInfo                *GaugeVec
+	SMSDeliveries            *CounterVec
+	SMSDuration              *HistogramVec
+	SMSErrors                *CounterVec
+	MailDeliveries           *CounterVec
+	MailDuration             *HistogramVec
+	MailErrors               *CounterVec
+	HealthChecks             *CounterVec
+	HealthDuration           *HistogramVec
+	HealthReady              *Gauge
+	AuthEvents               *CounterVec
+	CronRuns                 *CounterVec
+	CronDuration             *HistogramVec
+	CronNextRun              *GaugeVec
+	WebPushDeliveries        *CounterVec
+	WebPushDuration          *HistogramVec
+	WebPushErrors            *CounterVec
 }
 
 func sanitizeNamespace(namespace string) string {
@@ -228,6 +230,8 @@ func New(namespace string) *Metrics {
 	m.OutboxPublishTime = NewHistogramVec(namespace+"_outbox_publish_duration_seconds", "Outbox publish latency.", DefBuckets)
 	m.OutboxLeaseConflicts = NewCounter(namespace+"_outbox_lease_conflicts_total", "Outbox claim conflicts due to concurrent relays.")
 	m.OutboxAttempts = NewHistogramVec(namespace+"_outbox_attempts", "Outbox delivery attempts per finished event.", []float64{1, 2, 3, 5, 10, 20, 50, 100})
+	m.OutboxLeaseRenewals = NewCounter(namespace+"_outbox_lease_renewals_total", "Successful outbox lease renewals during publish.")
+	m.OutboxLeaseRenewFailures = NewCounter(namespace+"_outbox_lease_renew_failures_total", "Failed outbox lease renewals during publish.")
 	m.WorkerActive = NewGauge(namespace+"_worker_active_tasks", "Current active worker tasks.")
 	m.WorkerQueue = NewGauge(namespace+"_worker_queue_depth", "Current worker queue depth.")
 	m.WorkerSucceeded = NewCounter(namespace+"_worker_succeeded_total", "Worker tasks succeeded.")
@@ -478,6 +482,19 @@ func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
 	}
 	if m.OutboxPublishTime != nil {
 		m.OutboxPublishTime.WithLabelValues().Observe(d.Seconds())
+	}
+}
+
+// RecordOutboxLeaseRenewal 记录一次租约续期结果。
+func (m *Metrics) RecordOutboxLeaseRenewal(ok bool) {
+	if m == nil {
+		return
+	}
+	if ok && m.OutboxLeaseRenewals != nil {
+		m.OutboxLeaseRenewals.Inc()
+	}
+	if !ok && m.OutboxLeaseRenewFailures != nil {
+		m.OutboxLeaseRenewFailures.Inc()
 	}
 }
 
@@ -970,6 +987,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.OutboxPublishTime.write(buf)
 	m.OutboxLeaseConflicts.write(buf)
 	m.OutboxAttempts.write(buf)
+	m.OutboxLeaseRenewals.write(buf)
+	m.OutboxLeaseRenewFailures.write(buf)
 	m.WorkerActive.write(buf)
 	m.WorkerQueue.write(buf)
 	m.WorkerSucceeded.write(buf)

@@ -334,9 +334,10 @@ func (r *Relay) renewLease(ctx context.Context, e *Event) func() {
 				return
 			case <-ticker.C:
 				until := time.Now().Add(r.leaseDuration)
-				_ = r.db.WithContext(renewCtx).Model(&Event{}).
+				res := r.db.WithContext(renewCtx).Model(&Event{}).
 					Where("id = ? AND lease_token = ? AND published_at IS NULL", e.ID, e.LeaseToken).
-					Update("lease_until", &until).Error
+					Update("lease_until", &until)
+				r.metrics.RecordOutboxLeaseRenewal(res.Error == nil && res.RowsAffected == 1)
 			}
 		}
 	}()

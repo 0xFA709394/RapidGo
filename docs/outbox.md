@@ -30,6 +30,7 @@ app.Register(db, relay, mq.NewBusComponent(bus))
 多个应用实例可同时运行 Relay，数据库条件更新和租约会避免多个实例同时领取同一条正常事件。
 发布期间 Relay 会按 `LeaseRenewInterval` 续租，避免慢速下游导致租约过期后被其他实例重复领取；
 续租失败不回滚已发布消息，最终仍以 `lease_token` 条件更新保证幂等。
+指标：`outbox_lease_renewals_total`、`outbox_lease_renew_failures_total`。
 
 ## 在业务事务中写入
 
