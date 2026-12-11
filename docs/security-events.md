@@ -132,7 +132,8 @@ count, err := store.ExportCSV(ctx, securityevents.Filter{Status: &status}, file,
 ```
 
 CSV 列：id、created_at、reason、user_id、tenant_id、method、path、status、client_ip、
-request_id；时间使用 RFC3339Nano。
+request_id；时间使用 RFC3339Nano。字段以 `= + - @` 或 Tab/CR 开头时会加 `'` 前缀，
+防止 Excel/Sheets 公式注入。
 
 导出审计：
 

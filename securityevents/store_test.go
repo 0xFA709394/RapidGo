@@ -355,3 +355,37 @@ func TestGormStoreExportObserver(t *testing.T) {
 		t.Fatalf("observer errors = %v/%v", calls[0].err, calls[1].err)
 	}
 }
+
+func TestGormStoreExportCSVFormulaInjection(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: time.Now().UTC(), Reason: "=cmd", UserID: "+user", Path: "@path", ClientIP: "-1", Status: 403},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := store.ExportCSV(context.Background(), Filter{}, &buf, 10); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(&buf).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	row := rows[1]
+	if row[2] != "'=cmd" || row[3] != "'+user" || row[6] != "'@path" || row[8] != "'-1" {
+		t.Fatalf("row = %+v", row)
+	}
+}

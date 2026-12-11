@@ -340,8 +340,9 @@ func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, b
 		for _, record := range records {
 			row := []string{
 				strconv.FormatUint(record.ID, 10), record.CreatedAt.UTC().Format(time.RFC3339Nano),
-				record.Reason, record.UserID, record.TenantID, record.Method, record.Path,
-				strconv.Itoa(record.Status), record.ClientIP, record.RequestID,
+				csvSafe(record.Reason), csvSafe(record.UserID), csvSafe(record.TenantID),
+				csvSafe(record.Method), csvSafe(record.Path), strconv.Itoa(record.Status),
+				csvSafe(record.ClientIP), csvSafe(record.RequestID),
 			}
 			if err := writer.Write(row); err != nil {
 				return total, fmt.Errorf("securityevents: encode export: %w", err)
@@ -353,6 +354,18 @@ func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, b
 		if err := writer.Error(); err != nil {
 			return total, err
 		}
+	}
+}
+
+func csvSafe(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	default:
+		return value
 	}
 }
 
