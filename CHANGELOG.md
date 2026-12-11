@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **自定义指标重复注册保护**：同名自定义指标 panic。
 - **doctor 提示指标 namespace 规范化**。
 - **doctor 提示生产本地驱动**：sqlite / memory 总线。
 - **doctor 检查 MQ 重试/并发配置**。

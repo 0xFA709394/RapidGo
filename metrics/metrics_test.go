@@ -258,3 +258,14 @@ func TestCustomMetrics(t *testing.T) {
 		t.Fatalf("custom metrics missing:\n%s", body)
 	}
 }
+
+func TestDuplicateCustomMetricPanics(t *testing.T) {
+	m := metrics.New("app")
+	m.RegisterCounter("orders_total", "Orders.")
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected duplicate custom metric panic")
+		}
+	}()
+	m.RegisterCounter("orders_total", "Orders again.")
+}

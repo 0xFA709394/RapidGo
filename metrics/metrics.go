@@ -26,10 +26,11 @@ var DefBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}
 
 // Metrics 应用指标集合。
 type Metrics struct {
-	namespace string
-	started   time.Time
-	customMu  sync.Mutex
-	custom    []customMetric
+	namespace   string
+	started     time.Time
+	customMu    sync.Mutex
+	custom      []customMetric
+	customNames map[string]bool
 
 	HTTPRequests             *CounterVec
 	HTTPDuration             *HistogramVec
@@ -166,6 +167,7 @@ func SanitizeNamespace(namespace string) string {
 
 type customMetric interface {
 	write(*bytes.Buffer)
+	metricName() string
 }
 
 func (m *Metrics) customName(name string) string {
@@ -212,14 +214,18 @@ func (m *Metrics) RegisterGauge(name, help string) *Gauge {
 
 func (m *Metrics) addCustom(metric customMetric) {
 	m.customMu.Lock()
+	defer m.customMu.Unlock()
+	if m.customNames[metric.metricName()] {
+		panic("metrics: duplicate custom metric " + metric.metricName())
+	}
+	m.customNames[metric.metricName()] = true
 	m.custom = append(m.custom, metric)
-	m.customMu.Unlock()
 }
 
 // New 创建指标集合。namespace 一般取应用名。
 func New(namespace string) *Metrics {
 	namespace = SanitizeNamespace(namespace)
-	m := &Metrics{namespace: namespace, started: time.Now()}
+	m := &Metrics{namespace: namespace, started: time.Now(), customNames: map[string]bool{}}
 	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
 		"HTTP requests by method, route pattern and status.", "method", "route", "status")
 	m.HTTPInflight = NewGauge(namespace+"_http_inflight_requests", "Current in-flight HTTP requests.")
@@ -1139,6 +1145,8 @@ func (c *counter) Inc() { c.value.Add(1) }
 // Add 增加指定数量。
 func (c *counter) Add(value uint64) { c.value.Add(value) }
 
+func (c *counter) metricName() string { return c.name }
+
 func (c *counter) write(buf *bytes.Buffer) {
 	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", c.name, c.help, c.name, c.name, c.value.Load())
 }
@@ -1182,6 +1190,8 @@ func (c *CounterVec) get(values []string) *counter {
 	return item
 }
 
+func (c *CounterVec) metricName() string { return c.name }
+
 func (c *CounterVec) write(buf *bytes.Buffer) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1213,6 +1223,8 @@ type Gauge struct {
 func NewGauge(name, help string) *Gauge { return &Gauge{name: name, help: help} }
 
 // Set 设置值。
+func (g *Gauge) metricName() string { return g.name }
+
 func (g *Gauge) Set(value float64) { g.value.Store(math.Float64bits(value)) }
 
 // Add 增加。
@@ -1371,6 +1383,8 @@ func (h *histogramSample) Observe(value float64) {
 	}
 	h.counts[len(h.counts)-1]++ // +Inf
 }
+
+func (h *HistogramVec) metricName() string { return h.name }
 
 func (h *HistogramVec) write(buf *bytes.Buffer) {
 	h.mu.Lock()
