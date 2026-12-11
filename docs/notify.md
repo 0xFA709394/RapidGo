@@ -86,6 +86,7 @@ sender.Send(ctx, notify.Message{Title: "告警", Markdown: "### CPU 95%\n请立�
 - `BlockPrivateNetworks` 可禁止默认客户端访问回环/私网/链路本地/CGNAT 地址；
 - `AllowedHosts` 可限制目标域名（精确或 `*.example.com`）；两者都不能与自定义
   `HTTPClient` 同时使用；
+- `OnBlocked(host, reason)` 可接收拒绝回调，接入安全审计；
 - 429/5xx/网络错误按指数退避重试，4xx 不重试；
 - 响应含 `Retry-After` 时优先遵循（上限 5s）；
 - HTTP 错误返回 `*notify.HTTPError`（Provider/Status/Body）；

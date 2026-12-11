@@ -233,6 +233,7 @@ mailer.SendGridConfig{
 
 - `BlockPrivateNetworks` 拒绝回环/私网/链路本地/CGNAT 地址；
 - `AllowedHosts` 精确或通配限制目标域名，并在构造时校验 Endpoint；
+- `OnBlocked(host, reason)` 可接入安全审计；
 - 任一网络策略启用时不能同时传自定义 `HTTPClient`；
 - 内部邮件代理访问私网时保持关闭并使用域名/网络白名单。
 

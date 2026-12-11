@@ -74,6 +74,8 @@ type Config struct {
 	BlockPrivateNetworks bool
 	// AllowedHosts 非空时只允许 Push endpoint 的目标 host；支持 example.com 与 *.example.com。
 	AllowedHosts []string
+	// OnBlocked 接收 SSRF/白名单拒绝回调。
+	OnBlocked    func(host, reason string)
 	Timeout      time.Duration
 	MaxRetries   int
 	RetryBackoff time.Duration
@@ -206,7 +208,7 @@ func New(cfg Config) (*Sender, error) {
 		transport := http.DefaultTransport
 		if networkPolicy {
 			transport = httpclient.SafeTransportWithPolicy(cfg.Timeout, httpclient.OutboundPolicy{
-				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts,
+				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts, OnBlocked: cfg.OnBlocked,
 			})
 		}
 		client = &http.Client{Timeout: cfg.Timeout, Transport: transport}

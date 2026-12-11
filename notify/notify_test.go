@@ -226,3 +226,22 @@ func TestNotifyAllowedHosts(t *testing.T) {
 		t.Fatal("non-allowlisted notification host should fail")
 	}
 }
+
+func TestNotifyBlockedCallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	var host, reason string
+	sender, err := NewSlack(SlackConfig{
+		WebhookURL: srv.URL, BlockPrivateNetworks: true,
+		OnBlocked: func(gotHost, gotReason string) { host, reason = gotHost, gotReason },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), Message{Text: "hi"}); err == nil {
+		t.Fatal("expected blocked notification")
+	}
+	if host != "127.0.0.1" || reason != "private_address" {
+		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}

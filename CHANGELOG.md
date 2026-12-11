@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **出站拦截回调扩展**：Notify/SMS/Web Push/Mailer 均支持 `OnBlocked`，
+  统一接入安全事件与审计。
 - **出站拦截回调**：`httpx/client` 与 Webhook 支持 `OnBlocked(host, reason)`，
   可将 SSRF/白名单拒绝接入安全审计。
 - **安全事件导出**：`securityevents.GormStore.ExportNDJSON` 按过滤条件分批导出

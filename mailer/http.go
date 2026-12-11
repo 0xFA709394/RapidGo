@@ -42,6 +42,7 @@ type SendGridConfig struct {
 	HTTPClient           *http.Client
 	BlockPrivateNetworks bool
 	AllowedHosts         []string
+	OnBlocked            func(host, reason string)
 	Timeout              time.Duration
 	MaxRetries           int
 	RetryBackoff         time.Duration
@@ -81,7 +82,7 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
-	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, u.Hostname())
+	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, cfg.OnBlocked, u.Hostname())
 	if err != nil {
 		return nil, fmt.Errorf("mailer: %w", err)
 	}
@@ -91,7 +92,7 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 	}, nil
 }
 
-func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivate bool, allowedHosts []string, host string) (*http.Client, error) {
+func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivate bool, allowedHosts []string, onBlocked func(string, string), host string) (*http.Client, error) {
 	if len(allowedHosts) > 0 && !(httpclient.OutboundPolicy{AllowedHosts: allowedHosts}).AllowsHost(host) {
 		return nil, fmt.Errorf("endpoint host %q is not allowlisted", host)
 	}
@@ -105,7 +106,7 @@ func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivat
 	transport := http.DefaultTransport
 	if networkPolicy {
 		transport = httpclient.SafeTransportWithPolicy(timeout, httpclient.OutboundPolicy{
-			BlockPrivateNetworks: blockPrivate, AllowedHosts: allowedHosts,
+			BlockPrivateNetworks: blockPrivate, AllowedHosts: allowedHosts, OnBlocked: onBlocked,
 		})
 	}
 	return &http.Client{Timeout: timeout, Transport: transport}, nil
@@ -259,6 +260,7 @@ type MailgunConfig struct {
 	HTTPClient           *http.Client
 	BlockPrivateNetworks bool
 	AllowedHosts         []string
+	OnBlocked            func(host, reason string)
 	Timeout              time.Duration
 	MaxRetries           int
 	RetryBackoff         time.Duration
@@ -302,7 +304,7 @@ func NewMailgun(cfg MailgunConfig) (*MailgunSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
-	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, u.Hostname())
+	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, cfg.OnBlocked, u.Hostname())
 	if err != nil {
 		return nil, fmt.Errorf("mailer: %w", err)
 	}

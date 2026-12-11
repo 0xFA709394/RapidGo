@@ -263,3 +263,23 @@ func TestSendGridNetworkPolicy(t *testing.T) {
 		t.Fatal("private mailer endpoint should be blocked")
 	}
 }
+
+func TestMailerBlockedCallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	var host, reason string
+	sender, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com",
+		BlockPrivateNetworks: true,
+		OnBlocked:            func(gotHost, gotReason string) { host, reason = gotHost, gotReason },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), httpMessage()); err == nil {
+		t.Fatal("expected blocked mailer endpoint")
+	}
+	if host != "127.0.0.1" || reason != "private_address" {
+		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}
