@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rapidgo/rapidgo/redisx"
 	"github.com/rapidgo/rapidgo/uuid"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/rapidgo/rapidgo/logx"
 )
@@ -36,7 +36,7 @@ func DefaultRedisBusOptions() RedisBusOptions {
 //   - Group 非空：消费组语义，同 group 分摊消息，成功后才 XACK；
 //   - 失败消息保留 pending，空闲超过 ClaimIdle 后由 XAUTOCLAIM 重新投递。
 type RedisBus struct {
-	rdb  redis.UniversalClient
+	rdb  *redisx.Client
 	log  *slog.Logger
 	opts RedisBusOptions
 
@@ -56,7 +56,7 @@ type redisSubscription struct {
 var _ Bus = (*RedisBus)(nil)
 
 // NewRedisBus 创建 Redis Streams 总线。
-func NewRedisBus(rdb redis.UniversalClient, opts RedisBusOptions, log *slog.Logger) (*RedisBus, error) {
+func NewRedisBus(rdb *redisx.Client, opts RedisBusOptions, log *slog.Logger) (*RedisBus, error) {
 	if rdb == nil {
 		return nil, errors.New("mq: redis client required")
 	}
@@ -108,7 +108,7 @@ func (b *RedisBus) Publish(ctx context.Context, msg Message) error {
 		}
 		values["headers"] = string(data)
 	}
-	args := &redis.XAddArgs{Stream: msg.Topic, Values: values}
+	args := &redisx.XAddArgs{Stream: msg.Topic, Values: values}
 	if b.opts.MaxLen > 0 {
 		args.MaxLen = b.opts.MaxLen
 		args.Approx = true
@@ -235,7 +235,7 @@ func (b *RedisBus) consumeGroup(ctx context.Context, sub *redisSubscription, str
 			return
 		}
 		b.claimPending(ctx, group, consumer, stream, handler)
-		result, err := b.rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
+		result, err := b.rdb.XReadGroup(ctx, &redisx.XReadGroupArgs{
 			Group:    group,
 			Consumer: consumer,
 			Streams:  []string{stream, ">"},
@@ -246,7 +246,7 @@ func (b *RedisBus) consumeGroup(ctx context.Context, sub *redisSubscription, str
 			if ctx.Err() != nil {
 				return
 			}
-			if errors.Is(err, redis.Nil) {
+			if errors.Is(err, redisx.Nil) {
 				continue
 			}
 			b.log.Warn("redis xreadgroup failed", "topic", stream, "err", err)
@@ -262,7 +262,7 @@ func (b *RedisBus) consumeGroup(ctx context.Context, sub *redisSubscription, str
 }
 
 func (b *RedisBus) claimPending(ctx context.Context, group, consumer, stream string, handler Handler) {
-	result, _, err := b.rdb.XAutoClaim(ctx, &redis.XAutoClaimArgs{
+	result, _, err := b.rdb.XAutoClaim(ctx, &redisx.XAutoClaimArgs{
 		Stream:   stream,
 		Group:    group,
 		Consumer: consumer,
@@ -271,7 +271,7 @@ func (b *RedisBus) claimPending(ctx context.Context, group, consumer, stream str
 		Count:    10,
 	}).Result()
 	if err != nil {
-		if ctx.Err() == nil && !errors.Is(err, redis.Nil) {
+		if ctx.Err() == nil && !errors.Is(err, redisx.Nil) {
 			b.log.Debug("redis xautoclaim failed", "topic", stream, "err", err)
 		}
 		return
@@ -281,7 +281,7 @@ func (b *RedisBus) claimPending(ctx context.Context, group, consumer, stream str
 	}
 }
 
-func (b *RedisBus) handleMessage(ctx context.Context, stream, group string, message redis.XMessage, handler Handler) {
+func (b *RedisBus) handleMessage(ctx context.Context, stream, group string, message redisx.XMessage, handler Handler) {
 	msg := redisMessage(stream, message)
 	if err := handler(ctx, msg); err != nil {
 		b.log.Error("handler error", "topic", stream, "id", message.ID, "err", err)
@@ -304,7 +304,7 @@ func (b *RedisBus) consumeBroadcast(ctx context.Context, sub *redisSubscription,
 		if ctx.Err() != nil {
 			return
 		}
-		result, err := b.rdb.XRead(ctx, &redis.XReadArgs{
+		result, err := b.rdb.XRead(ctx, &redisx.XReadArgs{
 			Streams: []string{stream, lastID},
 			Count:   10,
 			Block:   b.opts.Block,
@@ -313,7 +313,7 @@ func (b *RedisBus) consumeBroadcast(ctx context.Context, sub *redisSubscription,
 			if ctx.Err() != nil {
 				return
 			}
-			if errors.Is(err, redis.Nil) {
+			if errors.Is(err, redisx.Nil) {
 				continue
 			}
 			b.log.Warn("redis xread failed", "topic", stream, "err", err)
@@ -331,7 +331,7 @@ func (b *RedisBus) consumeBroadcast(ctx context.Context, sub *redisSubscription,
 	}
 }
 
-func redisMessage(stream string, message redis.XMessage) Message {
+func redisMessage(stream string, message redisx.XMessage) Message {
 	msg := Message{ID: message.ID, Topic: stream}
 	if value, ok := message.Values["value"]; ok {
 		msg.Value = []byte(fmt.Sprint(value))

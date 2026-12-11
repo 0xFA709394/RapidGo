@@ -3,10 +3,10 @@
 ## Unreleased
 
 ### 新增
-- **Redis 客户端内化（第一阶段）**：新增内置 RESP2 `redisx` 客户端，覆盖
-  GET/SET/SETNX/DEL/INCR/EXPIRE/EXISTS/GETDEL/EVAL/SCAN/PTTL 与连接池；
-  `quota`、`signature`、`captcha`、`oauth2`、`idempotency`、`featureflag`、`im`、
-  `uploads`、`httpx` Redis 限流与 `cache` 已切换，不再使用 go-redis。
+- **Redis 客户端内化**：内置 RESP2 `redisx` 覆盖 KV、PTTL、EVAL、SCAN、ZSet、
+  WATCH/MULTI/EXEC、Pipeline 与 Streams；`cache`、`auth`、`mq`、`quota`、`signature`、
+  `captcha`、`oauth2`、`idempotency`、`featureflag`、`im`、`uploads`、HTTP 限流全部切换，
+  `redis/go-redis/v9` 已从根模块与 demo 模块移除。
 - **日志轮转内化**：`logx` 使用内置按大小轮转 writer（备份数/保留天数/gzip），
   移除 `gopkg.in/natefinch/lumberjack.v2` 依赖。
 - **指标内化**：`metrics` 改为内置 Prometheus 文本格式实现（CounterVec/Gauge/

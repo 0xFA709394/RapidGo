@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
 
 func TestSessionRegistryListRemoveAndRevokeAll(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	revoker, _ := auth.NewRedisTokenRevoker(client, "")
 	registry, err := auth.NewSessionRegistry(client, revoker, "")
 	if err != nil {
@@ -64,7 +64,7 @@ func TestSessionRegistryListRemoveAndRevokeAll(t *testing.T) {
 
 func TestSessionRegistryRevokeAllIncludesRefreshTokens(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	revoker, _ := auth.NewRedisTokenRevoker(client, "")
 	refreshStore, _ := auth.NewRedisRefreshStore(client, "")
 	manager, _ := auth.NewRefreshManager(auth.RefreshOptions{Secret: "secret", Store: refreshStore})
@@ -91,14 +91,14 @@ func TestSessionRegistryRevokeAllIncludesRefreshTokens(t *testing.T) {
 
 func TestSessionRegistryExpiresOldSessions(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	revoker, _ := auth.NewRedisTokenRevoker(client, "")
 	registry, _ := auth.NewSessionRegistry(client, revoker, "")
 	if err := registry.Register(context.Background(), "user-42", "old-jti", time.Second); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range mr.Keys() {
-		if err := client.ZAdd(context.Background(), key, redis.Z{Score: 1, Member: "old-jti"}).Err(); err != nil {
+		if err := client.ZAdd(context.Background(), key, redisx.Z{Score: 1, Member: "old-jti"}).Err(); err != nil {
 			t.Fatal(err)
 		}
 	}

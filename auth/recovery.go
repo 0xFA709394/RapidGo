@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // ErrInvalidRecoveryCode 表示恢复码不存在、已使用、已撤销或已过期。
@@ -77,12 +77,12 @@ func RevokeRecoveryCode(ctx context.Context, store RecoveryCodeStore, code strin
 
 // RedisRecoveryCodeStore 使用带可选 TTL 的 Redis key 保存恢复码摘要。
 type RedisRecoveryCodeStore struct {
-	client redis.UniversalClient
+	client *redisx.Client
 	prefix string
 }
 
 // NewRedisRecoveryCodeStore 创建恢复码存储，默认前缀 rapidgo:recovery:。
-func NewRedisRecoveryCodeStore(client redis.UniversalClient, prefix string) (*RedisRecoveryCodeStore, error) {
+func NewRedisRecoveryCodeStore(client *redisx.Client, prefix string) (*RedisRecoveryCodeStore, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil recovery code client")
 	}
@@ -110,16 +110,16 @@ func (s *RedisRecoveryCodeStore) Save(ctx context.Context, hashes []string, ttl 
 	return nil
 }
 
-var consumeRecoveryScript = redis.NewScript(`
+const consumeRecoveryScript = `
 if redis.call('EXISTS', KEYS[1]) == 1 then
   return redis.call('DEL', KEYS[1])
 end
 return 0
-`)
+`
 
 // Consume 原子检查并删除，保证并发使用时最多一个请求成功。
 func (s *RedisRecoveryCodeStore) Consume(ctx context.Context, hash string) (bool, error) {
-	result, err := consumeRecoveryScript.Run(ctx, s.client, []string{s.prefix + hash}).Int()
+	result, err := s.client.Eval(ctx, consumeRecoveryScript, []string{s.prefix + hash}).Int64()
 	if err != nil {
 		return false, fmt.Errorf("auth: consume recovery code: %w", err)
 	}

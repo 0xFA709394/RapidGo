@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -152,7 +152,7 @@ func TestGRPCJWTAndMethodAuthorization(t *testing.T) {
 
 func TestGRPCJWTRevocation(t *testing.T) {
 	mr := miniredis.RunT(t)
-	revoker, err := auth.NewRedisTokenRevoker(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "")
+	revoker, err := auth.NewRedisTokenRevoker(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,14 +5,14 @@ import (
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
 
 func TestLoginGuardFailurePolicy(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	mr.Close()
 	closedGuard, _ := auth.NewLoginGuard(client, auth.LoginGuardOptions{})
 	if err := closedGuard.Check(context.Background(), "user-42"); err == nil {

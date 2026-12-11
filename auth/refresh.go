@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // ErrInvalidRefreshToken 表示 refresh token 不存在、已使用、已撤销或已过期。
@@ -148,12 +148,12 @@ func (m *RefreshManager) Revoke(ctx context.Context, refreshToken string) error 
 
 // RedisRefreshStore 使用带 TTL 的 Redis key 保存 refresh token 摘要。
 type RedisRefreshStore struct {
-	client redis.UniversalClient
+	client *redisx.Client
 	prefix string
 }
 
 // NewRedisRefreshStore 创建 Redis refresh 存储，默认前缀 rapidgo:jwt:refresh:。
-func NewRedisRefreshStore(client redis.UniversalClient, prefix string) (*RedisRefreshStore, error) {
+func NewRedisRefreshStore(client *redisx.Client, prefix string) (*RedisRefreshStore, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil refresh store client")
 	}
@@ -175,22 +175,23 @@ func (s *RedisRefreshStore) Save(ctx context.Context, tokenHash string, principa
 	return nil
 }
 
-var consumeRefreshScript = redis.NewScript(`
+const consumeRefreshScript = `
 local value = redis.call('GET', KEYS[1])
 if not value then return nil end
 redis.call('DEL', KEYS[1])
 return value
-`)
+`
 
 // Consume 通过 Lua 原子读取并删除，保证并发刷新只有一个请求成功。
 func (s *RedisRefreshStore) Consume(ctx context.Context, tokenHash string) (Principal, error) {
-	data, err := consumeRefreshScript.Run(ctx, s.client, []string{s.prefix + tokenHash}).Text()
-	if errors.Is(err, redis.Nil) {
+	value, err := s.client.Eval(ctx, consumeRefreshScript, []string{s.prefix + tokenHash}).Result()
+	if errors.Is(err, redisx.Nil) {
 		return Principal{}, ErrInvalidRefreshToken
 	}
 	if err != nil {
 		return Principal{}, fmt.Errorf("auth: consume refresh token: %w", err)
 	}
+	data, _ := value.(string)
 	var principal Principal
 	if err := json.Unmarshal([]byte(data), &principal); err != nil || principal.UserID == "" {
 		return Principal{}, ErrInvalidRefreshToken

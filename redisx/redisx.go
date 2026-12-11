@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -546,4 +547,502 @@ func toUint64(value any) (uint64, error) {
 	default:
 		return 0, fmt.Errorf("redisx: expected integer, got %T", value)
 	}
+}
+
+// ---- sorted sets ----
+
+// Z 是 sorted set 成员及分数。
+type Z struct {
+	Score  float64
+	Member any
+}
+
+// ZRangeBy 是 ZRANGEBYSCORE 参数。
+type ZRangeBy struct {
+	Min, Max      string
+	Offset, Count int64
+}
+
+// ZAdd 添加成员。
+func (c *Client) ZAdd(ctx context.Context, key string, members ...Z) *IntCmd {
+	args := []any{"ZADD", key}
+	for _, member := range members {
+		args = append(args, formatFloat(member.Score), member.Member)
+	}
+	return &IntCmd{cmd: c.do(ctx, args...)}
+}
+
+// ZRem 删除成员。
+func (c *Client) ZRem(ctx context.Context, key string, members ...string) *IntCmd {
+	args := []any{"ZREM", key}
+	for _, member := range members {
+		args = append(args, member)
+	}
+	return &IntCmd{cmd: c.do(ctx, args...)}
+}
+
+// ZRemRangeByScore 按分数范围删除。
+func (c *Client) ZRemRangeByScore(ctx context.Context, key, min, max string) *IntCmd {
+	return &IntCmd{cmd: c.do(ctx, "ZREMRANGEBYSCORE", key, min, max)}
+}
+
+// ZRangeByScoreWithScores 按分数升序读取成员与分数。
+func (c *Client) ZRangeByScoreWithScores(ctx context.Context, key string, by *ZRangeBy) *ZSliceCmd {
+	cmd := zrangeArgs(key, by)
+	cmd = append(cmd, "WITHSCORES")
+	return &ZSliceCmd{cmd: c.do(ctx, cmd...)}
+}
+
+// ZSliceCmd 是 sorted set 结果。
+type ZSliceCmd struct{ cmd *commandResult }
+
+func (c *ZSliceCmd) Result() ([]Z, error) {
+	value, err := c.cmd.result()
+	if err != nil {
+		return nil, err
+	}
+	items, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("redisx: expected sorted set array, got %T", value)
+	}
+	out := make([]Z, 0, len(items)/2)
+	for i := 0; i+1 < len(items); i += 2 {
+		member, ok := items[i].(string)
+		if !ok {
+			return nil, fmt.Errorf("redisx: invalid sorted set member")
+		}
+		score, err := toFloat64(items[i+1])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Z{Score: score, Member: member})
+	}
+	return out, nil
+}
+func (c *ZSliceCmd) Err() error { _, err := c.Result(); return err }
+
+func zrangeArgs(key string, by *ZRangeBy) []any {
+	min, max := "-inf", "+inf"
+	if by != nil && by.Min != "" {
+		min = by.Min
+	}
+	if by != nil && by.Max != "" {
+		max = by.Max
+	}
+	args := []any{"ZRANGEBYSCORE", key, min, max}
+	if by != nil && by.Count > 0 {
+		args = append(args, "LIMIT", by.Offset, by.Count)
+	}
+	return args
+}
+
+func formatFloat(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }
+
+func toFloat64(value any) (float64, error) {
+	switch typed := value.(type) {
+	case float64:
+		return typed, nil
+	case int64:
+		return float64(typed), nil
+	case string:
+		return strconv.ParseFloat(typed, 64)
+	default:
+		return 0, fmt.Errorf("redisx: expected float, got %T", value)
+	}
+}
+
+// ---- transactions ----
+
+// TxFailedErr 表示 WATCH 的 key 被其他客户端修改，事务未执行。
+var TxFailedErr = errors.New("redisx: transaction failed")
+
+// Tx 是 WATCH 事务句柄。
+type Tx struct {
+	client   *Client
+	conn     *connection
+	executed bool
+}
+
+// Watch 监视 keys，并在 fn 内提供事务句柄。
+func (c *Client) Watch(ctx context.Context, fn func(*Tx) error, keys ...string) error {
+	if c == nil || fn == nil {
+		return errors.New("redisx: client and watch function required")
+	}
+	conn, err := c.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	reusable := true
+	defer func() { c.release(conn, reusable) }()
+	tx := &Tx{client: c, conn: conn}
+	if len(keys) > 0 {
+		args := []any{"WATCH"}
+		for _, key := range keys {
+			args = append(args, key)
+		}
+		if _, err := tx.command(ctx, args...); err != nil {
+			reusable = false
+			return err
+		}
+	}
+	if err := fn(tx); err != nil {
+		if !tx.executed {
+			_, _ = tx.command(ctx, "UNWATCH")
+		}
+		return err
+	}
+	if !tx.executed {
+		if _, err := tx.command(ctx, "UNWATCH"); err != nil {
+			reusable = false
+			return err
+		}
+	}
+	return nil
+}
+
+// ZRangeByScoreWithScores 在事务连接上执行。
+func (t *Tx) ZRangeByScoreWithScores(ctx context.Context, key string, by *ZRangeBy) *ZSliceCmd {
+	cmd := zrangeArgs(key, by)
+	cmd = append(cmd, "WITHSCORES")
+	value, err := t.command(ctx, cmd...)
+	return &ZSliceCmd{cmd: &commandResult{value: value, err: err}}
+}
+
+// Pipelined 在 MULTI/EXEC 中执行队列命令。
+func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, error) {
+	if t == nil || t.conn == nil || fn == nil {
+		return nil, errors.New("redisx: transaction and function required")
+	}
+	pipeline := &Pipeline{}
+	if err := fn(pipeline); err != nil {
+		return nil, err
+	}
+	if _, err := t.command(ctx, "MULTI"); err != nil {
+		return nil, err
+	}
+	for _, command := range pipeline.commands {
+		if _, err := t.command(ctx, command...); err != nil {
+			return nil, err
+		}
+	}
+	value, err := t.command(ctx, "EXEC")
+	t.executed = true
+	if err != nil {
+		if errors.Is(err, Nil) {
+			return nil, TxFailedErr
+		}
+		return nil, err
+	}
+	if value == nil {
+		return nil, TxFailedErr
+	}
+	items, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("redisx: invalid EXEC response %T", value)
+	}
+	for _, item := range items {
+		if err, ok := item.(error); ok {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+func (t *Tx) command(ctx context.Context, args ...any) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := writeCommand(t.conn.rw.Writer, args); err != nil {
+		return nil, err
+	}
+	if err := t.conn.rw.Writer.Flush(); err != nil {
+		return nil, err
+	}
+	return readReply(t.conn.rw.Reader)
+}
+
+// Pipeline 在事务内排队命令。
+type Pipeline struct{ commands [][]any }
+
+// Set 排队 SET。
+func (p *Pipeline) Set(_ context.Context, key string, value any, ttl time.Duration) *StatusCmd {
+	args := []any{"SET", key, value}
+	if ttl > 0 {
+		args = append(args, "PX", ttl.Milliseconds())
+	}
+	p.commands = append(p.commands, args)
+	return &StatusCmd{cmd: &commandResult{value: "QUEUED"}}
+}
+
+// Del 排队 DEL。
+func (p *Pipeline) Del(_ context.Context, keys ...string) *IntCmd {
+	args := []any{"DEL"}
+	for _, key := range keys {
+		args = append(args, key)
+	}
+	p.commands = append(p.commands, args)
+	return &IntCmd{cmd: &commandResult{value: int64(0)}}
+}
+
+// Pipeline 提供普通 pipeline（非事务）；当前 auth 使用事务 pipeline。
+func (c *Client) Pipeline() *PlainPipeline { return &PlainPipeline{client: c} }
+
+// PlainPipeline 是普通 pipeline 队列。
+type PlainPipeline struct {
+	client   *Client
+	commands [][]any
+	results  []any
+	err      error
+}
+
+func (p *PlainPipeline) Set(ctx context.Context, key string, value any, ttl time.Duration) *StatusCmd {
+	args := []any{"SET", key, value}
+	if ttl > 0 {
+		args = append(args, "PX", ttl.Milliseconds())
+	}
+	p.commands = append(p.commands, args)
+	return &StatusCmd{cmd: &commandResult{value: "QUEUED"}}
+}
+
+func (p *PlainPipeline) Del(ctx context.Context, keys ...string) *IntCmd {
+	args := []any{"DEL"}
+	for _, key := range keys {
+		args = append(args, key)
+	}
+	p.commands = append(p.commands, args)
+	return &IntCmd{cmd: &commandResult{value: int64(0)}}
+}
+
+// Exec 发送全部命令。
+func (p *PlainPipeline) Exec(ctx context.Context) ([]any, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	items := make([]any, 0, len(p.commands))
+	for _, command := range p.commands {
+		result := p.client.do(ctx, command...)
+		value, err := result.result()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, value)
+	}
+	return items, nil
+}
+
+// ---- streams ----
+
+// XAddArgs 配置 XADD。
+type XAddArgs struct {
+	Stream string
+	MaxLen int64
+	Approx bool
+	Values map[string]any
+}
+
+// XMessage 是 Stream 消息。
+type XMessage struct {
+	ID     string
+	Values map[string]any
+}
+
+// XStream 是 XREAD/XREADGROUP 返回的流。
+type XStream struct {
+	Stream   string
+	Messages []XMessage
+}
+
+// XReadArgs 配置 XREAD。
+type XReadArgs struct {
+	Streams []string
+	Count   int64
+	Block   time.Duration
+}
+
+// XReadGroupArgs 配置 XREADGROUP。
+type XReadGroupArgs struct {
+	Group    string
+	Consumer string
+	Streams  []string
+	Count    int64
+	Block    time.Duration
+}
+
+// XAutoClaimArgs 配置 XAUTOCLAIM。
+type XAutoClaimArgs struct {
+	Stream   string
+	Group    string
+	Consumer string
+	Start    string
+	MinIdle  time.Duration
+	Count    int64
+}
+
+// XAdd 追加 Stream 消息。
+func (c *Client) XAdd(ctx context.Context, args *XAddArgs) *StringCmd {
+	if args == nil {
+		return &StringCmd{cmd: &commandResult{err: errors.New("redisx: XAddArgs required")}}
+	}
+	command := []any{"XADD", args.Stream}
+	if args.MaxLen > 0 {
+		if args.Approx {
+			command = append(command, "MAXLEN", "~", args.MaxLen)
+		} else {
+			command = append(command, "MAXLEN", args.MaxLen)
+		}
+	}
+	command = append(command, "*")
+	keys := make([]string, 0, len(args.Values))
+	for key := range args.Values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		command = append(command, key, args.Values[key])
+	}
+	return &StringCmd{cmd: c.do(ctx, command...)}
+}
+
+// XGroupCreateMkStream 创建消费组（流不存在时创建）。
+func (c *Client) XGroupCreateMkStream(ctx context.Context, stream, group, start string) *StatusCmd {
+	return &StatusCmd{cmd: c.do(ctx, "XGROUP", "CREATE", stream, group, start, "MKSTREAM")}
+}
+
+// XAck 确认消息。
+func (c *Client) XAck(ctx context.Context, stream, group string, ids ...string) *IntCmd {
+	command := []any{"XACK", stream, group}
+	for _, id := range ids {
+		command = append(command, id)
+	}
+	return &IntCmd{cmd: c.do(ctx, command...)}
+}
+
+// XRead 读取 Stream。
+func (c *Client) XRead(ctx context.Context, args *XReadArgs) *XStreamSliceCmd {
+	if args == nil || len(args.Streams) < 2 {
+		return &XStreamSliceCmd{cmd: &commandResult{err: errors.New("redisx: XReadArgs streams required")}}
+	}
+	command := []any{"XREAD"}
+	if args.Count > 0 {
+		command = append(command, "COUNT", args.Count)
+	}
+	if args.Block > 0 {
+		command = append(command, "BLOCK", args.Block.Milliseconds())
+	}
+	command = append(command, "STREAMS")
+	for _, stream := range args.Streams {
+		command = append(command, stream)
+	}
+	return &XStreamSliceCmd{cmd: c.do(ctx, command...)}
+}
+
+// XReadGroup 消费组读取。
+func (c *Client) XReadGroup(ctx context.Context, args *XReadGroupArgs) *XStreamSliceCmd {
+	if args == nil || len(args.Streams) < 2 || args.Group == "" || args.Consumer == "" {
+		return &XStreamSliceCmd{cmd: &commandResult{err: errors.New("redisx: invalid XReadGroupArgs")}}
+	}
+	command := []any{"XREADGROUP", "GROUP", args.Group, args.Consumer}
+	if args.Count > 0 {
+		command = append(command, "COUNT", args.Count)
+	}
+	if args.Block > 0 {
+		command = append(command, "BLOCK", args.Block.Milliseconds())
+	}
+	command = append(command, "STREAMS")
+	for _, stream := range args.Streams {
+		command = append(command, stream)
+	}
+	return &XStreamSliceCmd{cmd: c.do(ctx, command...)}
+}
+
+// XAutoClaim 领取空闲 pending 消息。
+func (c *Client) XAutoClaim(ctx context.Context, args *XAutoClaimArgs) *XAutoClaimCmd {
+	if args == nil {
+		return &XAutoClaimCmd{cmd: &commandResult{err: errors.New("redisx: XAutoClaimArgs required")}}
+	}
+	command := []any{"XAUTOCLAIM", args.Stream, args.Group, args.Consumer, args.MinIdle.Milliseconds(), args.Start}
+	if args.Count > 0 {
+		command = append(command, "COUNT", args.Count)
+	}
+	return &XAutoClaimCmd{cmd: c.do(ctx, command...)}
+}
+
+// XStreamSliceCmd 是 XREAD/XREADGROUP 结果。
+type XStreamSliceCmd struct{ cmd *commandResult }
+
+func (c *XStreamSliceCmd) Result() ([]XStream, error) {
+	value, err := c.cmd.result()
+	if err != nil {
+		return nil, err
+	}
+	if value == nil {
+		return nil, Nil
+	}
+	streams, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("redisx: invalid stream response %T", value)
+	}
+	return parseXStreams(streams)
+}
+func (c *XStreamSliceCmd) Err() error { _, err := c.Result(); return err }
+
+// XAutoClaimCmd 是 XAUTOCLAIM 结果。
+type XAutoClaimCmd struct{ cmd *commandResult }
+
+func (c *XAutoClaimCmd) Result() ([]XMessage, string, error) {
+	value, err := c.cmd.result()
+	if err != nil {
+		return nil, "", err
+	}
+	items, ok := value.([]any)
+	if !ok || len(items) < 2 {
+		return nil, "", fmt.Errorf("redisx: invalid xautoclaim response")
+	}
+	next, _ := items[0].(string)
+	messages, err := parseXMessages(items[1])
+	if err != nil {
+		return nil, "", err
+	}
+	return messages, next, nil
+}
+func (c *XAutoClaimCmd) Err() error { _, _, err := c.Result(); return err }
+
+func parseXStreams(items []any) ([]XStream, error) {
+	streams := make([]XStream, 0, len(items))
+	for _, raw := range items {
+		pair, ok := raw.([]any)
+		if !ok || len(pair) != 2 {
+			return nil, fmt.Errorf("redisx: invalid stream entry")
+		}
+		name, _ := pair[0].(string)
+		messages, err := parseXMessages(pair[1])
+		if err != nil {
+			return nil, err
+		}
+		streams = append(streams, XStream{Stream: name, Messages: messages})
+	}
+	return streams, nil
+}
+
+func parseXMessages(value any) ([]XMessage, error) {
+	rawMessages, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("redisx: invalid stream messages")
+	}
+	messages := make([]XMessage, 0, len(rawMessages))
+	for _, raw := range rawMessages {
+		fields, ok := raw.([]any)
+		if !ok || len(fields) != 2 {
+			return nil, fmt.Errorf("redisx: invalid stream message")
+		}
+		id, _ := fields[0].(string)
+		values, _ := fields[1].([]any)
+		message := XMessage{ID: id, Values: map[string]any{}}
+		for i := 0; i+1 < len(values); i += 2 {
+			key, _ := values[i].(string)
+			message.Values[key] = values[i+1]
+		}
+		messages = append(messages, message)
+	}
+	return messages, nil
 }

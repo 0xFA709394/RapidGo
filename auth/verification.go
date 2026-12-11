@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // VerificationPurpose 隔离不同业务流程的数字验证码，防止跨用途复用。
@@ -81,7 +81,7 @@ func (m *VerificationManager) Verify(ctx context.Context, purpose VerificationPu
 	}
 	userID, err := m.store.Consume(ctx, verificationKey(purpose, code))
 	if err != nil {
-		if errors.Is(err, redis.Nil) {
+		if errors.Is(err, redisx.Nil) {
 			return "", ErrInvalidVerificationCode
 		}
 		return "", err
@@ -120,12 +120,12 @@ func verificationKey(purpose VerificationPurpose, code string) string {
 
 // RedisVerificationStore 使用带 TTL 的 Redis key 保存验证码摘要和用户 ID。
 type RedisVerificationStore struct {
-	client redis.UniversalClient
+	client *redisx.Client
 	prefix string
 }
 
 // NewRedisVerificationStore 创建验证码存储，默认前缀 rapidgo:verification:。
-func NewRedisVerificationStore(client redis.UniversalClient, prefix string) (*RedisVerificationStore, error) {
+func NewRedisVerificationStore(client *redisx.Client, prefix string) (*RedisVerificationStore, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil verification client")
 	}
@@ -135,7 +135,7 @@ func NewRedisVerificationStore(client redis.UniversalClient, prefix string) (*Re
 	return &RedisVerificationStore{client: client, prefix: prefix}, nil
 }
 
-var saveVerificationScript = redis.NewScript(`
+const saveVerificationScript = `
 if tonumber(ARGV[2]) > 0 then
   redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 else
@@ -146,29 +146,29 @@ if tonumber(ARGV[2]) > 0 then
   redis.call('PEXPIRE', KEYS[2], ARGV[2])
 end
 return 1
-`)
+`
 
 // Save 保存用户 ID 和有效期，并维护用户+用途索引供重发作废旧码。
 func (s *RedisVerificationStore) Save(ctx context.Context, key, userID string, ttl time.Duration) error {
 	purpose := verificationPurposeFromKey(key)
-	if err := saveVerificationScript.Run(ctx, s.client, []string{s.prefix + key, s.indexKey(purpose, userID)}, userID, ttl.Milliseconds()).Err(); err != nil {
+	if err := s.client.Eval(ctx, saveVerificationScript, []string{s.prefix + key, s.indexKey(purpose, userID)}, userID, ttl.Milliseconds()).Err(); err != nil {
 		return fmt.Errorf("auth: save verification code: %w", err)
 	}
 	return nil
 }
 
-var revokeAllVerificationScript = redis.NewScript(`
+const revokeAllVerificationScript = `
 local members = redis.call('SMEMBERS', KEYS[1])
 for _, key in ipairs(members) do
   redis.call('DEL', key)
 end
 redis.call('DEL', KEYS[1])
 return #members
-`)
+`
 
 // RevokeAll 删除用户在某用途下的全部验证码和索引。
 func (s *RedisVerificationStore) RevokeAll(ctx context.Context, purpose VerificationPurpose, userID string) error {
-	if err := revokeAllVerificationScript.Run(ctx, s.client, []string{s.indexKey(purpose, userID)}).Err(); err != nil {
+	if err := s.client.Eval(ctx, revokeAllVerificationScript, []string{s.indexKey(purpose, userID)}).Err(); err != nil {
 		return fmt.Errorf("auth: revoke all verification codes: %w", err)
 	}
 	return nil
@@ -183,20 +183,24 @@ func verificationPurposeFromKey(key string) VerificationPurpose {
 	return VerificationPurpose(parts[0])
 }
 
-var consumeVerificationScript = redis.NewScript(`
+const consumeVerificationScript = `
 local value = redis.call('GET', KEYS[1])
 if not value then return nil end
 redis.call('DEL', KEYS[1])
 return value
-`)
+`
 
-// Consume 原子读取并删除验证码，未找到时返回 redis.Nil。
+// Consume 原子读取并删除验证码，未找到时返回 redisx.Nil。
 func (s *RedisVerificationStore) Consume(ctx context.Context, key string) (string, error) {
-	value, err := consumeVerificationScript.Run(ctx, s.client, []string{s.prefix + key}).Text()
+	value, err := s.client.Eval(ctx, consumeVerificationScript, []string{s.prefix + key}).Result()
 	if err != nil {
 		return "", err
 	}
-	return value, nil
+	text, ok := value.(string)
+	if !ok {
+		return "", redisx.Nil
+	}
+	return text, nil
 }
 
 // Revoke 删除验证码。

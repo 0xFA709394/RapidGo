@@ -1,13 +1,16 @@
 # 内置 Redis 客户端（redisx）
 
-`redisx` 是框架自带的轻量 RESP2 Redis 客户端，目标是逐步替换 `go-redis`。
-当前已覆盖：
+`redisx` 是框架自带的 RESP2 Redis 客户端，已替代 `go-redis`，覆盖框架所需命令。
+支持：
 
 - 连接池、密码、DB 选择、Dial/Read/Write 超时
 - `PING`、`GET`、`SET`、`SETNX`、`DEL`、`INCR`、`EXPIRE`、`EXISTS`
-- `GETDEL`、`EVAL`、`SCAN`
-- `StringCmd/StatusCmd/IntCmd/BoolCmd/Cmd/ScanCmd` 链式结果
-- `redisx.Nil` 未命中哨兵
+- `GETDEL`、`EVAL`、`SCAN`、`PTTL`
+- ZSet：`ZADD`、`ZREM`、`ZREMRANGEBYSCORE`、`ZRANGEBYSCORE ... WITHSCORES`
+- 事务：`WATCH`、`MULTI/EXEC`、`Tx.Pipelined`、普通 `Pipeline`
+- Streams：`XADD`、`XGROUP CREATE ... MKSTREAM`、`XREAD`、`XREADGROUP`、`XAUTOCLAIM`、`XACK`
+- `StringCmd/StatusCmd/IntCmd/BoolCmd/Cmd/ScanCmd/ZSliceCmd/XStreamSliceCmd/XAutoClaimCmd`
+- `redisx.Nil` 未命中哨兵、`TxFailedErr` 事务冲突
 
 ```go
 client := redisx.NewClient(redisx.Options{
@@ -43,10 +46,10 @@ nonceStore := signature.NewRedisNonceStore(client, "sig:nonce:")
 
 这些构造函数已改为接受 `*redisx.Client`，不再接受 go-redis 客户端。
 
-## 尚未迁移
+## 完整迁移
 
-`auth`（ZSet/Pipeline/WATCH）与 `mq`（Redis Streams）仍使用 go-redis 的高级命令，
-后续按模块迁移。
+`auth` 与 `mq` 已完成迁移，`go-redis` 依赖已从根模块和 demo 模块移除。框架内所有
+Redis 访问统一使用 `redisx`。
 
 ## 边界
 

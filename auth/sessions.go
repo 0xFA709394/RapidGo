@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // SessionInfo 是用户一个有效 Access 会话。
@@ -20,7 +20,7 @@ type SessionInfo struct {
 
 // SessionRegistry 按用户记录会话并支持一键全部撤销。
 type SessionRegistry struct {
-	client        redis.UniversalClient
+	client        *redisx.Client
 	revoker       TokenRevoker
 	refreshStore  RefreshStore
 	prefix        string
@@ -28,7 +28,7 @@ type SessionRegistry struct {
 }
 
 // NewSessionRegistry 创建会话注册表，默认前缀 rapidgo:user-sessions:。
-func NewSessionRegistry(client redis.UniversalClient, revoker TokenRevoker, prefix string) (*SessionRegistry, error) {
+func NewSessionRegistry(client *redisx.Client, revoker TokenRevoker, prefix string) (*SessionRegistry, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil session registry client")
 	}
@@ -61,7 +61,7 @@ func (r *SessionRegistry) Register(ctx context.Context, userID, jti string, ttl 
 	if err := r.client.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(time.Now().Unix(), 10)).Err(); err != nil {
 		return fmt.Errorf("auth: clean expired sessions: %w", err)
 	}
-	if err := r.client.ZAdd(ctx, key, redis.Z{Score: float64(expires), Member: jti}).Err(); err != nil {
+	if err := r.client.ZAdd(ctx, key, redisx.Z{Score: float64(expires), Member: jti}).Err(); err != nil {
 		return fmt.Errorf("auth: register session: %w", err)
 	}
 	return nil
@@ -93,7 +93,7 @@ func (r *SessionRegistry) RegisterRefresh(ctx context.Context, userID, refreshTo
 	if err := r.client.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(time.Now().Unix(), 10)).Err(); err != nil {
 		return fmt.Errorf("auth: clean expired refresh sessions: %w", err)
 	}
-	if err := r.client.ZAdd(ctx, key, redis.Z{Score: float64(expires), Member: hash}).Err(); err != nil {
+	if err := r.client.ZAdd(ctx, key, redisx.Z{Score: float64(expires), Member: hash}).Err(); err != nil {
 		return fmt.Errorf("auth: register refresh session: %w", err)
 	}
 	registered = true
@@ -110,7 +110,7 @@ func (r *SessionRegistry) Sessions(ctx context.Context, userID string) ([]Sessio
 	if err := r.client.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now.Unix(), 10)).Err(); err != nil {
 		return nil, fmt.Errorf("auth: clean expired sessions: %w", err)
 	}
-	items, err := r.client.ZRangeByScoreWithScores(ctx, key, &redis.ZRangeBy{
+	items, err := r.client.ZRangeByScoreWithScores(ctx, key, &redisx.ZRangeBy{
 		Min: strconv.FormatInt(now.Unix(), 10), Max: "+inf",
 	}).Result()
 	if err != nil {
@@ -148,15 +148,15 @@ func (r *SessionRegistry) RevokeAll(ctx context.Context, userID string) error {
 	key := r.key(userID)
 	refreshKey := r.refreshPrefix + r.key(userID)
 	for attempt := 0; attempt < 5; attempt++ {
-		err := r.client.Watch(ctx, func(tx *redis.Tx) error {
+		err := r.client.Watch(ctx, func(tx *redisx.Tx) error {
 			now := time.Now()
-			items, err := tx.ZRangeByScoreWithScores(ctx, key, &redis.ZRangeBy{
+			items, err := tx.ZRangeByScoreWithScores(ctx, key, &redisx.ZRangeBy{
 				Min: strconv.FormatInt(now.Unix(), 10), Max: "+inf",
 			}).Result()
 			if err != nil {
 				return err
 			}
-			_, err = tx.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+			_, err = tx.Pipelined(ctx, func(pipe *redisx.Pipeline) error {
 				for _, item := range items {
 					jti := item.Member.(string)
 					ttl := time.Duration(int64(item.Score)-now.Unix()) * time.Second
@@ -168,7 +168,7 @@ func (r *SessionRegistry) RevokeAll(ctx context.Context, userID string) error {
 				}
 				pipe.Del(ctx, key)
 				if r.refreshStore != nil {
-					refreshItems, err := tx.ZRangeByScoreWithScores(ctx, refreshKey, &redis.ZRangeBy{
+					refreshItems, err := tx.ZRangeByScoreWithScores(ctx, refreshKey, &redisx.ZRangeBy{
 						Min: strconv.FormatInt(now.Unix(), 10), Max: "+inf",
 					}).Result()
 					if err != nil {
@@ -188,7 +188,7 @@ func (r *SessionRegistry) RevokeAll(ctx context.Context, userID string) error {
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, redis.TxFailedErr) {
+		if !errors.Is(err, redisx.TxFailedErr) {
 			return fmt.Errorf("auth: revoke all sessions: %w", err)
 		}
 	}

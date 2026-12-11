@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
 
 func TestLoginGuardLocksAndExpires(t *testing.T) {
 	mr := miniredis.RunT(t)
-	guard, err := auth.NewLoginGuard(redis.NewClient(&redis.Options{Addr: mr.Addr()}), auth.LoginGuardOptions{
+	guard, err := auth.NewLoginGuard(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), auth.LoginGuardOptions{
 		MaxAttempts: 3, Window: time.Minute, Lockout: 15 * time.Minute,
 	})
 	if err != nil {
@@ -47,7 +47,7 @@ func TestLoginGuardLocksAndExpires(t *testing.T) {
 
 func TestLoginGuardSuccessClearsFailures(t *testing.T) {
 	mr := miniredis.RunT(t)
-	guard, _ := auth.NewLoginGuard(redis.NewClient(&redis.Options{Addr: mr.Addr()}), auth.LoginGuardOptions{MaxAttempts: 3})
+	guard, _ := auth.NewLoginGuard(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), auth.LoginGuardOptions{MaxAttempts: 3})
 	ctx := context.Background()
 	_ = guard.Fail(ctx, "user-42")
 	_ = guard.Fail(ctx, "user-42")

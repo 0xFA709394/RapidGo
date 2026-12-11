@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
@@ -15,7 +15,7 @@ import (
 
 func TestJWTWithRevoker(t *testing.T) {
 	mr := miniredis.RunT(t)
-	revoker, err := auth.NewRedisTokenRevoker(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "")
+	revoker, err := auth.NewRedisTokenRevoker(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestJWTWithRevoker(t *testing.T) {
 
 func TestRevokeCurrentToken(t *testing.T) {
 	mr := miniredis.RunT(t)
-	revoker, _ := auth.NewRedisTokenRevoker(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "")
+	revoker, _ := auth.NewRedisTokenRevoker(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), "")
 	claims := auth.NewClaims("test", "user-42", nil, nil, time.Hour)
 	ctx := middleware.WithClaims(t.Context(), claims)
 	if err := middleware.RevokeCurrentToken(ctx, revoker); err != nil {

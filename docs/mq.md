@@ -149,7 +149,8 @@ MemoryBus 在 Close 后探活失败；KafkaBus 通过 Metadata 请求验证至�
 
 ## Redis Streams 驱动
 
-`mq.NewRedisBus` 使用 Redis Streams，适合已有 Redis、希望轻量持久化消息队列的部署：
+`mq.NewRedisBus` 使用内置 `redisx` 客户端的 Redis Streams，适合已有 Redis、
+希望轻量持久化消息队列的部署：
 
 ```go
 bus, err := mq.NewRedisBus(redisClient, mq.RedisBusOptions{

@@ -6,14 +6,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
 
 func TestRefreshManagerAccessSigner(t *testing.T) {
 	mr := miniredis.RunT(t)
-	store, err := auth.NewRedisRefreshStore(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "")
+	store, err := auth.NewRedisRefreshStore(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), "")
 	if err != nil {
 		t.Fatal(err)
 	}

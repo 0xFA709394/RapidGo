@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
 
 func TestRefreshManagerAutomaticallyRegistersSessions(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	revoker, _ := auth.NewRedisTokenRevoker(client, "")
 	refreshStore, _ := auth.NewRedisRefreshStore(client, "")
 	registry, _ := auth.NewSessionRegistry(client, revoker, "")

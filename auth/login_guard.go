@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // ErrLoginLocked 表示账号因连续失败处于临时锁定期。
@@ -33,7 +33,7 @@ type LoginGuardOptions struct {
 
 // LoginGuard 使用 Redis 在多实例间共享登录失败计数和锁定状态。
 type LoginGuard struct {
-	client      redis.UniversalClient
+	client      *redisx.Client
 	maxAttempts int
 	window      time.Duration
 	lockout     time.Duration
@@ -42,7 +42,7 @@ type LoginGuard struct {
 }
 
 // NewLoginGuard 创建登录防暴力破解守卫。
-func NewLoginGuard(client redis.UniversalClient, opts LoginGuardOptions) (*LoginGuard, error) {
+func NewLoginGuard(client *redisx.Client, opts LoginGuardOptions) (*LoginGuard, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil login guard client")
 	}
@@ -82,7 +82,7 @@ func (g *LoginGuard) Check(ctx context.Context, userID string) error {
 	return &LoginLockError{RetryAfter: ttl}
 }
 
-var loginFailureScript = redis.NewScript(`
+const loginFailureScript = `
 if redis.call('EXISTS', KEYS[2]) == 1 then
   return {1, redis.call('PTTL', KEYS[2])}
 end
@@ -96,14 +96,14 @@ if current >= tonumber(ARGV[2]) then
   return {1, redis.call('PTTL', KEYS[2])}
 end
 return {0, redis.call('PTTL', KEYS[1])}
-`)
+`
 
 // Fail 记录一次失败；达到阈值后锁定并返回 LoginLockError。
 func (g *LoginGuard) Fail(ctx context.Context, userID string) error {
 	if userID == "" {
 		return errors.New("auth: user ID required")
 	}
-	result, err := loginFailureScript.Run(ctx, g.client, []string{g.key(userID, "failures"), g.key(userID, "lock")},
+	result, err := g.client.Eval(ctx, loginFailureScript, []string{g.key(userID, "failures"), g.key(userID, "lock")},
 		g.window.Milliseconds(), g.maxAttempts, g.lockout.Milliseconds()).Int64Slice()
 	if err != nil {
 		return g.allowFailure(fmt.Errorf("auth: record login failure: %w", err))

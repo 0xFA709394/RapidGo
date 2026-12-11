@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 func redisTestBus(t *testing.T, opts RedisBusOptions) (*RedisBus, *miniredis.Miniredis) {
 	t.Helper()
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	bus, err := NewRedisBus(rdb, opts, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -160,7 +160,7 @@ func TestRedisBusValidation(t *testing.T) {
 		t.Fatal("nil client should fail")
 	}
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 	if _, err := NewRedisBus(rdb, RedisBusOptions{ClaimIdle: -time.Second}, nil); err == nil {
 		t.Fatal("negative claim idle should fail")

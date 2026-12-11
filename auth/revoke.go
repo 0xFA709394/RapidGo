@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // ErrInvalidTokenID 表示撤销或查询时缺少 JWT ID。
@@ -22,12 +22,12 @@ type TokenRevoker interface {
 
 // RedisTokenRevoker 使用带 TTL 的 Redis key 保存撤销 JTI，适合多实例认证。
 type RedisTokenRevoker struct {
-	client redis.UniversalClient
+	client *redisx.Client
 	prefix string
 }
 
 // NewRedisTokenRevoker 创建 Redis 撤销器，默认前缀 rapidgo:jwt:revoked:。
-func NewRedisTokenRevoker(client redis.UniversalClient, prefix string) (*RedisTokenRevoker, error) {
+func NewRedisTokenRevoker(client *redisx.Client, prefix string) (*RedisTokenRevoker, error) {
 	if client == nil {
 		return nil, errors.New("auth: nil token revoker client")
 	}
