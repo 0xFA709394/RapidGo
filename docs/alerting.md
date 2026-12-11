@@ -28,6 +28,10 @@
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
 
+`rapidgo new` 生成的项目已包含一份最小
+[deploy/alert-rules.yml](../internal/scaffold/templates/project/deploy/alert-rules.yml.tmpl)，
+以项目名作为指标前缀；可按需扩展为完整规则。
+
 ## 指标来源
 
 | 指标 | 说明 |

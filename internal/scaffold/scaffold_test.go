@@ -63,6 +63,7 @@ func TestCreateProject(t *testing.T) {
 		"static/chat.html",
 		"Dockerfile",
 		"Makefile",
+		"deploy/alert-rules.yml",
 		"README.md",
 		".gitignore",
 	} {
@@ -82,6 +83,11 @@ func TestCreateProject(t *testing.T) {
 	}
 	if !strings.Contains(s, "go 1.22") {
 		t.Fatalf("go version not rendered: %s", s)
+	}
+
+	alertSource, _ := os.ReadFile(filepath.Join(dir, "deploy/alert-rules.yml"))
+	if !strings.Contains(string(alertSource), "myapp_http_requests_total") {
+		t.Fatalf("generated alerts should use project namespace: %s", alertSource)
 	}
 
 	mainSource, _ := os.ReadFile(filepath.Join(dir, "cmd/server/main.go"))
