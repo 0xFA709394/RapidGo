@@ -269,3 +269,19 @@ func TestDuplicateCustomMetricPanics(t *testing.T) {
 	}()
 	m.RegisterCounter("orders_total", "Orders again.")
 }
+
+func TestInvalidMetricNamesPanic(t *testing.T) {
+	for name, fn := range map[string]func(){
+		"metric": func() { metrics.NewCounter("bad-name", "x") },
+		"label":  func() { metrics.NewCounterVec("good_name", "x", "bad-label") },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("%s should panic", name)
+				}
+			}()
+			fn()
+		}()
+	}
+}

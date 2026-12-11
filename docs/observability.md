@@ -14,7 +14,7 @@ m.RegisterHistogramVec("payment_latency", "Payment latency.", []float64{0.1, 1},
 - 自动加应用 namespace
 - 名称经 Prometheus 规范化
 - 应在启动阶段注册
-- 重复注册同名自定义指标会 panic，尽早暴露配置错误
+- 重复注册同名自定义指标、非法指标名/标签名会 panic，尽早暴露配置错误
 - 与内置指标一起输出
 
 ## 性能基准

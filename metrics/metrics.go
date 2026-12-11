@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -1152,7 +1153,24 @@ func (c *counter) write(buf *bytes.Buffer) {
 }
 
 // NewCounter 创建单值 counter。
+var metricNameRE = regexp.MustCompile(`^[a-zA-Z_:][a-zA-Z0-9_:]*$`)
+
+func validateMetricName(name string) {
+	if !metricNameRE.MatchString(name) {
+		panic("metrics: invalid metric name " + name)
+	}
+}
+
+func validateLabelNames(labels []string) {
+	for _, label := range labels {
+		if !metricNameRE.MatchString(label) {
+			panic("metrics: invalid label name " + label)
+		}
+	}
+}
+
 func NewCounter(name, help string) *Counter {
+	validateMetricName(name)
 	return &Counter{name: name, help: help}
 }
 
@@ -1167,6 +1185,8 @@ type CounterVec struct {
 
 // NewCounterVec 创建计数器集合。
 func NewCounterVec(name, help string, labels ...string) *CounterVec {
+	validateMetricName(name)
+	validateLabelNames(labels)
 	return &CounterVec{name: name, help: help, labels: append([]string(nil), labels...), values: map[string]*counter{}}
 }
 
@@ -1220,7 +1240,10 @@ type Gauge struct {
 }
 
 // NewGauge 创建仪表。
-func NewGauge(name, help string) *Gauge { return &Gauge{name: name, help: help} }
+func NewGauge(name, help string) *Gauge {
+	validateMetricName(name)
+	return &Gauge{name: name, help: help}
+}
 
 // Set 设置值。
 func (g *Gauge) metricName() string { return g.name }
@@ -1267,6 +1290,8 @@ type GaugeVec struct {
 
 // NewGaugeVec 创建带标签仪表。
 func NewGaugeVec(name, help string, labels ...string) *GaugeVec {
+	validateMetricName(name)
+	validateLabelNames(labels)
 	return &GaugeVec{name: name, help: help, labels: append([]string(nil), labels...), values: map[string]*Gauge{}}
 }
 
@@ -1342,6 +1367,8 @@ type HistogramVec struct {
 
 // NewHistogramVec 创建直方图集合。
 func NewHistogramVec(name, help string, buckets []float64, labels ...string) *HistogramVec {
+	validateMetricName(name)
+	validateLabelNames(labels)
 	if len(buckets) == 0 {
 		buckets = DefBuckets
 	}
