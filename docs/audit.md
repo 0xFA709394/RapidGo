@@ -57,3 +57,60 @@ middleware.AuditLog(log, http.MethodGet, http.MethodPost)
 
 审计不是完整业务日志系统。订单状态流转等领域历史仍应在业务事务中保存 before/after、
 原因和操作者，确保与状态变更保持一致。
+
+## 内置异步数据库 Sink
+
+`audit` 包提供开箱即用的 GORM 存储与异步批量 Sink：
+
+```go
+store, err := audit.NewGormStore(db.DB)
+if err != nil {
+    return err
+}
+if err := store.AutoMigrate(); err != nil {
+    return err
+}
+sink, err := audit.NewSink(store, audit.SinkOptions{
+    QueueSize:     4096,
+    BatchSize:     50,
+    FlushInterval: time.Second,
+    WriteTimeout:  5 * time.Second,
+    MaxRetries:    2,
+})
+if err != nil {
+    return err
+}
+app.Register(sink) // Name: audit-sink
+
+router.Use(middleware.Audit(sink.Handler()))
+```
+
+行为：
+
+- 请求线程只做非阻塞入队；后台按 BatchSize 或 FlushInterval 批量写库；
+- 队列满时丢弃并累加 `Dropped()`，不会拖慢业务请求；应监控该计数；
+- 写失败按 MaxRetries 指数退避重试，最终失败记录错误并丢弃该批；
+- `Stop` 先停止接收新事件，再排空队列并等待写入完成；
+- 审计写入使用独立 Context + WriteTimeout，不受请求取消影响；
+- 表名 `rapidgo_audit_logs`，字段：时间、用户/租户、角色 JSON、方法、路由模板、状态、
+  耗时、客户端 IP、RequestID；不保存请求/响应体。
+
+查询：
+
+```go
+status := 403
+records, total, err := store.List(ctx, audit.Filter{
+    UserID: "alice", TenantID: "tenant-A",
+    Method: "POST", PathPrefix: "/admin/",
+    Status: &status,
+    Since: &from, Until: &to,
+    Offset: 0, Limit: 100,
+})
+```
+
+- `PathPrefix` 对路由模板做前缀匹配（LIKE 通配符已转义）；
+- Limit 默认 100、最大 1000；按 ID 倒序；
+- 审计表会持续增长，生产必须设置保留周期/归档/分区，并限制查询权限；
+- 审计记录应防篡改（只追加、独立账号、WORM/对象存储归档），不能只依赖应用数据库；
+- 高可靠场景可用 Outbox 投递到专用审计系统；Sink 的队列丢弃策略适合“审计失败不能
+  阻塞业务”的取舍，若合规要求零丢失，应改用同步/Outbox 并接受延迟。

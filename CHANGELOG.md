@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **审计持久化**：`audit.GormStore` 保存审计事件并支持条件查询，`audit.Sink` 提供
+  非阻塞队列、批量写入、重试、停机排空与丢弃计数。
 - **Meilisearch 搜索适配器**：`search.NewMeilisearch` 实现 `search.Index`，支持文档
   Upsert/批量删除、异步任务等待、过滤/排序/字段限制/分页与 `_rankingScore`。
 - **Redis 共享特性开关**：`featureflag.RedisSource` 轮询 Redis JSON 开关配置，

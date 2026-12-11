@@ -21,6 +21,7 @@
 │  config            默认值 → YAML → 环境变量 / Dynamic 文件热更新 / Remote HTTP      │
 │  admin             受保护管理端点：cron 手动执行 / worker 统计 / 聚合健康检查        │
 │  diagnostics       受保护 pprof / expvar / 构建与运行时信息                        │
+│  audit             GORM 审计存储 / 异步批量 Sink / 条件查询                        │
 │  logx              slog：console/json、文件轮转、组件级、请求上下文、字段脱敏      │
 │  i18n              YAML 文案 / Accept-Language / 回退 / 请求级翻译                 │
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
