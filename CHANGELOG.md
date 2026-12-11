@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **客户端 CA 过期指标/告警/面板**：mTLS CA 热更新后刷新。
 - **doctor JSON 输出**：`--format json` 便于 CI。
 - **脚手架 doctor 集成测试**：生成配置通过 error 级生产检查。
 - **doctor TLS 检查扩展**：HTTP/gRPC/Redis/Kafka 证书配对与 mTLS CA。

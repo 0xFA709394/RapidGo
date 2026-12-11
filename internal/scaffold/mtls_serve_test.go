@@ -2,6 +2,7 @@ package scaffold
 
 import (
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -123,5 +124,14 @@ func TestGeneratedProjectRequiresClientCert(t *testing.T) {
 	}
 	if _, err := unauthed.Get("https://" + addr + "/healthz"); err == nil {
 		t.Fatal("request without client certificate unexpectedly succeeded")
+	}
+	metricsResp, err := authed.Get("https://" + addr + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(metricsResp.Body)
+	_ = metricsResp.Body.Close()
+	if !strings.Contains(string(body), `myapp_tls_client_ca_expiry_timestamp_seconds{server="http"}`) {
+		t.Fatalf("client CA expiry metric missing:\n%s", body)
 	}
 }

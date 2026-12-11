@@ -68,4 +68,7 @@ func TestPoolReloader(t *testing.T) {
 	if _, err := NewPool(""); err == nil {
 		t.Fatal("empty path should fail")
 	}
+	if reloader.NotAfter().IsZero() {
+		t.Fatal("client CA expiry should be set")
+	}
 }

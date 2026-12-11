@@ -80,6 +80,7 @@
 | `*_security_export_observer_timeouts_total` | 导出观察者超时 |
 | `*_outbox_lease_renew_failures_total` | Outbox 续租失败 |
 | `*_tls_certificate_expiry_timestamp_seconds` | TLS 过期时间 |
+| `*_tls_client_ca_expiry_timestamp_seconds` | 客户端 CA 过期时间 |
 | `*_rate_limit_rejections_total{scope,reason}` | 限流拒绝 |
 | `*_outbox_pending` / `*_outbox_failed` | Outbox 积压/失败 |
 

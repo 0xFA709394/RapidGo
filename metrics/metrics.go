@@ -105,6 +105,7 @@ type Metrics struct {
 	NotifyErrors             *CounterVec
 	BuildInfo                *GaugeVec
 	TLSExpiry                *GaugeVec
+	TLSClientCAExpiry        *GaugeVec
 	SMSDeliveries            *CounterVec
 	SMSDuration              *HistogramVec
 	SMSErrors                *CounterVec
@@ -128,6 +129,13 @@ type Metrics struct {
 func (m *Metrics) SetTLSExpiry(server string, notAfter time.Time) {
 	if m != nil && m.TLSExpiry != nil && !notAfter.IsZero() {
 		m.TLSExpiry.WithLabelValues(server).Set(float64(notAfter.Unix()))
+	}
+}
+
+// SetTLSClientCAExpiry 更新客户端 CA 最早过期时间。
+func (m *Metrics) SetTLSClientCAExpiry(server string, notAfter time.Time) {
+	if m != nil && m.TLSClientCAExpiry != nil && !notAfter.IsZero() {
+		m.TLSClientCAExpiry.WithLabelValues(server).Set(float64(notAfter.Unix()))
 	}
 }
 
@@ -261,6 +269,7 @@ func New(namespace string) *Metrics {
 	m.NotifyErrors = NewCounterVec(namespace+"_notify_errors_total", "Notify channel errors by provider and reason.", "provider", "reason")
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
 	m.TLSExpiry = NewGaugeVec(namespace+"_tls_certificate_expiry_timestamp_seconds", "TLS certificate NotAfter by server.", "server")
+	m.TLSClientCAExpiry = NewGaugeVec(namespace+"_tls_client_ca_expiry_timestamp_seconds", "Earliest client CA certificate NotAfter by server.", "server")
 	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
 	m.SMSErrors = NewCounterVec(namespace+"_sms_errors_total", "SMS errors by provider and reason.", "provider", "reason")
@@ -1027,6 +1036,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.NotifyErrors.write(buf)
 	m.BuildInfo.write(buf)
 	m.TLSExpiry.write(buf)
+	m.TLSClientCAExpiry.write(buf)
 	m.SMSDeliveries.write(buf)
 	m.SMSDuration.write(buf)
 	m.SMSErrors.write(buf)

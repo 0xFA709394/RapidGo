@@ -3,20 +3,24 @@ package tlsutil
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
 	"sync"
+	"time"
 )
 
 // PoolReloader 按文件 mtime 重新加载客户端 CA 证书池。
 type PoolReloader struct {
 	path string
 
-	mu      sync.Mutex
-	pool    *x509.CertPool
-	modTime int64
-	size    int64
+	mu       sync.Mutex
+	pool     *x509.CertPool
+	modTime  int64
+	size     int64
+	notAfter time.Time
+	onReload func(time.Time)
 }
 
 // NewPool 创建客户端 CA 池并立即加载。
@@ -53,7 +57,55 @@ func (r *PoolReloader) Pool() (*x509.CertPool, error) {
 	r.pool = pool
 	r.modTime = info.ModTime().UnixNano()
 	r.size = info.Size()
+	r.notAfter = earliestNotAfter(data)
+	observer := r.onReload
+	notAfter := r.notAfter
+	go func() {
+		if observer != nil && !notAfter.IsZero() {
+			observer(notAfter)
+		}
+	}()
 	return pool, nil
+}
+
+// NotAfter 返回客户端 CA 中最早的证书过期时间。
+func (r *PoolReloader) NotAfter() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.notAfter
+}
+
+// SetReloadObserver 在首次加载和 CA 热更新后回调最早过期时间。
+func (r *PoolReloader) SetReloadObserver(fn func(time.Time)) {
+	r.mu.Lock()
+	r.onReload = fn
+	notAfter := r.notAfter
+	r.mu.Unlock()
+	if fn != nil && !notAfter.IsZero() {
+		fn(notAfter)
+	}
+}
+
+func earliestNotAfter(data []byte) time.Time {
+	var earliest time.Time
+	for {
+		block, rest := pem.Decode(data)
+		if block == nil {
+			break
+		}
+		data = rest
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			continue
+		}
+		if earliest.IsZero() || cert.NotAfter.Before(earliest) {
+			earliest = cert.NotAfter
+		}
+	}
+	return earliest
 }
 
 func (r *PoolReloader) current() *x509.CertPool {
@@ -63,10 +115,10 @@ func (r *PoolReloader) current() *x509.CertPool {
 }
 
 // ApplyClientCA 配置客户端证书校验，并通过 GetConfigForClient 热加载 CA 文件。
-func ApplyClientCA(cfg *tls.Config, path string, required bool) error {
+func ApplyClientCA(cfg *tls.Config, path string, required bool) (*PoolReloader, error) {
 	reloader, err := NewPool(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cfg.ClientCAs = reloader.current()
 	cfg.ClientAuth = tls.VerifyClientCertIfGiven
@@ -83,5 +135,5 @@ func ApplyClientCA(cfg *tls.Config, path string, required bool) error {
 		clone.ClientCAs = pool
 		return clone, nil
 	}
-	return nil
+	return reloader, nil
 }

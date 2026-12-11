@@ -188,9 +188,11 @@ func (s *Server) buildTLSConfig() (*tls.Config, error) {
 	reloader.SetReloadObserver(func(notAfter time.Time) { s.metrics.SetTLSExpiry("http", notAfter) })
 	tlsConfig := reloader.TLSConfig()
 	if s.cfg.TLS.ClientCAFile != "" {
-		if err := tlsutil.ApplyClientCA(tlsConfig, s.cfg.TLS.ClientCAFile, s.cfg.TLS.RequireClientCert); err != nil {
+		caReloader, err := tlsutil.ApplyClientCA(tlsConfig, s.cfg.TLS.ClientCAFile, s.cfg.TLS.RequireClientCert)
+		if err != nil {
 			return nil, fmt.Errorf("httpx: configure client CA: %w", err)
 		}
+		caReloader.SetReloadObserver(func(notAfter time.Time) { s.metrics.SetTLSClientCAExpiry("http", notAfter) })
 	}
 	return tlsConfig, nil
 }

@@ -1727,6 +1727,38 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Client CA expiry",
+      "description": "Days until the earliest client CA certificate expires.",
+      "gridPos": {
+        "x": 12,
+        "y": 174,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(${namespace}_tls_client_ca_expiry_timestamp_seconds - time()) / 86400",
+          "legendFormat": "{{server}} days",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }

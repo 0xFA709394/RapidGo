@@ -424,3 +424,12 @@ groups:
         annotations:
           summary: "Elevated rate limit rejections"
           description: "scope={{ $labels.scope }} reason={{ $labels.reason }}"
+
+      - alert: RapidGoTLSClientCAExpiring
+        expr: rapidgo_tls_client_ca_expiry_timestamp_seconds - time() < 30 * 24 * 3600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Client CA certificate expires within 30 days"
+          description: "server={{ $labels.server }}"
