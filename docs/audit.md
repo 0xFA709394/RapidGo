@@ -148,6 +148,7 @@ archived, err := store.Archive(ctx, objects, "audit/", cutoff, 1000)
 
 - `objects` 为任意 `storage.Store`（本地、S3 等）；
 - 每批生成 `<prefix>/<UTC时间>-<firstID>-<lastID>.ndjson`；
+- 同时写入同名 `.sha256` sidecar（SHA-256 十六进制），用于归档完整性校验；
 - 先 `Put` 成功再删除数据库记录，写入失败不会丢审计；
 - 采用至少一次语义：删除失败后重跑可能产生重复归档，需按主键/ID 去重或接受重复；
 - `batchSize<=0` 默认 1000，最大 10000；

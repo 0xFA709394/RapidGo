@@ -5,6 +5,8 @@ package audit
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -248,6 +250,11 @@ func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix st
 			time.Now().UTC().Format("20060102T150405.000000000"), ids[0], ids[len(ids)-1])
 		if _, err := target.Put(ctx, name, bytes.NewReader(body.Bytes()), int64(body.Len())); err != nil {
 			return total, fmt.Errorf("audit: archive batch: %w", err)
+		}
+		digest := sha256.Sum256(body.Bytes())
+		checksum := []byte(hex.EncodeToString(digest[:]) + "\n")
+		if _, err := target.Put(ctx, name+".sha256", bytes.NewReader(checksum), int64(len(checksum))); err != nil {
+			return total, fmt.Errorf("audit: archive checksum: %w", err)
 		}
 		result := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&Record{})
 		if result.Error != nil {

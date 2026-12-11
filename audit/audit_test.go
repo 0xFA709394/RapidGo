@@ -273,11 +273,14 @@ func TestGormStoreArchive(t *testing.T) {
 		t.Fatalf("archive = %d %v", archived, err)
 	}
 	objects, err := target.List(context.Background(), storage.ListOptions{Prefix: "audit/"})
-	if err != nil || len(objects) != 2 {
+	if err != nil || len(objects) != 4 {
 		t.Fatalf("objects = %+v %v", objects, err)
 	}
 	lines := 0
 	for _, object := range objects {
+		if strings.HasSuffix(object.Key, ".sha256") {
+			continue
+		}
 		reader, _, err := target.Get(context.Background(), object.Key)
 		if err != nil {
 			t.Fatal(err)

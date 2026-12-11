@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **审计归档校验**：每批 NDJSON 归档同时写 `.sha256` sidecar，校验和写入失败
+  不会删除源记录。
 - **HTTP Client 请求上限与退避抖动**：默认 8 MiB 请求体上限、重试 ±20% 抖动，
   支持 `MaxRequestBytes` / `Jitter` 调整。
 - **审计归档**：`audit.GormStore.Archive` 将过期记录批量写成 NDJSON 到
