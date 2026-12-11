@@ -213,7 +213,7 @@ audit/                GORM 审计存储 / 异步批量 Sink / 查询
 quota/                小时/天/月用量配额（Redis 原子扣减 + HTTP 中间件）
 ratelimit/            内置令牌桶（HTTP/gRPC/IM 限流）
 metrics/              内置 Prometheus 文本格式指标
-logx/                 slog 封装（console/json、组件级、请求上下文）
+logx/                 slog 封装（console/json、内置文件轮转、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略

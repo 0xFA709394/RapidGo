@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **日志轮转内化**：`logx` 使用内置按大小轮转 writer（备份数/保留天数/gzip），
+  移除 `gopkg.in/natefinch/lumberjack.v2` 依赖。
 - **指标内化**：`metrics` 改为内置 Prometheus 文本格式实现（CounterVec/Gauge/
   HistogramVec、标签、运行时指标），移除 `prometheus/client_golang` 直接依赖。
 - **UUID 内化**：新增内置 `uuid`（v4/v3、Parse、Text/SQL 接口），框架业务代码

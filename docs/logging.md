@@ -91,3 +91,28 @@ WithGroup 和组件子 Logger 共享同一个 LevelVar，设置会全局生效�
 已有 Logger 可用 `WithLevelController(logger, "info")` 包装，但其原 Handler 必须允许
 debug，否则外层无法绕过底层过滤。LevelVar 支持并发读写，适合控制面或运维接口动态
 调整；该接口必须加管理员权限和审计，避免普通用户放大日志量或隐藏异常。
+
+## 内置日志轮转
+
+`logx.New` 的 `Output` 指向文件时使用框架内置轮转 writer，不再依赖 lumberjack：
+
+```go
+logger := logx.New(logx.Options{
+    Level:      "info",
+    Format:     "json",
+    Output:     "/var/log/app/app.log",
+    MaxSizeMB:  100, // 单文件上限
+    MaxBackups: 7,   // 保留历史文件数
+    MaxAgeDays: 30,  // 0=不按时间清理
+    Compress:   true,
+})
+```
+
+- 写入前检查大小，超过上限先轮转；
+- 历史文件命名 `<file>.<YYYYMMDD-HHMMSS.NNNNNNNNN>`，压缩后追加 `.gz`；
+- 按修改时间清理超过 MaxAgeDays 或超过 MaxBackups 个的备份；
+- 目录自动创建；打开失败时退回 stderr，避免启动 panic；
+- writer 使用互斥锁，支持 slog 并发写入。
+
+边界：不支持按小时/天定时轮转、外部信号触发轮转、异步写队列；需要这些能力时可替换
+`Output` 为自定义 `io.Writer` 或使用专用日志采集器。

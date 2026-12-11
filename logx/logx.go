@@ -1,6 +1,6 @@
 // Package logx 提供基于标准库 log/slog 的结构化日志封装。
-// 支持 console/json 两种输出格式、级别控制、文件输出与按大小/时间轮转
-// （lumberjack）、组件级 logger 与请求上下文传递。
+// 支持 console/json 两种输出格式、级别控制、文件输出与内置按大小轮转、
+// 组件级 logger 与请求上下文传递。
 package logx
 
 import (
@@ -9,8 +9,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 // Options 日志配置项，与 config.Log 对应。
@@ -53,15 +51,14 @@ func New(opts Options) *slog.Logger {
 
 	var h slog.Handler
 	if opts.Output != "" && opts.Output != "stdout" {
-		lj := &lumberjack.Logger{
-			Filename:   opts.Output,
-			MaxSize:    maxValue(opts.MaxSizeMB, 100),
-			MaxBackups: maxValue(opts.MaxBackups, 7),
-			MaxAge:     opts.MaxAgeDays,
-			Compress:   opts.Compress,
-			LocalTime:  true,
+		writer, err := newRotatingWriter(opts.Output, maxValue(opts.MaxSizeMB, 100),
+			maxValue(opts.MaxBackups, 7), opts.MaxAgeDays, opts.Compress)
+		if err != nil {
+			// 无法打开日志文件时退回标准错误，避免启动 panic。
+			h = newHandler(os.Stderr, opts.Format, hopts)
+		} else {
+			h = newHandler(writer, opts.Format, hopts)
 		}
-		h = newHandler(lj, opts.Format, hopts)
 	} else {
 		h = newHandler(w, opts.Format, hopts)
 	}
