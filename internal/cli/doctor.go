@@ -169,6 +169,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.HTTP.PprofEnabled {
 		add("warn", "pprof 已启用，仅应暴露在内网或临时排查")
 	}
+	if strings.ContainsAny(cfg.HTTP.StaticCacheControl, "\r\n") {
+		add("error", "http.static_cache_control 含换行符")
+	}
 	if cfg.HTTP.StaticDir != "" {
 		if info, err := os.Stat(cfg.HTTP.StaticDir); err != nil || !info.IsDir() {
 			add("warn", "http.static_dir 不存在或不是目录: "+cfg.HTTP.StaticDir)

@@ -504,3 +504,18 @@ func TestDoctorWarnsHeaderLimit(t *testing.T) {
 		t.Fatalf("expected max_header_bytes warning: %+v", findings)
 	}
 }
+
+func TestDoctorRejectsHeaderInjection(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.StaticCacheControl = "public\r\nX-Evil: 1"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "error" && strings.Contains(finding.Message, "static_cache_control") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected header injection error: %+v", findings)
+	}
+}
