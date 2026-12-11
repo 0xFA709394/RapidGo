@@ -3,6 +3,7 @@ package securityevents
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -202,5 +203,38 @@ func TestGormStoreExportNDJSON(t *testing.T) {
 	}
 	if first.UserID != "alice" || second.UserID != "bob" {
 		t.Fatalf("order = %s/%s", first.UserID, second.UserID)
+	}
+}
+
+func TestGormStoreExportCSV(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: now.Add(-time.Minute), Reason: "forbidden", UserID: "alice", Status: 403, Path: "GET /admin"},
+		{Time: now, Reason: "rate_limited", Status: 429, Path: "POST /login"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	count, err := store.ExportCSV(context.Background(), Filter{Reason: "forbidden"}, &buf, 1)
+	if err != nil || count != 1 {
+		t.Fatalf("export = %d %v", count, err)
+	}
+	rows, err := csv.NewReader(&buf).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || len(rows[0]) != 10 || rows[1][2] != "forbidden" || rows[1][3] != "alice" {
+		t.Fatalf("rows = %+v", rows)
 	}
 }

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -165,6 +167,65 @@ func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer
 			}
 			total++
 			afterID = record.ID
+		}
+	}
+}
+
+// ExportCSV 按过滤条件分批导出安全事件为 CSV，返回导出条数。
+func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, batchSize int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("securityevents: gorm store required")
+	}
+	if w == nil {
+		return 0, errors.New("securityevents: export writer required")
+	}
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	if batchSize > 10000 {
+		batchSize = 10000
+	}
+	writer := csv.NewWriter(w)
+	if err := writer.Write([]string{"id", "created_at", "reason", "user_id", "tenant_id",
+		"method", "path", "status", "client_ip", "request_id"}); err != nil {
+		return 0, err
+	}
+	var total int64
+	var afterID uint64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		query := s.filtered(ctx, filter).Order("id ASC").Limit(batchSize)
+		if afterID > 0 {
+			query = query.Where("id > ?", afterID)
+		}
+		var records []Record
+		if err := query.Find(&records).Error; err != nil {
+			return total, fmt.Errorf("securityevents: export batch: %w", err)
+		}
+		if len(records) == 0 {
+			writer.Flush()
+			if err := writer.Error(); err != nil {
+				return total, err
+			}
+			return total, nil
+		}
+		for _, record := range records {
+			row := []string{
+				strconv.FormatUint(record.ID, 10), record.CreatedAt.UTC().Format(time.RFC3339Nano),
+				record.Reason, record.UserID, record.TenantID, record.Method, record.Path,
+				strconv.Itoa(record.Status), record.ClientIP, record.RequestID,
+			}
+			if err := writer.Write(row); err != nil {
+				return total, fmt.Errorf("securityevents: encode export: %w", err)
+			}
+			total++
+			afterID = record.ID
+		}
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			return total, err
 		}
 	}
 }

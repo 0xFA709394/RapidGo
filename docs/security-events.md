@@ -111,7 +111,16 @@ defer file.Close()
 count, err := store.ExportNDJSON(ctx, securityevents.Filter{Reason: "forbidden"}, file, 1000)
 ```
 
-导出按 ID 升序分批，返回导出条数；写入失败返回错误。生产环境应结合保留策略定期清理：
+导出按 ID 升序分批，返回导出条数；写入失败返回错误。
+
+CSV 导出：
+
+```go
+count, err := store.ExportCSV(ctx, securityevents.Filter{Status: &status}, file, 1000)
+```
+
+CSV 列：id、created_at、reason、user_id、tenant_id、method、path、status、client_ip、
+request_id；时间使用 RFC3339Nano。生产环境应结合保留策略定期清理：
 
 ```go
 for {
