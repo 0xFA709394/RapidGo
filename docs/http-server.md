@@ -44,6 +44,24 @@ http:
 - `min_version` 仅支持 `1.2`（默认）或 `1.3`；
 - 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
 
+## 过载保护
+
+```yaml
+http:
+  max_inflight_requests: 2000 # 0=不限制
+```
+
+服务器级并发上限，超过后立即返回：
+
+- HTTP 503
+- `Retry-After: 1`
+- 业务码 `errorsx.CodeUnavailable`
+
+该限制包住整个路由（含 metrics），在请求进入业务前快速失败，避免慢下游/大流量耗尽
+内存、Goroutine 和数据库连接池。也可在自定义 Router 上使用
+`middleware.InflightLimit(n)` 或 `httpx.InflightLimit(n)`。阈值应结合压测和
+`http.max_open_conns` 设置，不能替代限流和熔断。
+
 ## 异步 Serve 错误与就绪降级
 
 `Start` 只负责完成监听并启动 Serve goroutine；运行期 Serve 异常通过：

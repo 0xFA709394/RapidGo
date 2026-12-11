@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 并发过载保护**：新增 `http.max_inflight_requests`、`httpx.InflightLimit`
+  与 `middleware.InflightLimit`；超限返回 503 + Retry-After。
 - **下游 HTTP 重定向安全默认值**：`httpx/client` 默认只允许同源重定向，
   新增 `MaxRedirects`（默认 10，<0 禁止），防止跨域泄漏 Authorization/Cookie。
 - **HTTP Serve 错误上报**：新增 `Server.Errors()`、`Done()`、`WithListener`；
