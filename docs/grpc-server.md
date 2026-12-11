@@ -19,6 +19,7 @@ grpc:
 - `max_recv_msg_size` / `max_send_msg_size`：限制单个 gRPC 消息，超限返回
   `ResourceExhausted`；
 - `max_concurrent_streams`：单连接并发流上限，防止单连接耗尽服务端资源；
+- `max_conns`：同时打开的 TCP 连接上限；0 不限制，超出后由内核 backlog 排队；
 - `keepalive_*`：服务端 HTTP/2 keepalive 与超时；
 - `max_connection_*`：空闲/最大连接年龄，配合负载均衡实现连接轮转；
 - 时间字段与大小字段不能为负数，配置校验会拒绝。

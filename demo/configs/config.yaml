@@ -16,6 +16,7 @@ http:
   max_header_bytes: 1048576 # 请求头上限；0 使用默认 1 MiB
   max_inflight_requests: 0 # 并发处理上限；0=不限制，超限返回 503+Retry-After
   max_body_bytes: 0        # 全局请求体上限；0=不限制；上传场景需大于文件上限
+  max_conns: 0             # 最大同时连接数；0=不限制
   metrics_enabled: true    # /metrics Prometheus 端点
   pprof_enabled: false     # /debug/pprof（仅排查用）
   # tls:
@@ -31,6 +32,7 @@ grpc:
   # max_recv_msg_size: 4194304
   # max_send_msg_size: 4194304
   # max_concurrent_streams: 100
+  # max_conns: 0           # 最大同时连接数；0=不限制
   # keepalive_time: 2m
   # keepalive_timeout: 20s
   # max_connection_idle: 5m

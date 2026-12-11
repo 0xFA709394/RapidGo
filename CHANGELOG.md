@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP/gRPC 连接数上限**：新增 `http.max_conns` 与 `grpc.max_conns`，
+  通过内部 `netlimit.Listener` 限制同时连接数，避免连接耗尽。
 - **全局请求体上限**：新增 `http.max_body_bytes`，服务器在路由前应用
   `BodyLimit`；Content-Length 立即 413，chunked 由读取方统一转换。
 - **Redis 连接池上限与超时配置**：`redis.pool_size`/`dial_timeout`/`read_timeout`/

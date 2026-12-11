@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/internal/netlimit"
 	"github.com/rapidgo/rapidgo/logx"
 )
 
@@ -128,6 +129,9 @@ func (s *Server) Start(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("grpcx: listen %s: %w", s.cfg.Addr, err)
 		}
+	}
+	if s.cfg.MaxConns > 0 {
+		lis = netlimit.Limit(lis, s.cfg.MaxConns)
 	}
 	s.lis = lis
 

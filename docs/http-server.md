@@ -61,6 +61,17 @@ http:
 - `min_version` 仅支持 `1.2`（默认）或 `1.3`；
 - 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
 
+## 连接数上限
+
+```yaml
+http:
+  max_conns: 10000 # 0=不限制
+```
+
+通过带信号量的监听器限制同时打开的 TCP 连接；超出上限的新连接由内核 backlog 排队，
+而不是继续消耗应用内存。慢客户端/大量 keep-alive 空闲连接也会占用槽位，应同时配置
+`read_header_timeout`、`read_timeout` 和 `idle_timeout`。
+
 ## 过载保护
 
 ```yaml

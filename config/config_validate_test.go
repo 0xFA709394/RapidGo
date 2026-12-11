@@ -97,12 +97,13 @@ func TestValidateHTTPServerHardening(t *testing.T) {
 	cfg.HTTP.MaxHeaderBytes = -1
 	cfg.HTTP.MaxInflight = -1
 	cfg.HTTP.MaxBodyBytes = -1
+	cfg.HTTP.MaxConns = -1
 	cfg.HTTP.TLS.MinVersion = "1.1"
 	err := cfg.Validate(false)
 	if err == nil {
 		t.Fatal("invalid hardening settings should fail")
 	}
-	for _, want := range []string{"read_header_timeout", "max_header_bytes", "max_inflight_requests", "max_body_bytes", "min_version"} {
+	for _, want := range []string{"read_header_timeout", "max_header_bytes", "max_inflight_requests", "max_body_bytes", "max_conns", "min_version"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error missing %q: %v", want, err)
 		}
@@ -113,12 +114,13 @@ func TestValidateGRPCLimits(t *testing.T) {
 	cfg := devConfig()
 	cfg.GRPC.Enabled = true
 	cfg.GRPC.MaxRecvMsgSize = -1
+	cfg.GRPC.MaxConns = -1
 	cfg.GRPC.KeepaliveTime = -time.Second
 	err := cfg.Validate(false)
 	if err == nil {
 		t.Fatal("negative grpc limits should fail")
 	}
-	for _, want := range []string{"max_recv_msg_size", "keepalive"} {
+	for _, want := range []string{"max_recv_msg_size", "max_conns", "keepalive"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error missing %q: %v", want, err)
 		}
