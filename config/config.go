@@ -105,6 +105,12 @@ func (c *Config) Validate(strict bool) error {
 	}
 
 	if c.DB.Enabled {
+		if c.DB.MaxOpenConns < 0 || c.DB.MaxIdleConns < 0 {
+			add("db.max_open_conns / max_idle_conns 不能为负数")
+		}
+		if c.DB.ConnMaxLifetime < 0 || c.DB.ConnMaxIdleTime < 0 {
+			add("db.conn_max_lifetime / conn_max_idle_time 不能为负数")
+		}
 		switch c.DB.Driver {
 		case "sqlite":
 			if c.DB.DSN == "" {
@@ -237,6 +243,7 @@ type DB struct {
 	MaxOpenConns       int           `yaml:"max_open_conns"`
 	MaxIdleConns       int           `yaml:"max_idle_conns"`
 	ConnMaxLifetime    time.Duration `yaml:"conn_max_lifetime"`
+	ConnMaxIdleTime    time.Duration `yaml:"conn_max_idle_time"`
 	AutoMigrate        bool          `yaml:"auto_migrate"`         // App 启动时自动建表
 	SlowQueryThreshold time.Duration `yaml:"slow_query_threshold"` // 慢查询阈值，默认 200ms
 }
@@ -308,6 +315,8 @@ func Default() *Config {
 			DSN:                "./data/app.db",
 			MaxOpenConns:       20,
 			MaxIdleConns:       5,
+			ConnMaxLifetime:    30 * time.Minute,
+			ConnMaxIdleTime:    5 * time.Minute,
 			AutoMigrate:        true,
 			SlowQueryThreshold: 200 * time.Millisecond,
 		},

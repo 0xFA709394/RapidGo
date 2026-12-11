@@ -134,3 +134,13 @@ func TestRedisDriverSwitch(t *testing.T) {
 		t.Fatal("invalid redis driver should fail validation")
 	}
 }
+
+func TestDBPoolDefaults(t *testing.T) {
+	cfg := Default()
+	if cfg.DB.MaxOpenConns != 20 || cfg.DB.MaxIdleConns != 5 {
+		t.Fatalf("pool defaults = %d/%d", cfg.DB.MaxOpenConns, cfg.DB.MaxIdleConns)
+	}
+	if cfg.DB.ConnMaxLifetime != 30*time.Minute || cfg.DB.ConnMaxIdleTime != 5*time.Minute {
+		t.Fatalf("lifetime defaults = %v/%v", cfg.DB.ConnMaxLifetime, cfg.DB.ConnMaxIdleTime)
+	}
+}

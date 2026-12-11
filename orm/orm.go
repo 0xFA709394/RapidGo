@@ -65,6 +65,9 @@ func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
 		if cfg.ConnMaxLifetime > 0 {
 			sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 		}
+		if cfg.ConnMaxIdleTime > 0 {
+			sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
+		}
 	}
 	return &DB{DB: g, cfg: cfg, log: logx.Component(log, "db")}, nil
 }

@@ -123,3 +123,18 @@ func TestValidateGRPCLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateDBPool(t *testing.T) {
+	cfg := devConfig()
+	cfg.DB.MaxOpenConns = -1
+	cfg.DB.ConnMaxIdleTime = -time.Second
+	err := cfg.Validate(false)
+	if err == nil {
+		t.Fatal("negative pool settings should fail")
+	}
+	for _, want := range []string{"max_open_conns", "conn_max_idle_time"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error missing %q: %v", want, err)
+		}
+	}
+}

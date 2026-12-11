@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **数据库连接池回收**：新增 `conn_max_idle_time`，默认连接寿命 30m / 空闲 5m，
+  补充池参数校验、ORM 测试与数据库文档。
 - **gRPC Serve 错误上报**：新增 `Errors()`、`Done()`、`WithListener`；
   异步 Serve 异常将 health 置为 NOT_SERVING，`Stop` 等待 Serve goroutine 退出。
 - **gRPC 服务端加固**：新增消息大小、并发流、keepalive 与连接年龄配置，

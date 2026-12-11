@@ -43,6 +43,10 @@ db:
   enabled: true
   driver: sqlite
   dsn: "./data/demo.db"
+  max_open_conns: 20
+  max_idle_conns: 5
+  conn_max_lifetime: 30m
+  conn_max_idle_time: 5m
   auto_migrate: true
   slow_query_threshold: 200ms
 

@@ -99,3 +99,26 @@ func TestOpenUnsupportedDriver(t *testing.T) {
 		t.Fatal("expected error for unsupported driver")
 	}
 }
+
+func TestOpenAppliesPoolSettings(t *testing.T) {
+	db, err := orm.Open(config.DB{
+		Enabled:         true,
+		Driver:          "sqlite",
+		DSN:             filepath.Join(t.TempDir(), "pool.db"),
+		MaxOpenConns:    7,
+		MaxIdleConns:    3,
+		ConnMaxLifetime: time.Minute,
+		ConnMaxIdleTime: 30 * time.Second,
+	}, logx.New(logx.Options{Level: "error"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if stats := sqlDB.Stats(); stats.MaxOpenConnections != 7 {
+		t.Fatalf("max open = %d", stats.MaxOpenConnections)
+	}
+}
