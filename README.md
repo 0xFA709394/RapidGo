@@ -100,7 +100,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **HTTP → gRPC Gateway**：显式路由映射 HTTP/JSON 到 unary gRPC 方法，支持
   protojson、路径/查询参数、Header 白名单、统一错误映射与可选 envelope。
   详见 [docs/grpc-gateway.md](docs/grpc-gateway.md)。
-- **gRPC 组件**：服务端 TLS/mTLS、unary 超时、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
+- **gRPC 组件**：服务端 TLS/mTLS、消息/并发流/keepalive 上限（[gRPC 服务加固](docs/grpc-server.md)）、unary 超时、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
   Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
   客户端支持 TLS、Bearer/API Key、stream metadata、unary 总超时与按方法幂等重试，详见
   [docs/grpc-client.md](docs/grpc-client.md)。

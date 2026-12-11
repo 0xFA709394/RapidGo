@@ -107,3 +107,19 @@ func TestValidateHTTPServerHardening(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateGRPCLimits(t *testing.T) {
+	cfg := devConfig()
+	cfg.GRPC.Enabled = true
+	cfg.GRPC.MaxRecvMsgSize = -1
+	cfg.GRPC.KeepaliveTime = -time.Second
+	err := cfg.Validate(false)
+	if err == nil {
+		t.Fatal("negative grpc limits should fail")
+	}
+	for _, want := range []string{"max_recv_msg_size", "keepalive"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error missing %q: %v", want, err)
+		}
+	}
+}

@@ -1,0 +1,43 @@
+# gRPC 服务加固
+
+`config.GRPC` 提供服务端消息大小、并发流、连接年龄与 keepalive 配置。零值表示使用
+grpc-go 默认值。
+
+```yaml
+grpc:
+  enabled: true
+  addr: ":9090"
+  max_recv_msg_size: 4194304      # 4 MiB
+  max_send_msg_size: 4194304
+  max_concurrent_streams: 100
+  keepalive_time: 2m
+  keepalive_timeout: 20s
+  max_connection_idle: 5m
+  max_connection_age: 30m
+```
+
+- `max_recv_msg_size` / `max_send_msg_size`：限制单个 gRPC 消息，超限返回
+  `ResourceExhausted`；
+- `max_concurrent_streams`：单连接并发流上限，防止单连接耗尽服务端资源；
+- `keepalive_*`：服务端 HTTP/2 keepalive 与超时；
+- `max_connection_*`：空闲/最大连接年龄，配合负载均衡实现连接轮转；
+- 时间字段与大小字段不能为负数，配置校验会拒绝。
+
+TLS/mTLS 仍由 `grpc.tls` 配置：证书在监听前加载，支持客户端 CA 与强制客户端证书。
+服务默认注册 health 与可选 reflection；`auth_token` 可启用 metadata Bearer 鉴权，
+health 方法自动放行。
+
+## 与 HTTP 的边界
+
+HTTP 侧的 `max_inflight_requests` 不覆盖 gRPC；gRPC 的过载保护应结合
+`max_concurrent_streams`、限流拦截器和下游连接池设置。服务器异步 Serve 错误目前写入
+日志；如需强摘流，应结合 health 探针与外部 supervisor。
+
+## 验证
+
+修改后至少运行：
+
+```bash
+go test ./grpcx/ ./config/ -race -count=1
+go build ./...
+```

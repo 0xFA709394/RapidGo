@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -229,5 +230,21 @@ func TestGRPCRecoveryInterceptor(t *testing.T) {
 	resp, err := ic(context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: "/svc/Ok"}, ok)
 	if resp != 42 {
 		t.Fatalf("unexpected resp: %v", resp)
+	}
+}
+
+func TestGRPCMaxRecvMsgSize(t *testing.T) {
+	s := newServer(t, config.GRPC{Addr: "127.0.0.1:0", MaxRecvMsgSize: 1})
+	conn, err := grpc.NewClient(s.Addr(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	client := healthpb.NewHealthClient(conn)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err = client.Check(ctx, &healthpb.HealthCheckRequest{Service: strings.Repeat("x", 64)})
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("error = %v, want ResourceExhausted", err)
 	}
 }

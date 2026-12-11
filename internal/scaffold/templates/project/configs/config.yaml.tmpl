@@ -26,6 +26,14 @@ grpc:
   enabled: false
   addr: ":9090"
   reflect: true
+  # 消息与并发保护；0 使用 grpc-go 默认
+  # max_recv_msg_size: 4194304
+  # max_send_msg_size: 4194304
+  # max_concurrent_streams: 100
+  # keepalive_time: 2m
+  # keepalive_timeout: 20s
+  # max_connection_idle: 5m
+  # max_connection_age: 30m
 
 log:
   level: info

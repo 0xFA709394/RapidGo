@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
@@ -127,6 +128,23 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	streamIcs = append(streamIcs, s.extraStreamInterceptors...)
 	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...), grpc.ChainStreamInterceptor(streamIcs...)}
+	if s.cfg.MaxRecvMsgSize > 0 {
+		opts = append(opts, grpc.MaxRecvMsgSize(s.cfg.MaxRecvMsgSize))
+	}
+	if s.cfg.MaxSendMsgSize > 0 {
+		opts = append(opts, grpc.MaxSendMsgSize(s.cfg.MaxSendMsgSize))
+	}
+	if s.cfg.MaxConcurrentStreams > 0 {
+		opts = append(opts, grpc.MaxConcurrentStreams(s.cfg.MaxConcurrentStreams))
+	}
+	if s.cfg.KeepaliveTime > 0 || s.cfg.KeepaliveTimeout > 0 || s.cfg.MaxConnectionIdle > 0 || s.cfg.MaxConnectionAge > 0 {
+		opts = append(opts, grpc.KeepaliveParams(keepalive.ServerParameters{
+			Time:              s.cfg.KeepaliveTime,
+			Timeout:           s.cfg.KeepaliveTimeout,
+			MaxConnectionIdle: s.cfg.MaxConnectionIdle,
+			MaxConnectionAge:  s.cfg.MaxConnectionAge,
+		}))
+	}
 	if transportCredentials != nil {
 		opts = append(opts, grpc.Creds(transportCredentials))
 	}

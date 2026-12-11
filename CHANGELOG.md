@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **gRPC 服务端加固**：新增消息大小、并发流、keepalive 与连接年龄配置，
+  超限消息返回 ResourceExhausted，并补充配置校验与文档。
 - **HTTP 并发过载保护**：新增 `http.max_inflight_requests`、`httpx.InflightLimit`
   与 `middleware.InflightLimit`；超限返回 503 + Retry-After。
 - **下游 HTTP 重定向安全默认值**：`httpx/client` 默认只允许同源重定向，
