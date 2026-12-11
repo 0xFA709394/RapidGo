@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### 新增
+- **S3 兼容对象存储**：`storage/s3` 实现 `storage.Store`/`Lister`，兼容 Amazon S3、
+  MinIO、OSS（S3 模式）；支持 SigV4 请求签名、预签名下载 URL、ListObjectsV2、
+  HeadBucket 健康检查、STS SessionToken、5xx/429 重试与 PathStyle/虚拟主机两种寻址；
+  Put 通过临时文件计算 SHA256，避免大对象全部进内存。
 - **Excel（XLSX）读写**：`xlsx` 包零第三方依赖实现 Workbook/Sheet 构建与读取，支持
   多工作表、加粗表头/冻结/列宽、日期与布尔、内联/共享字符串、富文本、稀疏单元格，
   读取带解压、行列、单元格上限与压缩炸弹防护；写出兼容 Excel/WPS/LibreOffice/OpenPyXL。

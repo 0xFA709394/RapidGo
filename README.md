@@ -23,7 +23,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   列宽、日期/布尔/数字、内联与共享字符串、富文本、稀疏单元格，以及解压/行列/单元格
   上限防护。详见 [docs/xlsx.md](docs/xlsx.md)。
 - **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
-  前缀游标列表、路径穿越防护、公开 URL 和私有对象限时签名 URL。详见 [docs/storage.md](docs/storage.md)。
+  前缀游标列表、路径穿越防护、公开 URL 和私有对象限时签名 URL；新增 S3/MinIO/OSS
+  兼容驱动，支持 SigV4 签名、ListObjectsV2 与预签名下载 URL。详见
+  [docs/storage.md](docs/storage.md) · [docs/s3.md](docs/s3.md)。
 - **邮件通知**：SMTP 文本/HTML、抄送/密送、Reply-To/Message-ID/自定义 Header、附件、
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护。详见 [docs/mailer.md](docs/mailer.md)。
 - **短信通知**：统一 `Sender` 抽象与 E.164 手机号规范化/脱敏，内置阿里云短信直连
@@ -157,6 +159,7 @@ orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate
 cache/                Redis 组件（KV/JSON、Cache-Aside、分布式锁）
 idempotency/          HTTP 幂等存储（memory / Redis）
 storage/              对象存储接口与安全本地驱动
+storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
 cronx/                定时任务组件

@@ -1,8 +1,9 @@
 # 对象存储与文件上传
 
 `storage.Store` 统一对象写入、流式读取、删除和公开 URL，业务代码不需要直接拼接
-文件路径。当前内置 `storage.Local` 本地驱动；S3、MinIO、OSS 等可通过同一接口扩展，
-并按项目依赖引入对应 SDK。
+文件路径。内置 `storage.Local` 本地驱动与 `storage/s3` S3 兼容驱动（Amazon S3、
+MinIO、OSS S3 模式），后者支持 SigV4 签名、列表与预签名下载 URL，详见
+[docs/s3.md](s3.md)。
 
 ## 初始化本地存储
 
