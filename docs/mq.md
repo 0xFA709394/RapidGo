@@ -230,3 +230,19 @@ app.Register(consumer)
 - 配置死信 topic 时必须传入可发布的 `Bus`，否则 `NewRetryHandler` 返回错误；
 - 零值仍由现有默认值兜底；负数配置在 `config.Validate` 阶段拒绝；
 - 这些是进程内默认值，具体订阅仍可按 topic 覆盖 `SubscribeOptions`。
+
+## 消费者健康检查
+
+`mq.Consumer` 实现 `health.Checker`：
+
+- 未 Start、已 Stop 或正在停机时返回错误；
+- 运行中透传底层 Bus 的 `HealthCheck`；
+- 可注册到 readiness：
+
+```go
+consumer := mq.NewConsumerWithConfig(bus, cfg.MQ, "order-worker", "orders", handler, log)
+healthReg.Register("mq-orders", consumer)
+app.Register(consumer)
+```
+
+这样消费者未启动或已停止时 `/readyz` 返回 503，负载均衡器不会继续向该实例转发流量。

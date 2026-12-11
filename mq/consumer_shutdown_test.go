@@ -90,3 +90,30 @@ func TestConsumerConcurrentPublishAndStop(t *testing.T) {
 		t.Fatalf("handler calls = %d", calls.Load())
 	}
 }
+
+func TestConsumerHealthCheck(t *testing.T) {
+	bus := mq.NewMemoryBus(nil)
+	consumer := mq.NewConsumer(bus, "health", mq.SubscribeOptions{Topic: "health"}, func(context.Context, mq.Message) error {
+		return nil
+	}, nil)
+	if err := consumer.HealthCheck(context.Background()); err == nil {
+		t.Fatal("consumer should not be healthy before Start")
+	}
+	if err := consumer.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := consumer.Start(context.Background()); err == nil {
+		t.Fatal("double Start should fail")
+	}
+	if err := consumer.HealthCheck(context.Background()); err != nil {
+		t.Fatalf("health after Start = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := consumer.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := consumer.HealthCheck(context.Background()); err == nil {
+		t.Fatal("consumer should not be healthy after Stop")
+	}
+}

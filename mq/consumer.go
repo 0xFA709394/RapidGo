@@ -24,6 +24,7 @@ type Consumer struct {
 
 	stopOnce  sync.Once
 	handlerMu sync.Mutex
+	started   bool
 	stopping  bool
 	active    sync.WaitGroup
 }
@@ -65,6 +66,10 @@ func (c *Consumer) Start(ctx context.Context) error {
 		c.handlerMu.Unlock()
 		return fmt.Errorf("mq: consumer %s already stopped", c.name)
 	}
+	if c.started {
+		c.handlerMu.Unlock()
+		return fmt.Errorf("mq: consumer %s already started", c.name)
+	}
 	c.handlerMu.Unlock()
 	ctx, cancel := context.WithCancel(ctx)
 	trackedHandler := func(ctx context.Context, msg Message) error {
@@ -93,8 +98,29 @@ func (c *Consumer) Start(ctx context.Context) error {
 		stop()
 		cancel()
 	}
+	c.started = true
 	c.handlerMu.Unlock()
 	c.log.Info("consuming", "topic", c.opts.Topic, "group", c.opts.Group, "concurrency", c.opts.Concurrency)
+	return nil
+}
+
+// HealthCheck 检查消费者是否处于运行状态，并透传底层总线探活。
+func (c *Consumer) HealthCheck(ctx context.Context) error {
+	if c == nil {
+		return fmt.Errorf("mq: nil consumer")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.handlerMu.Lock()
+	started, stopping := c.started, c.stopping
+	c.handlerMu.Unlock()
+	if !started || stopping {
+		return fmt.Errorf("mq: consumer %s not running", c.name)
+	}
+	if checker, ok := c.bus.(healthChecker); ok {
+		return checker.HealthCheck(ctx)
+	}
 	return nil
 }
 
@@ -102,6 +128,7 @@ func (c *Consumer) Start(ctx context.Context) error {
 func (c *Consumer) Stop(ctx context.Context) error {
 	c.handlerMu.Lock()
 	c.stopping = true
+	c.started = false
 	stop := c.stop
 	c.handlerMu.Unlock()
 	if stop != nil {

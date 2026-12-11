@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **MQ 消费者健康检查**：`mq.Consumer` 实现 `health.Checker`，未启动/已停止/停机中
+  返回失败，并透传底层 Bus 探活，可接入 `/readyz`。
 - **安全事件指标**：`metrics.Metrics` 新增 `security_events_total{protocol,reason}`；
   HTTP 安全事件中间件与 gRPC 安全事件拦截器可直接计数。
 - **安全事件异步 Sink**：新增 `securityevents.Sink`，队列+批量+重试+生命周期，
