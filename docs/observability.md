@@ -63,6 +63,9 @@ app_health_checks_total{name="redis",result="error"} 1
 app_health_check_duration_seconds_count{name="db"} 100
 ```
 
+HTTP/gRPC TLS 证书热更新后会回调并刷新
+`tls_certificate_expiry_timestamp_seconds`；证书文件无效时保留旧证书。
+
 `health_ready` 在 `SetReady(false)` 摘流时变为 0；依赖检查每次 `/readyz` 刷新。
 
 高频探针可启用短 TTL 缓存：
