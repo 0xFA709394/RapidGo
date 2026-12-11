@@ -177,6 +177,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.GRPC.Enabled && cfg.GRPC.Addr == "" {
 		add("error", "grpc.addr 为空")
 	}
+	if prod && cfg.GRPC.Enabled && cfg.GRPC.Reflect {
+		add("warn", "生产启用 gRPC reflection，可能暴露全部方法")
+	}
 	if cfg.HTTP.Enabled && cfg.HTTP.ReadHeaderTimeout == 0 {
 		add("warn", "read_header_timeout 为 0，使用默认 10s；建议显式配置")
 	}

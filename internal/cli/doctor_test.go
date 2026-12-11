@@ -424,3 +424,20 @@ func TestDoctorWarnsMaxConns(t *testing.T) {
 		t.Fatalf("expected max_conns warning: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsGRPCReflection(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Env = "prod"
+	cfg.GRPC.Enabled = true
+	cfg.GRPC.Reflect = true
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "reflection") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected reflection warning: %+v", findings)
+	}
+}
