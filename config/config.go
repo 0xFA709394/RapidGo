@@ -281,14 +281,26 @@ func Default() *Config {
 
 // Load 读取配置文件（path 为空则只取默认值）并叠加环境变量。
 func Load(path string) (*Config, error) {
+	if path == "" {
+		return Parse(nil)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("config: read %s: %w", path, err)
+	}
+	cfg, err := Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("config: parse %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+// Parse 从 YAML/JSON 字节解析配置并叠加环境变量，供远程配置源复用。
+func Parse(data []byte) (*Config, error) {
 	cfg := Default()
-	if path != "" {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("config: read %s: %w", path, err)
-		}
+	if len(data) > 0 {
 		if err := yaml.Unmarshal(data, cfg); err != nil {
-			return nil, fmt.Errorf("config: parse %s: %w", path, err)
+			return nil, fmt.Errorf("config: parse: %w", err)
 		}
 	}
 	applyEnv(cfg)

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 远程配置**：`config.NewRemote` 轮询 YAML/JSON 配置端点，支持 ETag/Last-Modified
+  条件请求、严格校验、原子替换、订阅回调、日志级别切换与超时/响应体上限。
 - **SQL 文件迁移**：`orm.LoadMigrationsFS` / `LoadMigrationsDir` 加载 `.up.sql`/`.down.sql`，
   支持多语句、注释、引号与 PostgreSQL dollar quote 拆分，并复用版本记录/事务/回退。
 - **微信支付退款**：`wechatpay.CreateRefund` / `QueryRefund` 支持退款申请、幂等退款单号、
