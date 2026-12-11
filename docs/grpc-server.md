@@ -28,6 +28,26 @@ TLS/mTLS 仍由 `grpc.tls` 配置：证书在监听前加载，支持客户端 C
 服务默认注册 health 与可选 reflection；`auth_token` 可启用 metadata Bearer 鉴权，
 health 方法自动放行。
 
+## 安全事件
+
+```go
+srv := grpcx.NewServer(cfg.GRPC, log,
+    grpcx.WithSecurityEventSink(func(ctx context.Context, event grpcx.SecurityEvent) {
+        securitySink.Send(event) // 快速返回或异步落库
+    }),
+)
+```
+
+默认记录：
+
+- `Unauthenticated` → `unauthorized`
+- `PermissionDenied` → `forbidden`
+- `ResourceExhausted` → `resource_exhausted`
+
+事件包含 method、code、user/tenant、peer 和 metadata `x-request-id`。也可直接使用
+`grpcx.SecurityLog(log)` 作为 Sink 输出 WARN 日志。安全事件拦截器放在 recovery 之后、
+业务/鉴权之前，能观察内层鉴权拒绝。
+
 ## 异步 Serve 错误与停机
 
 - `Errors()`：异步 Serve 异常的首个错误；

@@ -41,6 +41,7 @@ type Server struct {
 	extraInterceptors       []grpc.UnaryServerInterceptor
 	extraStreamInterceptors []grpc.StreamServerInterceptor
 	extraOptions            []grpc.ServerOption
+	securitySink            SecurityEventSink
 	externalListener        net.Listener
 	serveErrCh              chan error
 	serveDone               chan struct{}
@@ -69,6 +70,11 @@ func WithUnaryInterceptor(ic grpc.UnaryServerInterceptor) ServerOption {
 // WithStreamInterceptor 追加业务 stream 拦截器（如 JWT、RBAC、指标）。
 func WithStreamInterceptor(ic grpc.StreamServerInterceptor) ServerOption {
 	return func(s *Server) { s.extraStreamInterceptors = append(s.extraStreamInterceptors, ic) }
+}
+
+// WithSecurityEventSink 记录 gRPC 认证/授权/资源耗尽拒绝事件。
+func WithSecurityEventSink(sink SecurityEventSink) ServerOption {
+	return func(s *Server) { s.securitySink = sink }
 }
 
 // WithServerOption 追加原始 grpc.ServerOption（如 OTel StatsHandler）。
@@ -135,20 +141,20 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.lis = lis
 
-	ics := []grpc.UnaryServerInterceptor{
-		NewUnaryRecovery(s.log),
-		NewUnaryAccessLog(s.log),
-		NewUnaryErrorMapper(),
+	ics := []grpc.UnaryServerInterceptor{NewUnaryRecovery(s.log)}
+	if s.securitySink != nil {
+		ics = append(ics, NewUnarySecurityEvents(s.securitySink))
 	}
+	ics = append(ics, NewUnaryAccessLog(s.log), NewUnaryErrorMapper())
 	if s.cfg.UnaryTimeout > 0 {
 		ics = append(ics, NewUnaryTimeout(s.cfg.UnaryTimeout))
 	}
 	ics = append(ics, s.extraInterceptors...)
-	streamIcs := []grpc.StreamServerInterceptor{
-		NewStreamRecovery(s.log),
-		NewStreamAccessLog(s.log),
-		NewStreamErrorMapper(),
+	streamIcs := []grpc.StreamServerInterceptor{NewStreamRecovery(s.log)}
+	if s.securitySink != nil {
+		streamIcs = append(streamIcs, NewStreamSecurityEvents(s.securitySink))
 	}
+	streamIcs = append(streamIcs, NewStreamAccessLog(s.log), NewStreamErrorMapper())
 	streamIcs = append(streamIcs, s.extraStreamInterceptors...)
 	opts := []grpc.ServerOption{grpc.ChainUnaryInterceptor(ics...), grpc.ChainStreamInterceptor(streamIcs...)}
 	if s.cfg.MaxRecvMsgSize > 0 {

@@ -51,6 +51,13 @@ middleware.SecurityEventsWithOptions(sink, middleware.SecurityEventOptions{
 })
 ```
 
+## gRPC
+
+gRPC 使用 `grpcx.WithSecurityEventSink` / `grpcx.NewUnarySecurityEvents` /
+`grpcx.NewStreamSecurityEvents` 记录 `Unauthenticated`、`PermissionDenied` 和
+`ResourceExhausted`；字段包含 method、code、user/tenant、peer 与 `x-request-id`。
+详见 [gRPC 服务加固](grpc-server.md#安全事件)。
+
 ## 与 audit 的区别
 
 `middleware.Audit` 记录写操作（POST/PUT/PATCH/DELETE）的业务审计；`SecurityEvents`

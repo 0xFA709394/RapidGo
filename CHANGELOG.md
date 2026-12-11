@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **gRPC 安全事件**：新增 `WithSecurityEventSink`、unary/stream 安全事件拦截器与
+  `SecurityLog`，记录 Unauthenticated/PermissionDenied/ResourceExhausted。
 - **短信 Webhook SSRF 防护**：`sms.WebhookConfig.BlockPrivateNetworks` 复用安全
   Transport，禁止用户可控短信网关访问内网地址；与自定义 Client 互斥。
 - **MQ 消费/重试统一配置**：新增 `consumer_concurrency`、`retry_max_attempts`、
