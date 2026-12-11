@@ -1,0 +1,100 @@
+# 短信发送
+
+`sms` 包统一短信消息模型与发送接口，内置三种实现：
+
+| 实现 | 用途 |
+|---|---|
+| `MemorySender` | 本地开发、单元测试、消息断言，不真正发送 |
+| `AliyunSender` | 直连阿里云短信 OpenAPI（dysmsapi 2017-05-25） |
+| `WebhookSender` | 对接自建网关或任意短信服务商代理，支持 HMAC 签名与重试 |
+
+## 消息模型
+
+```go
+type Message struct {
+    To        string            // 手机号，支持 13800138000 / +8613800138000 / 0086...
+    SignName  string            // 短信签名
+    Template  string            // 模板 CODE / 名称
+    Params    map[string]string // 模板参数，如 {"code":"1234"}
+    Content   string            // 自由文本（与模板二选一）
+    RequestID string            // 业务追踪 ID，Webhook 会放入 X-Request-ID
+}
+```
+
+发送前统一校验：手机号规范化为 E.164、模板或内容至少一个、内容不超过 500 字、
+模板参数键非空。手机号脱敏可直接使用 `sms.MaskPhone`（`138****8000`）。
+
+## 阿里云直连
+
+```go
+sender, err := sms.NewAliyunSender(sms.AliyunConfig{
+    AccessKeyID:     os.Getenv("ALIYUN_AK"),
+    AccessKeySecret: os.Getenv("ALIYUN_SK"),
+    SignName:        "我的应用",
+    TemplateCode:    "SMS_123456",
+    // Endpoint / RegionID 默认 dysmsapi.aliyuncs.com / cn-hangzhou
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+res, err := sender.Send(ctx, sms.Message{
+    To:     "13800138000",
+    Params: map[string]string{"code": "1234"},
+})
+// res.MessageID = BizId，res.RequestID = 阿里云 RequestId
+```
+
+- 自动完成 RPC 签名（HMAC-SHA1、参数排序、percentEncode、UTC Timestamp）。
+- 国内 11 位号码自动去掉 `+86`，国际号码保留 E.164。
+- 业务错误（如 `isv.BUSINESS_LIMIT_CONTROL`）返回 `*sms.ProviderError`，不重试；
+  HTTP 5xx/429 才按 `MaxRetries` 退避重试。
+- **默认不重试**：短信不是幂等操作，网络超时后重试可能导致重复发送；
+  确需重试时显式设置 `MaxRetries`，并在业务侧接受至少一次语义。
+
+## 通用 Webhook 网关
+
+```go
+sender, err := sms.NewWebhookSender(sms.WebhookConfig{
+    URL:          "https://sms-gateway.internal/send",
+    Secret:       os.Getenv("SMS_WEBHOOK_SECRET"),
+    MaxRetries:   2,
+    RetryBackoff: 200 * time.Millisecond,
+})
+```
+
+网关收到 JSON：
+
+```json
+{
+  "to": "+8613800138000",
+  "sign_name": "我的应用",
+  "template": "SMS_123456",
+  "params": {"code": "1234"},
+  "request_id": "req-1"
+}
+```
+
+签名规则：`hex(HMAC-SHA256(secret, timestamp + "\n" + body))`，放在
+`X-SMS-Signature`，时间戳放在 `X-SMS-Timestamp`（Unix 秒），可用来自证请求来源
+并做重放窗口校验。返回 2xx 视为成功，消息 ID 从 `X-Message-ID` 或响应 JSON
+`{"message_id":"..."}` 读取；5xx/429 与网络错误按指数退避重试，网关可依据
+`request_id` 做幂等去重。
+
+## 开发与测试
+
+```go
+sender := sms.NewMemorySender()
+sent, _ := sender.Send(ctx, sms.Message{To: "13800138000", Content: "hello"})
+last, _ := sender.Last()      // 断言最后一条
+all := sender.Messages()      // 返回深拷贝
+sender.Fail(errors.New("down")) // 模拟发送失败
+```
+
+## 接入建议
+
+- AccessKey/Secret 通过环境变量或密钥管理注入，不要写进仓库；生产环境使用最小权限子账号。
+- 验证码类短信：服务端生成 6 位数字，存哈希并设置 TTL，限制单手机号发送频率与每日上限，
+  校验成功后原子删除；可结合 `captcha` 包防止刷短信。
+- 日志中只记录脱敏手机号（`sms.MaskPhone`），不要打印完整号码、模板参数中的验证码。
+- 为发送失败建立指标与告警；重要通知可落 Outbox 后由 Worker 异步发送，避免阻塞请求。

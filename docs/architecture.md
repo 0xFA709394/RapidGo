@@ -36,6 +36,7 @@
 │  idempotency       HTTP 幂等：原子领取 / 并发合并 / 响应重放 / memory·Redis       │
 │  storage           对象存储接口 / 本地原子写入 / 安全 key / 流式读取               │
 │  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │
+│  sms               短信：阿里云 RPC 签名 / Webhook HMAC / 手机号规范化·脱敏         │
 │  webhook           Webhook：HMAC-SHA256 / 时间戳窗口 / Body 恢复中间件             │
 │  cronx             cron：recover / 防重入 / 任务超时 / 分布式锁                   │
 │  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │
