@@ -53,6 +53,21 @@ app_db_slow_queries_total 3
 - 指标在 `Stop` 时停止采集；
 - `db.CollectMetrics()` 可立即刷新一次（测试/手动采集）。
 
+## 错误翻译
+
+GORM 开启 `TranslateError`，唯一键/外键等错误可稳定判断：
+
+```go
+if errors.Is(err, gorm.ErrDuplicatedKey) {
+    return errorsx.New(errorsx.CodeConflict, "duplicate")
+}
+if errors.Is(err, gorm.ErrForeignKeyViolated) {
+    return errorsx.New(errorsx.CodeBadRequest, "referenced row missing")
+}
+```
+
+不同数据库驱动都会翻译为 GORM 错误，业务层不必匹配数据库方言字符串。
+
 ## 建议
 
 - MySQL/Postgres 的 `max_open_conns` 应小于数据库 `max_connections` 按实例数分摊；

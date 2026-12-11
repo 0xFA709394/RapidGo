@@ -51,11 +51,11 @@ func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
 		if dir := filepath.Dir(cfg.DSN); dir != "" && dir != "." {
 			_ = os.MkdirAll(dir, 0o755)
 		}
-		g, err = gorm.Open(sqlite.Open(cfg.DSN), &gorm.Config{Logger: gl})
+		g, err = gorm.Open(sqlite.Open(cfg.DSN), &gorm.Config{Logger: gl, TranslateError: true})
 	case "mysql":
-		g, err = gorm.Open(mysql.Open(cfg.DSN), &gorm.Config{Logger: gl})
+		g, err = gorm.Open(mysql.Open(cfg.DSN), &gorm.Config{Logger: gl, TranslateError: true})
 	case "postgres":
-		g, err = gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{Logger: gl})
+		g, err = gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{Logger: gl, TranslateError: true})
 	default:
 		return nil, fmt.Errorf("orm: unsupported driver %q (sqlite|mysql|postgres)", cfg.Driver)
 	}
