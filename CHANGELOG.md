@@ -15,6 +15,8 @@
   避免大事务锁表，可接入 cron。
 - **出站域名白名单**：`httpx/client`、Webhook、通知渠道、短信网关和 Web Push
   支持 `AllowedHosts`（精确/通配域名），限制下游目标。
+- **下游 HTTP 调用指标**：`httpx/client` 支持 `Name`/`Metrics`，输出
+  `http_client_requests_total{client,method,status}` 与延迟直方图。
 - **MQ 积压指标**：内存总线新增 `mq_subscriber_queue_depth{topic}`，通过
   `MemoryBus.WithMetrics` 接入。
 - **MQ 消费指标**：新增 `mq_messages_total{result,topic}` 与

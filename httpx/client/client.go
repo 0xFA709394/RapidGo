@@ -21,6 +21,7 @@ import (
 	"github.com/rapidgo/rapidgo/bulkhead"
 	"github.com/rapidgo/rapidgo/circuitbreaker"
 	"github.com/rapidgo/rapidgo/httpx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Options 控制 Client 的默认请求行为。零值使用默认值。
@@ -48,6 +49,9 @@ type Options struct {
 	// MaxIdleConnsPerHost 默认 20；IdleConnTimeout 默认 90s。
 	MaxIdleConnsPerHost int
 	IdleConnTimeout     time.Duration
+	// Metrics/Name 用于下游调用指标；Name 为空时使用 baseURL host。
+	Metrics *metrics.Metrics
+	Name    string
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -103,6 +107,8 @@ type Client struct {
 	maxBackoff       time.Duration
 	maxResponseBytes int64
 	retryAllMethods  bool
+	name             string
+	metrics          *metrics.Metrics
 	breaker          *circuitbreaker.Breaker
 	bulkhead         *bulkhead.Limiter
 }
@@ -161,6 +167,8 @@ func New(baseURL string, opts Options) (*Client, error) {
 		maxBackoff:       opts.MaxBackoff,
 		maxResponseBytes: opts.MaxResponseBytes,
 		retryAllMethods:  opts.RetryAllMethods,
+		name:             defaultClientName(opts.Name, parsed),
+		metrics:          opts.Metrics,
 		breaker:          opts.Breaker,
 		bulkhead:         opts.Bulkhead,
 	}, nil
@@ -374,6 +382,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 	retryable := c.retryAllMethods || idempotentMethod(method) || headers.Get("Idempotency-Key") != ""
 
 	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
+		attemptStarted := time.Now()
 		req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 		if err != nil {
 			return fmt.Errorf("http client: create request: %w", err)
@@ -381,6 +390,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		req.Header = headers.Clone()
 		response, err := c.httpClient.Do(req)
 		if err != nil {
+			c.record(method, "error", attemptStarted)
 			if ctx.Err() != nil {
 				return fmt.Errorf("http client: %s %s: %w", method, endpoint, ctx.Err())
 			}
@@ -392,6 +402,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			}
 			continue
 		}
+		c.record(method, strconv.Itoa(response.StatusCode), attemptStarted)
 		data, readErr := readAndClose(response, c.maxResponseBytes)
 		if readErr != nil {
 			return readErr
@@ -429,6 +440,19 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		return nil
 	}
 	return nil
+}
+
+func (c *Client) record(method, status string, started time.Time) {
+	if c.metrics != nil {
+		c.metrics.RecordHTTPClient(c.name, method, status, time.Since(started))
+	}
+}
+
+func defaultClientName(name string, parsed *url.URL) string {
+	if strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name)
+	}
+	return parsed.Host
 }
 
 func idempotentMethod(method string) bool {

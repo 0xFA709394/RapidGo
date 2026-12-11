@@ -25,16 +25,18 @@ type Metrics struct {
 	namespace string
 	started   time.Time
 
-	HTTPRequests      *CounterVec
-	HTTPDuration      *HistogramVec
-	GRPCRequests      *CounterVec
-	GRPCDuration      *HistogramVec
-	GRPCActiveStreams *Gauge
-	WSConns           *Gauge
-	SecurityEvents    *CounterVec
-	MQMessages        *CounterVec
-	MQDuration        *HistogramVec
-	MQQueueDepth      *GaugeVec
+	HTTPRequests       *CounterVec
+	HTTPDuration       *HistogramVec
+	GRPCRequests       *CounterVec
+	GRPCDuration       *HistogramVec
+	GRPCActiveStreams  *Gauge
+	WSConns            *Gauge
+	SecurityEvents     *CounterVec
+	MQMessages         *CounterVec
+	MQDuration         *HistogramVec
+	MQQueueDepth       *GaugeVec
+	HTTPClientRequests *CounterVec
+	HTTPClientDuration *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -61,6 +63,10 @@ func New(namespace string) *Metrics {
 		"MQ handler latency by topic.", DefBuckets, "topic")
 	m.MQQueueDepth = NewGaugeVec(namespace+"_mq_subscriber_queue_depth",
 		"Current in-process MQ subscriber queue depth by topic.", "topic")
+	m.HTTPClientRequests = NewCounterVec(namespace+"_http_client_requests_total",
+		"Downstream HTTP client requests by client, method and status.", "client", "method", "status")
+	m.HTTPClientDuration = NewHistogramVec(namespace+"_http_client_duration_seconds",
+		"Downstream HTTP client latency by client and method.", DefBuckets, "client", "method")
 	return m
 }
 
@@ -87,6 +93,19 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordHTTPClient 记录下游 HTTP 调用结果与耗时。
+func (m *Metrics) RecordHTTPClient(client, method, status string, d time.Duration) {
+	if m == nil {
+		return
+	}
+	if m.HTTPClientRequests != nil {
+		m.HTTPClientRequests.WithLabelValues(client, method, status).Inc()
+	}
+	if m.HTTPClientDuration != nil {
+		m.HTTPClientDuration.WithLabelValues(client, method).Observe(d.Seconds())
+	}
+}
 
 // RecordMQQueueDepth 更新进程内订阅队列深度。
 func (m *Metrics) RecordMQQueueDepth(topic string, depth int) {
@@ -139,6 +158,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.MQMessages.write(buf)
 	m.MQDuration.write(buf)
 	m.MQQueueDepth.write(buf)
+	m.HTTPClientRequests.write(buf)
+	m.HTTPClientDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

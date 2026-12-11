@@ -100,6 +100,29 @@ c, err := client.New(baseURL, client.Options{
 - 这是网络层防护，仍应配合 URL scheme/host 白名单、认证和超时；
 - 不防御 DNS rebinding 之外的协议层攻击，非 HTTP(S) scheme 已在 `New` 阶段拒绝。
 
+## 调用指标
+
+```go
+m := metrics.New(cfg.App.Name)
+paymentClient, _ := client.New("https://payment.example.com", client.Options{
+    Name:    "payment",
+    Metrics: m,
+})
+```
+
+输出：
+
+```text
+app_http_client_requests_total{client="payment",method="GET",status="200"} 42
+app_http_client_requests_total{client="payment",method="POST",status="503"} 2
+app_http_client_duration_seconds_count{client="payment",method="POST"} 44
+```
+
+- `Name` 为空时使用 baseURL host；
+- 每次实际尝试记录一次，重试会产生多条；
+- 网络错误状态记为 `error`；
+- 指标适合下游延迟/错误率告警，不建议把完整 URL 作为标签。
+
 ## JSON 请求与响应
 
 ```go

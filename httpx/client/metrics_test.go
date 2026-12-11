@@ -1,0 +1,46 @@
+package client_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/rapidgo/rapidgo/httpx/client"
+	"github.com/rapidgo/rapidgo/metrics"
+)
+
+func TestClientMetrics(t *testing.T) {
+	m := metrics.New("test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fail" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c, err := client.New(srv.URL, client.Options{
+		Name: "downstream", Metrics: m, MaxAttempts: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]bool
+	if err := c.Get(context.Background(), "/", &result); err != nil || !result["ok"] {
+		t.Fatalf("get = %+v %v", result, err)
+	}
+	if err := c.Get(context.Background(), "/fail", nil); err == nil {
+		t.Fatal("expected failure")
+	}
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_http_client_requests_total{client="downstream",method="GET",status="200"} 1`) {
+		t.Fatalf("success metric missing:\n%s", body)
+	}
+	if !strings.Contains(body, `test_http_client_requests_total{client="downstream",method="GET",status="500"} 1`) {
+		t.Fatalf("failure metric missing:\n%s", body)
+	}
+}
