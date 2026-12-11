@@ -3,6 +3,9 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +15,7 @@ import (
 	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func newRefreshManager(t *testing.T) (*auth.RefreshManager, *miniredis.Miniredis) {
@@ -120,5 +124,39 @@ func TestRefreshTokenReuseIsDetected(t *testing.T) {
 	if _, err := manager.Refresh(ctx, pair.RefreshToken); !errors.Is(err, auth.ErrRefreshTokenReuse) ||
 		!errors.Is(err, auth.ErrInvalidRefreshToken) {
 		t.Fatalf("reuse error = %v", err)
+	}
+}
+
+func TestRefreshReuseMetric(t *testing.T) {
+	mr := miniredis.RunT(t)
+	store, err := auth.NewRedisRefreshStore(redisx.NewClient(redisx.Options{Addr: mr.Addr()}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := metrics.New("test")
+	manager, err := auth.NewRefreshManager(auth.RefreshOptions{
+		Secret: "secret", Issuer: "test", AccessTTL: time.Hour, RefreshTTL: time.Hour,
+		Store: store, Metrics: registry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pair, err := manager.Issue(ctx, "user-42", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Refresh(ctx, pair.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Refresh(ctx, pair.RefreshToken); !errors.Is(err, auth.ErrRefreshTokenReuse) {
+		t.Fatalf("reuse error = %v", err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_auth_events_total{event="refresh_reuse"} 1`) ||
+		!strings.Contains(body, `test_auth_events_total{event="refresh_rotated"} 1`) {
+		t.Fatalf("refresh metrics missing:\n%s", body)
 	}
 }

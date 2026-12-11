@@ -415,6 +415,13 @@ Redis 存储会额外保留已消费 refresh 的短期标记：再次使用旧 t
 `ErrRefreshTokenReuse`（同时匹配 `ErrInvalidRefreshToken`），并自动
 `RevokeAll` 该用户会话，降低 token 被盗后的持续利用风险。自定义 `RefreshStore`
 需自行实现等价的复用检测。
+
+配置 `RefreshOptions.Metrics` 后输出：
+
+```text
+app_auth_events_total{event="refresh_rotated"} 100
+app_auth_events_total{event="refresh_reuse"} 1
+```
 角色与权限保存在主体记录中，轮换时自动延续；权限被修改时应撤销旧会话后重新登录。
 
 logout 或强制下线：

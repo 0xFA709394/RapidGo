@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rapidgo/rapidgo/metrics"
 	"time"
 
 	"github.com/rapidgo/rapidgo/redisx"
@@ -45,6 +46,7 @@ type RefreshOptions struct {
 	RefreshTTL time.Duration
 	Store      RefreshStore
 	Sessions   *SessionRegistry
+	Metrics    *metrics.Metrics
 }
 
 // RefreshManager 签发并原子轮换 Access/Refresh Token。
@@ -55,6 +57,7 @@ type RefreshManager struct {
 	refreshTTL time.Duration
 	store      RefreshStore
 	sessions   *SessionRegistry
+	metrics    *metrics.Metrics
 }
 
 // NewRefreshManager 创建续期管理器。
@@ -79,7 +82,7 @@ func NewRefreshManager(opts RefreshOptions) (*RefreshManager, error) {
 		secret := opts.Secret
 		signer = func(claims *Claims) (string, error) { return SignToken(secret, claims) }
 	}
-	return &RefreshManager{signer: signer, issuer: opts.Issuer, accessTTL: opts.AccessTTL, refreshTTL: opts.RefreshTTL, store: opts.Store, sessions: opts.Sessions}, nil
+	return &RefreshManager{signer: signer, issuer: opts.Issuer, accessTTL: opts.AccessTTL, refreshTTL: opts.RefreshTTL, store: opts.Store, sessions: opts.Sessions, metrics: opts.Metrics}, nil
 }
 
 // Issue 为用户签发新的 Token Pair。
@@ -136,11 +139,15 @@ func (m *RefreshManager) Refresh(ctx context.Context, refreshToken string) (Toke
 	}
 	principal, err := m.store.Consume(ctx, HashToken(refreshToken))
 	if err != nil {
-		if errors.Is(err, ErrRefreshTokenReuse) && m.sessions != nil && principal.UserID != "" {
-			_ = m.sessions.RevokeAll(ctx, principal.UserID)
+		if errors.Is(err, ErrRefreshTokenReuse) {
+			m.metrics.RecordAuthEvent("refresh_reuse")
+			if m.sessions != nil && principal.UserID != "" {
+				_ = m.sessions.RevokeAll(ctx, principal.UserID)
+			}
 		}
 		return TokenPair{}, err
 	}
+	m.metrics.RecordAuthEvent("refresh_rotated")
 	return m.issue(ctx, principal)
 }
 
