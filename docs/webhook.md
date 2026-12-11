@@ -111,6 +111,7 @@ sender, err := webhook.NewSender(webhook.SenderConfig{
 和组播地址，并禁用环境代理。该选项不能与自定义 `HTTPClient` 同时使用，避免产生
 “看似防护但实际未生效”的配置；需要自定义 Transport 时应自行实现同等拨号策略。
 仅配置 URL 白名单仍建议保留，作为应用层第二道防线。
+`OnBlocked(host, reason)` 可把拒绝目标接入安全事件/审计。
 
 ### 请求头与重试
 

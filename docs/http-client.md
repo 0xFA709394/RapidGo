@@ -100,7 +100,9 @@ c, err := client.New(baseURL, client.Options{
 
 - 只对**默认 Transport** 生效；传入自定义 `Transport` 时必须自行实现同等拨号策略；
 - 这是网络层防护，仍应配合 URL scheme/host 白名单、认证和超时；
-- 不防御 DNS rebinding 之外的协议层攻击，非 HTTP(S) scheme 已在 `New` 阶段拒绝。
+- 不防御 DNS rebinding 之外的协议层攻击，非 HTTP(S) scheme 已在 `New` 阶段拒绝；
+- `OnBlocked(host, reason)` 可接收拒绝回调（`host_not_allowlisted` / `private_address`），
+  用于接入安全事件或审计日志。
 
 ## 调用指标
 

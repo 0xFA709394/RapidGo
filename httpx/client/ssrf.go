@@ -30,6 +30,8 @@ type OutboundPolicy struct {
 	BlockPrivateNetworks bool
 	// AllowedHosts 为允许的目标 host；支持 example.com 精确匹配和 *.example.com 后缀匹配。
 	AllowedHosts []string
+	// OnBlocked 在目标被策略拒绝时回调，可用于安全事件/审计；应快速返回。
+	OnBlocked func(host, reason string)
 }
 
 // AllowsHost 判断 host 是否满足白名单；空白名单允许任意 host。
@@ -70,6 +72,9 @@ func ssrfDialContext(dialer *net.Dialer, policy OutboundPolicy) func(context.Con
 			return nil, fmt.Errorf("http client: invalid address %q: %w", address, err)
 		}
 		if !policy.allowsHost(host) {
+			if policy.OnBlocked != nil {
+				policy.OnBlocked(host, "host_not_allowlisted")
+			}
 			return nil, fmt.Errorf("http client: destination host %q is not allowlisted", host)
 		}
 		var ips []net.IP
@@ -91,6 +96,9 @@ func ssrfDialContext(dialer *net.Dialer, policy OutboundPolicy) func(context.Con
 			return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 		}
 		if policy.BlockPrivateNetworks {
+			if policy.OnBlocked != nil {
+				policy.OnBlocked(host, "private_address")
+			}
 			return nil, errors.New("http client: destination resolves to a blocked private/internal address")
 		}
 		return nil, errors.New("http client: destination has no usable address")

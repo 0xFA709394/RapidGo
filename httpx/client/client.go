@@ -59,6 +59,8 @@ type Options struct {
 	MaxRequestBytes int64
 	// Jitter 为退避抖动比例，0 使用默认 20%，<0 关闭。
 	Jitter float64
+	// OnBlocked 接收 SSRF/白名单拒绝回调，可用于安全事件。
+	OnBlocked func(host, reason string)
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -162,7 +164,7 @@ func New(baseURL string, opts Options) (*Client, error) {
 		if opts.BlockPrivateNetworks || len(opts.AllowedHosts) > 0 {
 			base.Proxy = nil
 			base.DialContext = ssrfDialContext(&net.Dialer{Timeout: opts.Timeout}, OutboundPolicy{
-				BlockPrivateNetworks: opts.BlockPrivateNetworks, AllowedHosts: opts.AllowedHosts,
+				BlockPrivateNetworks: opts.BlockPrivateNetworks, AllowedHosts: opts.AllowedHosts, OnBlocked: opts.OnBlocked,
 			})
 		}
 		transport = base

@@ -222,3 +222,22 @@ func TestSenderHonorsRetryAfter(t *testing.T) {
 		t.Fatalf("error = %v, want context deadline while honoring Retry-After", err)
 	}
 }
+
+func TestSenderBlockedHostCallback(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer ts.Close()
+	var host, reason string
+	sender, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, BlockPrivateNetworks: true,
+		OnBlocked: func(gotHost, gotReason string) { host, reason = gotHost, gotReason },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.SendJSON(context.Background(), map[string]string{"x": "1"}); err == nil {
+		t.Fatal("expected blocked webhook")
+	}
+	if host != "127.0.0.1" || reason != "private_address" {
+		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}

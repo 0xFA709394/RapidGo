@@ -78,3 +78,24 @@ func TestAllowedHosts(t *testing.T) {
 		t.Fatal("non-allowlisted host should fail")
 	}
 }
+
+func TestBlockedHostCallback(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer ts.Close()
+	var host, reason string
+	c, err := New(ts.URL, Options{
+		BlockPrivateNetworks: true,
+		OnBlocked: func(gotHost, gotReason string) {
+			host, reason = gotHost, gotReason
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(context.Background(), "/", nil); err == nil {
+		t.Fatal("expected blocked request")
+	}
+	if host != "127.0.0.1" || reason != "private_address" {
+		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}

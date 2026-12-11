@@ -38,6 +38,8 @@ type SenderConfig struct {
 	BlockPrivateNetworks bool
 	// AllowedHosts 非空时只允许目标 host；支持 example.com 与 *.example.com。
 	AllowedHosts []string
+	// OnBlocked 接收 SSRF/白名单拒绝回调，可用于安全事件。
+	OnBlocked func(host, reason string)
 
 	SignatureHeader string // 默认 X-Webhook-Signature
 	TimestampHeader string // 默认 X-Webhook-Timestamp
@@ -154,7 +156,7 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 		transport := http.DefaultTransport
 		if networkPolicy {
 			transport = httpclient.SafeTransportWithPolicy(cfg.Timeout, httpclient.OutboundPolicy{
-				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts,
+				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts, OnBlocked: cfg.OnBlocked,
 			})
 		}
 		client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
