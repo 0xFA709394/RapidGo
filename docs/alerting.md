@@ -22,6 +22,8 @@
 - Refresh Token 重放（复用）
 - 消息进入死信 topic
 - 数据库超时/取消、错误率、慢查询
+- Redis 连接等待/命令错误
+- Kafka consumer lag
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -50,6 +52,9 @@
 | `*_mq_dead_letters_total{topic}` | MQ 死信 |
 | `*_db_errors_total{kind}` | 数据库错误 |
 | `*_db_slow_queries_total` | 慢查询 |
+| `*_redis_pool_wait_count_total` | Redis 等待 |
+| `*_redis_commands_total{result}` | Redis 命令 |
+| `*_mq_kafka_backlog` | Kafka 积压 |
 
 ## Alertmanager 路由建议
 

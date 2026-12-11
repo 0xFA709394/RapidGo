@@ -262,3 +262,32 @@ groups:
           severity: warning
         annotations:
           summary: "Elevated slow database queries"
+
+  - name: rapidgo-redis
+    rules:
+      - alert: RapidGoRedisPoolWait
+        expr: rate(rapidgo_redis_pool_wait_count_total[5m]) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis pool connection waits"
+
+      - alert: RapidGoRedisCommandErrors
+        expr: sum(rate(rapidgo_redis_commands_total{result="error"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis command errors"
+
+  - name: rapidgo-kafka
+    rules:
+      - alert: RapidGoKafkaConsumerLag
+        expr: rapidgo_mq_kafka_backlog{group!=""} > 10000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka consumer lag above 10000"
+          description: "topic={{ $labels.topic }} group={{ $labels.group }}"
