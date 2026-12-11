@@ -217,3 +217,12 @@ groups:
           severity: warning
         annotations:
           summary: "Login guard storage errors (possible fail-open)"
+
+      - alert: RapidGoRefreshTokenReuse
+        expr: increase(rapidgo_auth_events_total{event="refresh_reuse"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Refresh token reuse detected"
+          description: "A consumed refresh token was replayed; sessions were revoked."
