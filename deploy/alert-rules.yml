@@ -377,3 +377,19 @@ groups:
           severity: warning
         annotations:
           summary: "Outbox lease renewal failures"
+
+      - alert: RapidGoOutboxBacklog
+        expr: rapidgo_outbox_pending > 10000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox pending backlog above 10000"
+
+      - alert: RapidGoOutboxFailures
+        expr: increase(rapidgo_outbox_failed[10m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox events failing"

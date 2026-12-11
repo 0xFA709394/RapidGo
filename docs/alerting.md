@@ -31,7 +31,9 @@
 - 安全拒绝事件激增
 - Outbox 续租失败
 - Outbox 租约冲突频繁
+- Outbox 积压/失败事件
 - Outbox 租约冲突频繁
+- Outbox 积压/失败事件
 - Kafka consumer lag
 - MQ 积压检查阈值
 - 安全事件导出观察者超时
@@ -75,6 +77,7 @@
 | `*_mq_backlog{topic,group}` | MQ 健康检查积压 |
 | `*_security_export_observer_timeouts_total` | 导出观察者超时 |
 | `*_outbox_lease_renew_failures_total` | Outbox 续租失败 |
+| `*_outbox_pending` / `*_outbox_failed` | Outbox 积压/失败 |
 
 ## Alertmanager 路由建议
 
