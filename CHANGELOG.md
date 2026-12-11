@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **gRPC Serve 错误上报**：新增 `Errors()`、`Done()`、`WithListener`；
+  异步 Serve 异常将 health 置为 NOT_SERVING，`Stop` 等待 Serve goroutine 退出。
 - **gRPC 服务端加固**：新增消息大小、并发流、keepalive 与连接年龄配置，
   超限消息返回 ResourceExhausted，并补充配置校验与文档。
 - **HTTP 并发过载保护**：新增 `http.max_inflight_requests`、`httpx.InflightLimit`

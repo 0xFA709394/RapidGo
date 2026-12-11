@@ -27,11 +27,18 @@ TLS/mTLS 仍由 `grpc.tls` 配置：证书在监听前加载，支持客户端 C
 服务默认注册 health 与可选 reflection；`auth_token` 可启用 metadata Bearer 鉴权，
 health 方法自动放行。
 
+## 异步 Serve 错误与停机
+
+- `Errors()`：异步 Serve 异常的首个错误；
+- `Done()`：Serve goroutine 退出后关闭；
+- `WithListener(net.Listener)`：注入自定义监听器（测试、Unix socket、继承 FD）；
+- 非正常 Serve 错误会把 gRPC health 根服务置为 `NOT_SERVING`；
+- `Stop` 等待 Serve goroutine 退出，确保监听器关闭。
+
 ## 与 HTTP 的边界
 
 HTTP 侧的 `max_inflight_requests` 不覆盖 gRPC；gRPC 的过载保护应结合
-`max_concurrent_streams`、限流拦截器和下游连接池设置。服务器异步 Serve 错误目前写入
-日志；如需强摘流，应结合 health 探针与外部 supervisor。
+`max_concurrent_streams`、限流拦截器和下游连接池设置。
 
 ## 验证
 

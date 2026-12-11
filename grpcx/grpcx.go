@@ -40,6 +40,9 @@ type Server struct {
 	extraInterceptors       []grpc.UnaryServerInterceptor
 	extraStreamInterceptors []grpc.StreamServerInterceptor
 	extraOptions            []grpc.ServerOption
+	externalListener        net.Listener
+	serveErrCh              chan error
+	serveDone               chan struct{}
 }
 
 // ServerOption gRPC 组件可选参数。
@@ -50,7 +53,7 @@ func NewServer(cfg config.GRPC, log *slog.Logger, opts ...ServerOption) *Server 
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{cfg: cfg, log: logx.Component(log, "grpc")}
+	s := &Server{cfg: cfg, log: logx.Component(log, "grpc"), serveErrCh: make(chan error, 1)}
 	for _, o := range opts {
 		o(s)
 	}
@@ -71,6 +74,18 @@ func WithStreamInterceptor(ic grpc.StreamServerInterceptor) ServerOption {
 func WithServerOption(opt grpc.ServerOption) ServerOption {
 	return func(s *Server) { s.extraOptions = append(s.extraOptions, opt) }
 }
+
+// WithListener 指定已创建的监听器（测试、Unix socket、继承 FD 等场景）。
+func (s *Server) WithListener(lis net.Listener) *Server {
+	s.externalListener = lis
+	return s
+}
+
+// Errors 返回异步 Serve 错误（缓冲 1，仅首个非正常关闭错误）。
+func (s *Server) Errors() <-chan error { return s.serveErrCh }
+
+// Done 在 Serve goroutine 退出后关闭。
+func (s *Server) Done() <-chan struct{} { return s.serveDone }
 
 // Register 登记服务注册函数，在 Start 时统一执行。
 func (s *Server) Register(fn func(*grpc.Server)) {
@@ -106,9 +121,13 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		transportCredentials = credentials.NewTLS(tlsConfig)
 	}
-	lis, err := net.Listen("tcp", s.cfg.Addr)
-	if err != nil {
-		return fmt.Errorf("grpcx: listen %s: %w", s.cfg.Addr, err)
+	lis := s.externalListener
+	if lis == nil {
+		var err error
+		lis, err = net.Listen("tcp", s.cfg.Addr)
+		if err != nil {
+			return fmt.Errorf("grpcx: listen %s: %w", s.cfg.Addr, err)
+		}
 	}
 	s.lis = lis
 
@@ -169,10 +188,12 @@ func (s *Server) Start(ctx context.Context) error {
 		reflection.Register(s.gs)
 	}
 
+	s.serveDone = make(chan struct{})
 	s.log.Info("listening", "addr", s.cfg.Addr)
 	go func() {
-		if err := s.gs.Serve(lis); err != nil {
-			s.log.Error("serve stopped", "err", err)
+		defer close(s.serveDone)
+		if err := s.gs.Serve(lis); err != nil && err != grpc.ErrServerStopped {
+			s.reportServeError(err)
 		}
 	}()
 	return nil
@@ -191,13 +212,34 @@ func (s *Server) Stop(ctx context.Context) error {
 		s.gs.GracefulStop()
 		close(done)
 	}()
+	var stopErr error
 	select {
 	case <-done:
-		return nil
 	case <-ctx.Done():
 		s.log.Warn("graceful stop timed out, forcing stop")
 		s.gs.Stop()
-		return ctx.Err()
+		stopErr = ctx.Err()
+	}
+	if s.serveDone != nil {
+		select {
+		case <-s.serveDone:
+		case <-ctx.Done():
+			if stopErr == nil {
+				stopErr = ctx.Err()
+			}
+		}
+	}
+	return stopErr
+}
+
+func (s *Server) reportServeError(err error) {
+	s.log.Error("serve stopped", "err", err)
+	if s.health != nil {
+		s.health.SetServingStatus("", healthpb.HealthCheckResponse_NOT_SERVING)
+	}
+	select {
+	case s.serveErrCh <- err:
+	default:
 	}
 }
 
