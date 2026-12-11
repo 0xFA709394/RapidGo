@@ -24,7 +24,8 @@ grpc:
 - `max_connection_*`：空闲/最大连接年龄，配合负载均衡实现连接轮转；
 - 时间字段与大小字段不能为负数，配置校验会拒绝。
 
-TLS/mTLS 仍由 `grpc.tls` 配置：证书在监听前加载，支持客户端 CA 与强制客户端证书。
+TLS/mTLS 仍由 `grpc.tls` 配置：证书在监听前加载，支持客户端 CA 与强制客户端证书；
+HTTP/gRPC 均支持证书文件热更新，文件 mtime 变化后新握手使用新证书，加载失败保留旧证书。
 服务默认注册 health 与可选 reflection；`auth_token` 可启用 metadata Bearer 鉴权，
 health 方法自动放行。
 

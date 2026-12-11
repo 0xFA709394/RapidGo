@@ -25,12 +25,18 @@ import (
 
 func writeTestCertificate(t *testing.T) (certFile, keyFile string) {
 	t.Helper()
+	certFile, keyFile, _ = writeTestCertificateSerial(t, t.TempDir(), 1)
+	return certFile, keyFile
+}
+
+func writeTestCertificateSerial(t *testing.T, dir string, serial int64) (certFile, keyFile string, serialNumber *big.Int) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
+		SerialNumber: big.NewInt(serial),
 		Subject:      pkix.Name{CommonName: "127.0.0.1"},
 		NotBefore:    time.Now().Add(-time.Minute),
 		NotAfter:     time.Now().Add(time.Hour),
@@ -47,7 +53,6 @@ func writeTestCertificate(t *testing.T) (certFile, keyFile string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	certFile = filepath.Join(dir, "cert.pem")
 	keyFile = filepath.Join(dir, "key.pem")
 	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
@@ -56,7 +61,7 @@ func writeTestCertificate(t *testing.T) (certFile, keyFile string) {
 	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return certFile, keyFile
+	return certFile, keyFile, big.NewInt(serial)
 }
 
 func TestServerTLSAndTLS13Minimum(t *testing.T) {
@@ -137,5 +142,38 @@ func TestServerMaxHeaderBytes(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
 		t.Fatalf("status = %d, want 431", resp.StatusCode)
+	}
+}
+
+func TestServerTLSReloadsCertificate(t *testing.T) {
+	dir := t.TempDir()
+	certFile, keyFile, firstSerial := writeTestCertificateSerial(t, dir, 1)
+	s := httpx.NewServer(config.HTTP{
+		Addr: "127.0.0.1:0",
+		TLS:  config.TLS{CertFile: certFile, KeyFile: keyFile},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Router().GET("/", func(c *httpx.Ctx) error { return c.OK(nil) })
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop(t.Context())
+	client := func() *http.Client {
+		return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}}
+	}
+	getSerial := func() *big.Int {
+		resp, err := client().Get("https://" + s.Addr() + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.TLS.PeerCertificates[0].SerialNumber
+	}
+	if got := getSerial(); got.Cmp(firstSerial) != 0 {
+		t.Fatalf("first serial = %s, want %s", got, firstSerial)
+	}
+	time.Sleep(20 * time.Millisecond)
+	_, _, secondSerial := writeTestCertificateSerial(t, dir, 2)
+	if got := getSerial(); got.Cmp(secondSerial) != 0 {
+		t.Fatalf("reloaded serial = %s, want %s", got, secondSerial)
 	}
 }

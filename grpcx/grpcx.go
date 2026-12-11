@@ -26,6 +26,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/internal/netlimit"
+	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
 	"github.com/rapidgo/rapidgo/metrics"
 )
@@ -110,14 +111,11 @@ func (s *Server) Register(fn func(*grpc.Server)) {
 func (s *Server) Start(ctx context.Context) error {
 	var transportCredentials credentials.TransportCredentials
 	if s.cfg.TLS.CertFile != "" && s.cfg.TLS.KeyFile != "" {
-		certificate, err := tls.LoadX509KeyPair(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
+		reloader, err := tlsutil.New(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile, tls.VersionTLS12)
 		if err != nil {
 			return fmt.Errorf("grpcx: load TLS certificate: %w", err)
 		}
-		tlsConfig := &tls.Config{
-			Certificates: []tls.Certificate{certificate},
-			MinVersion:   tls.VersionTLS12,
-		}
+		tlsConfig := reloader.TLSConfig()
 		if s.cfg.TLS.ClientCAFile != "" {
 			pem, err := os.ReadFile(s.cfg.TLS.ClientCAFile)
 			if err != nil {

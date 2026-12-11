@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **TLS 证书热更新**：HTTP/gRPC 通过内部 `tlsutil` 在证书/私钥 mtime 变化后
+  新握手自动加载，失败保留旧证书，支持零停机轮换。
 - **Retry-After 支持**：Webhook、通知渠道与短信网关在 429/5xx 时优先遵循
   `Retry-After`（秒/HTTP-date，上限 5s），避免持续冲击下游。
 - **HTTP 客户端传输层加固**：默认连接池、90s 空闲回收、10s TLS 握手、

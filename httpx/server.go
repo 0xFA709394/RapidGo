@@ -13,6 +13,7 @@ import (
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/health"
 	"github.com/rapidgo/rapidgo/internal/netlimit"
+	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
 )
 
@@ -164,10 +165,6 @@ func (s *Server) buildTLSConfig() (*tls.Config, error) {
 		}
 		return nil, nil
 	}
-	cert, err := tls.LoadX509KeyPair(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
-	if err != nil {
-		return nil, fmt.Errorf("httpx: load tls certificate: %w", err)
-	}
 	minVersion := uint16(tls.VersionTLS12)
 	switch s.cfg.TLS.MinVersion {
 	case "", "1.2":
@@ -176,10 +173,11 @@ func (s *Server) buildTLSConfig() (*tls.Config, error) {
 	default:
 		return nil, fmt.Errorf("httpx: unsupported tls.min_version %q", s.cfg.TLS.MinVersion)
 	}
-	return &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		MinVersion:   minVersion,
-	}, nil
+	reloader, err := tlsutil.New(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile, minVersion)
+	if err != nil {
+		return nil, fmt.Errorf("httpx: load tls certificate: %w", err)
+	}
+	return reloader.TLSConfig(), nil
 }
 
 // Stop 优雅停机，先按 cfg.DrainDelay 等待摘流，再排空连接。
