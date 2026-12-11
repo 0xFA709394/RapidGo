@@ -185,3 +185,17 @@ groups:
           severity: warning
         annotations:
           summary: "High outbox lease contention"
+
+  - name: rapidgo-cron
+    rules:
+      - alert: RapidGoCronMissed
+        expr: |
+          rapidgo_cron_next_run_timestamp_seconds > 0
+          and on (job)
+          time() - rapidgo_cron_next_run_timestamp_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cron job has not run when expected"
+          description: "job={{ $labels.job }}"
