@@ -153,3 +153,13 @@ archived, err := store.Archive(ctx, objects, "audit/", cutoff, 1000)
 - 采用至少一次语义：删除失败后重跑可能产生重复归档，需按主键/ID 去重或接受重复；
 - `batchSize<=0` 默认 1000，最大 10000；
 - 可先归档再调用 `PurgeBefore`，或直接用 Archive 完成归档+清理。
+
+校验归档对象：
+
+```go
+if err := audit.VerifyArchive(ctx, objects, "audit/20261212T005000.000000000-1-1000.ndjson"); err != nil {
+    return err
+}
+```
+
+`VerifyArchive` 流式计算 SHA-256，与 `.sha256` sidecar 比对；数据被篡改或缺 sidecar 时返回错误。

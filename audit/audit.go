@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -263,6 +264,40 @@ func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix st
 		total += result.RowsAffected
 		afterID = ids[len(ids)-1]
 	}
+}
+
+// VerifyArchive 校验归档对象与其 .sha256 sidecar 是否一致。
+func VerifyArchive(ctx context.Context, target storage.Store, key string) error {
+	if target == nil {
+		return errors.New("audit: archive target required")
+	}
+	if key == "" {
+		return errors.New("audit: archive key required")
+	}
+	source, _, err := target.Get(ctx, key)
+	if err != nil {
+		return fmt.Errorf("audit: open archive: %w", err)
+	}
+	hash := sha256.New()
+
+	_, err = io.Copy(hash, source)
+	_ = source.Close()
+	if err != nil {
+		return fmt.Errorf("audit: read archive: %w", err)
+	}
+	checksum, _, err := target.Get(ctx, key+".sha256")
+	if err != nil {
+		return fmt.Errorf("audit: open archive checksum: %w", err)
+	}
+	data, readErr := io.ReadAll(io.LimitReader(checksum, 256))
+	_ = checksum.Close()
+	if readErr != nil {
+		return fmt.Errorf("audit: read archive checksum: %w", readErr)
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(data)), hex.EncodeToString(hash.Sum(nil))) {
+		return errors.New("audit: archive checksum mismatch")
+	}
+	return nil
 }
 
 func escapeLike(value string) string {
