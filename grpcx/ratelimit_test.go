@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/time/rate"
+	"github.com/rapidgo/rapidgo/ratelimit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -15,7 +15,7 @@ import (
 )
 
 func TestUnaryRateLimit(t *testing.T) {
-	interceptor := grpcx.NewUnaryRateLimit(rate.Limit(0.001), 1)
+	interceptor := grpcx.NewUnaryRateLimit(ratelimit.Limit(0.001), 1)
 	info := &grpc.UnaryServerInfo{FullMethod: "/test.v1.TestService/Call"}
 	calls := 0
 	handler := func(ctx context.Context, req any) (any, error) {
@@ -42,7 +42,7 @@ func TestStreamRateLimitAndMetrics(t *testing.T) {
 	service := &testStreamImpl{}
 	dialOptions := startTestStreamServer(t, service,
 		grpcx.NewStreamMetrics(m),
-		grpcx.NewStreamRateLimit(rate.Limit(0.001), 1),
+		grpcx.NewStreamRateLimit(ratelimit.Limit(0.001), 1),
 	)
 	connection := newTestStreamConnection(t, dialOptions)
 	if err := invokeTestStream(context.Background(), connection); err != nil {

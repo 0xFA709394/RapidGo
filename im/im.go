@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/time/rate"
+	"github.com/rapidgo/rapidgo/ratelimit"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/errorsx"
@@ -118,7 +118,7 @@ type Server struct {
 	metrics  *metrics.Metrics
 
 	limiterMu sync.Mutex
-	limiter   map[string]*rate.Limiter // 用户上行限流
+	limiter   map[string]*ratelimit.Limiter // 用户上行限流
 
 	connOpts []wsx.Option
 
@@ -176,7 +176,7 @@ func NewServer(cfg config.IM, bus mq.Bus, log *slog.Logger, opts ...Option) *Ser
 		bus:      bus,
 		nodeID:   uuid.NewString()[:8],
 		presence: NewMemoryPresence(),
-		limiter:  map[string]*rate.Limiter{},
+		limiter:  map[string]*ratelimit.Limiter{},
 		log:      logx.Component(log, "im"),
 	}
 	for _, o := range opts {
@@ -334,7 +334,7 @@ func (s *Server) allowMessage(userID string) bool {
 	defer s.limiterMu.Unlock()
 	lim, ok := s.limiter[userID]
 	if !ok {
-		lim = rate.NewLimiter(rate.Limit(s.cfg.MsgRate), 2*s.cfg.MsgRate)
+		lim = ratelimit.NewLimiter(ratelimit.Limit(s.cfg.MsgRate), 2*s.cfg.MsgRate)
 		s.limiter[userID] = lim
 	}
 	return lim.Allow()

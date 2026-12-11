@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
+	"github.com/rapidgo/rapidgo/ratelimit"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
@@ -149,8 +149,8 @@ func (tw *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 // RateLimit 全局限流（令牌桶），超限返回 42900。
-func RateLimit(r rate.Limit, burst int) httpx.Middleware {
-	lim := rate.NewLimiter(r, burst)
+func RateLimit(r ratelimit.Limit, burst int) httpx.Middleware {
+	lim := ratelimit.NewLimiter(r, burst)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if !lim.Allow() {

@@ -23,6 +23,7 @@
 │  diagnostics       受保护 pprof / expvar / 构建与运行时信息                        │
 │  audit             GORM 审计存储 / 异步批量 Sink / 条件查询                        │
 │  quota             小时/天/月用量配额：Redis 原子扣减 / 内存 / HTTP 中间件           │
+│  ratelimit         内置令牌桶：HTTP / gRPC / IM 限流                                │
 │  logx              slog：console/json、文件轮转、组件级、请求上下文、字段脱敏      │
 │  i18n              YAML 文案 / Accept-Language / 回退 / 请求级翻译                 │
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │

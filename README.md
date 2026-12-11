@@ -47,7 +47,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   （RPC 签名）、腾讯云短信（TC3-HMAC-SHA256）、通用 Webhook 网关（HMAC-SHA256、
   指数退避重试）与内存发送器。详见 [docs/sms.md](docs/sms.md)。
 - **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、
-  RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、AccessLog（可配置代理信任）、JWT、SecurityHeaders、
+  RateLimit（内置令牌桶 + [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、AccessLog（可配置代理信任）、JWT、SecurityHeaders、
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)
   与异步数据库审计 Sink。
 - **统一认证授权**：内置 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器、HS256/384/512）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
@@ -210,6 +210,7 @@ admin/                受保护的管理端点（cron / worker / health）
 diagnostics/          受保护的 pprof / expvar / 运行时信息
 audit/                GORM 审计存储 / 异步批量 Sink / 查询
 quota/                小时/天/月用量配额（Redis 原子扣减 + HTTP 中间件）
+ratelimit/            内置令牌桶（HTTP/gRPC/IM 限流）
 logx/                 slog 封装（console/json、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射

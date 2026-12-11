@@ -89,3 +89,25 @@ KeyFunc: func(r *http.Request) string {
 
 完全没有请求时不会执行清理，但也不会产生新的限流状态，后续请求会触发回收。该实现只
 管理当前进程，多实例不能共享额度；客户端 IP 的代理头信任边界仍应由部署方明确配置。
+
+## 内置令牌桶
+
+`ratelimit` 是框架自带的令牌桶实现，已替代 `golang.org/x/time/rate`，供 HTTP/gRPC
+限流与 IM 上行限流复用：
+
+```go
+limiter := ratelimit.NewLimiter(ratelimit.Limit(10), 20) // 10/s，突发 20
+if !limiter.Allow() {
+    // 429 / ResourceExhausted
+}
+```
+
+- `NewLimiter(limit, burst)`：初始令牌为 burst；
+- `Allow()` / `AllowN(now, n)`：非阻塞扣减；
+- `ReserveN(now, n)`：返回需要等待的时长（不阻塞）；
+- `SetLimit` / `SetBurst`：运行期调整；
+- `Every(time.Second)`、`Inf` 便捷构造；
+- 实现为互斥锁保护的浮点令牌桶，支持低速率（如 0.001/s）。
+
+HTTP 的 `middleware.RateLimit`、按 IP 限流、gRPC unary/stream 限流和 IM 每用户上行
+限流均使用该实现；多实例全局限流仍推荐 `middleware.RedisRateLimit`。

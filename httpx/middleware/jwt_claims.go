@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/jwt"
-	"golang.org/x/time/rate"
+	"github.com/rapidgo/rapidgo/ratelimit"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
@@ -68,7 +68,7 @@ func ClaimsFromT[T jwt.Claims](ctx context.Context) (T, bool) {
 // PerIPRateLimitOptions 配置按 IP 的内存令牌桶限流。
 // TrustProxy 仅在可信接入层会清洗并覆盖代理头时开启，直连环境应保持 false。
 type PerIPRateLimitOptions struct {
-	Rate       rate.Limit
+	Rate       ratelimit.Limit
 	Burst      int
 	IdleTTL    time.Duration
 	TrustProxy bool
@@ -76,7 +76,7 @@ type PerIPRateLimitOptions struct {
 
 // RateLimitPerIP 按客户端 IP 的令牌桶限流，保留历史信任代理头行为。
 // 新部署建议通过 RateLimitPerIPWithOptions 显式设置代理信任边界。
-func RateLimitPerIP(r rate.Limit, burst int, idleTTL time.Duration) httpx.Middleware {
+func RateLimitPerIP(r ratelimit.Limit, burst int, idleTTL time.Duration) httpx.Middleware {
 	return rateLimitPerIP(r, burst, idleTTL, true)
 }
 
@@ -86,12 +86,12 @@ func RateLimitPerIPWithOptions(opts PerIPRateLimitOptions) httpx.Middleware {
 }
 
 // rateLimitPerIP 在请求时惰性清理空闲条目，不需要常驻清理 goroutine。
-func rateLimitPerIP(r rate.Limit, burst int, idleTTL time.Duration, trustProxy bool) httpx.Middleware {
+func rateLimitPerIP(r ratelimit.Limit, burst int, idleTTL time.Duration, trustProxy bool) httpx.Middleware {
 	if idleTTL <= 0 {
 		idleTTL = 10 * time.Minute
 	}
 	type entry struct {
-		lim    *rate.Limiter
+		lim    *ratelimit.Limiter
 		loaded time.Time
 	}
 	cleanupInterval := time.Minute
@@ -120,7 +120,7 @@ func rateLimitPerIP(r rate.Limit, burst int, idleTTL time.Duration, trustProxy b
 			}
 			e, ok := items[ip]
 			if !ok {
-				e = &entry{lim: rate.NewLimiter(r, burst), loaded: time.Now()}
+				e = &entry{lim: ratelimit.NewLimiter(r, burst), loaded: time.Now()}
 				items[ip] = e
 			}
 			e.loaded = time.Now()

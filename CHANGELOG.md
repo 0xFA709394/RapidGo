@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **限流器内化**：新增内置 `ratelimit` 令牌桶，HTTP/gRPC/IM 限流切换至内部实现，
+  移除 `golang.org/x/time` 依赖。
 - **WebSocket 内化**：新增内置 RFC 6455 `websocket` 包（升级、帧、分片、掩码、
   ping/pong、关闭、客户端拨号），`wsx`/`im` 切换至内部实现，移除 gorilla/websocket 依赖。
 - **validator 内化**：新增内置 `validator`（required/min/max、gte/lte、oneof、email/url、
