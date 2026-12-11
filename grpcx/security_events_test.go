@@ -3,6 +3,9 @@ package grpcx_test
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/grpcx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func TestUnarySecurityEvents(t *testing.T) {
@@ -61,5 +65,19 @@ func TestStreamSecurityEvents(t *testing.T) {
 		func(any, grpc.ServerStream) error { return status.Error(codes.Unauthenticated, "missing") })
 	if status.Code(err) != codes.Unauthenticated || len(events) != 1 || events[0].Reason != "unauthorized" {
 		t.Fatalf("err=%v events=%+v", err, events)
+	}
+}
+
+func TestGRPCSecurityMetrics(t *testing.T) {
+	m := metrics.New("grpctest")
+	ic := grpcx.NewUnarySecurityEventsWithMetrics(nil, m)
+	info := &grpc.UnaryServerInfo{FullMethod: "/pkg.Svc/Do"}
+	_, _ = ic(context.Background(), nil, info, func(context.Context, any) (any, error) {
+		return nil, status.Error(codes.PermissionDenied, "denied")
+	})
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `grpctest_security_events_total{protocol="grpc",reason="forbidden"} 1`) {
+		t.Fatalf("metrics missing:\n%s", rec.Body.String())
 	}
 }

@@ -31,6 +31,7 @@ type Metrics struct {
 	GRPCDuration      *HistogramVec
 	GRPCActiveStreams *Gauge
 	WSConns           *Gauge
+	SecurityEvents    *CounterVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -49,6 +50,8 @@ func New(namespace string) *Metrics {
 		"gRPC request latency by method.", DefBuckets, "method")
 	m.GRPCActiveStreams = NewGauge(namespace+"_grpc_streams_active", "Current active gRPC server streams.")
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
+	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
+		"Security rejections by protocol and reason.", "protocol", "reason")
 	return m
 }
 
@@ -76,6 +79,14 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
 
+// RecordSecurityEvent 记录 HTTP/gRPC 安全拒绝事件。
+func (m *Metrics) RecordSecurityEvent(protocol, reason string) {
+	if m == nil || m.SecurityEvents == nil {
+		return
+	}
+	m.SecurityEvents.WithLabelValues(protocol, reason).Inc()
+}
+
 // Handler 返回 /metrics 端点处理器。
 func (m *Metrics) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -94,6 +105,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCDuration.write(buf)
 	m.GRPCActiveStreams.write(buf)
 	m.WSConns.write(buf)
+	m.SecurityEvents.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

@@ -13,6 +13,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // SecurityEvent 是 gRPC 安全相关拒绝事件。
@@ -32,24 +33,34 @@ type SecurityEventSink func(ctx context.Context, event SecurityEvent)
 
 // NewUnarySecurityEvents 记录 Unauthenticated/PermissionDenied/ResourceExhausted 拒绝。
 func NewUnarySecurityEvents(sink SecurityEventSink) grpc.UnaryServerInterceptor {
+	return NewUnarySecurityEventsWithMetrics(sink, nil)
+}
+
+// NewUnarySecurityEventsWithMetrics 同时记录指标。
+func NewUnarySecurityEventsWithMetrics(sink SecurityEventSink, m *metrics.Metrics) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		resp, err := handler(ctx, req)
-		emitSecurityEvent(ctx, info.FullMethod, err, sink)
+		emitSecurityEvent(ctx, info.FullMethod, err, sink, m)
 		return resp, err
 	}
 }
 
 // NewStreamSecurityEvents 记录流式调用的安全拒绝。
 func NewStreamSecurityEvents(sink SecurityEventSink) grpc.StreamServerInterceptor {
+	return NewStreamSecurityEventsWithMetrics(sink, nil)
+}
+
+// NewStreamSecurityEventsWithMetrics 同时记录指标。
+func NewStreamSecurityEventsWithMetrics(sink SecurityEventSink, m *metrics.Metrics) grpc.StreamServerInterceptor {
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		err := handler(srv, stream)
-		emitSecurityEvent(stream.Context(), info.FullMethod, err, sink)
+		emitSecurityEvent(stream.Context(), info.FullMethod, err, sink, m)
 		return err
 	}
 }
 
-func emitSecurityEvent(ctx context.Context, method string, err error, sink SecurityEventSink) {
-	if sink == nil || err == nil {
+func emitSecurityEvent(ctx context.Context, method string, err error, sink SecurityEventSink, m *metrics.Metrics) {
+	if err == nil || (sink == nil && m == nil) {
 		return
 	}
 	code := status.Code(err)
@@ -62,6 +73,12 @@ func emitSecurityEvent(ctx context.Context, method string, err error, sink Secur
 	case codes.ResourceExhausted:
 		reason = "resource_exhausted"
 	default:
+		return
+	}
+	if m != nil {
+		m.RecordSecurityEvent("grpc", reason)
+	}
+	if sink == nil {
 		return
 	}
 	principal, _ := auth.PrincipalFrom(ctx)

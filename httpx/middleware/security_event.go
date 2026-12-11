@@ -9,6 +9,7 @@ import (
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // SecurityEvent 是需要审计的安全相关拒绝事件，不包含请求体和敏感 Header。
@@ -33,6 +34,8 @@ type SecurityEventOptions struct {
 	Statuses map[int]string
 	// TrustProxy 仅在直接上游会清洗 X-Forwarded-For 时开启。
 	TrustProxy bool
+	// Metrics 非空时记录 http_security_events_total{protocol="http",reason}。
+	Metrics *metrics.Metrics
 }
 
 // SecurityEvents 使用默认状态码集合记录安全拒绝事件。
@@ -53,7 +56,7 @@ func SecurityEventsWithOptions(sink SecurityEventSink, opts SecurityEventOptions
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if sink == nil {
+			if sink == nil && opts.Metrics == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -61,6 +64,12 @@ func SecurityEventsWithOptions(sink SecurityEventSink, opts SecurityEventOptions
 			next.ServeHTTP(writer, r)
 			reason, ok := statuses[writer.status]
 			if !ok {
+				return
+			}
+			if opts.Metrics != nil {
+				opts.Metrics.RecordSecurityEvent("http", reason)
+			}
+			if sink == nil {
 				return
 			}
 			principal, _ := auth.PrincipalFrom(r.Context())

@@ -27,6 +27,7 @@ import (
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/internal/netlimit"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Server gRPC 服务组件。
@@ -42,6 +43,7 @@ type Server struct {
 	extraStreamInterceptors []grpc.StreamServerInterceptor
 	extraOptions            []grpc.ServerOption
 	securitySink            SecurityEventSink
+	securityMetrics         *metrics.Metrics
 	externalListener        net.Listener
 	serveErrCh              chan error
 	serveDone               chan struct{}
@@ -75,6 +77,11 @@ func WithStreamInterceptor(ic grpc.StreamServerInterceptor) ServerOption {
 // WithSecurityEventSink 记录 gRPC 认证/授权/资源耗尽拒绝事件。
 func WithSecurityEventSink(sink SecurityEventSink) ServerOption {
 	return func(s *Server) { s.securitySink = sink }
+}
+
+// WithSecurityMetrics 记录 gRPC 安全拒绝指标。
+func WithSecurityMetrics(m *metrics.Metrics) ServerOption {
+	return func(s *Server) { s.securityMetrics = m }
 }
 
 // WithServerOption 追加原始 grpc.ServerOption（如 OTel StatsHandler）。
@@ -142,8 +149,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.lis = lis
 
 	ics := []grpc.UnaryServerInterceptor{NewUnaryRecovery(s.log)}
-	if s.securitySink != nil {
-		ics = append(ics, NewUnarySecurityEvents(s.securitySink))
+	if s.securitySink != nil || s.securityMetrics != nil {
+		ics = append(ics, NewUnarySecurityEventsWithMetrics(s.securitySink, s.securityMetrics))
 	}
 	ics = append(ics, NewUnaryAccessLog(s.log), NewUnaryErrorMapper())
 	if s.cfg.UnaryTimeout > 0 {
@@ -151,8 +158,8 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	ics = append(ics, s.extraInterceptors...)
 	streamIcs := []grpc.StreamServerInterceptor{NewStreamRecovery(s.log)}
-	if s.securitySink != nil {
-		streamIcs = append(streamIcs, NewStreamSecurityEvents(s.securitySink))
+	if s.securitySink != nil || s.securityMetrics != nil {
+		streamIcs = append(streamIcs, NewStreamSecurityEventsWithMetrics(s.securitySink, s.securityMetrics))
 	}
 	streamIcs = append(streamIcs, NewStreamAccessLog(s.log), NewStreamErrorMapper())
 	streamIcs = append(streamIcs, s.extraStreamInterceptors...)

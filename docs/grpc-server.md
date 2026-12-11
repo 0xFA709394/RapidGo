@@ -44,7 +44,9 @@ srv := grpcx.NewServer(cfg.GRPC, log,
 - `PermissionDenied` → `forbidden`
 - `ResourceExhausted` → `resource_exhausted`
 
-事件包含 method、code、user/tenant、peer 和 metadata `x-request-id`。也可直接使用
+事件包含 method、code、user/tenant、peer 和 metadata `x-request-id`。
+`grpcx.WithSecurityMetrics(m)` 可同时输出 `*_security_events_total{protocol="grpc",reason}`。
+也可直接使用
 `grpcx.SecurityLog(log)` 作为 Sink 输出 WARN 日志。安全事件拦截器放在 recovery 之后、
 业务/鉴权之前，能观察内层鉴权拒绝。
 

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **安全事件指标**：`metrics.Metrics` 新增 `security_events_total{protocol,reason}`；
+  HTTP 安全事件中间件与 gRPC 安全事件拦截器可直接计数。
 - **安全事件异步 Sink**：新增 `securityevents.Sink`，队列+批量+重试+生命周期，
   避免安全拒绝路径阻塞数据库/消息队列。
 - **Web Push SSRF 防护**：`webpush.Config.BlockPrivateNetworks` 拒绝用户订阅

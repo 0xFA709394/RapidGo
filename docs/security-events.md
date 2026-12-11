@@ -51,6 +51,26 @@ middleware.SecurityEventsWithOptions(sink, middleware.SecurityEventOptions{
 })
 ```
 
+## 指标
+
+HTTP 中间件可通过 `SecurityEventOptions.Metrics` 直接计数：
+
+```go
+router.Use(middleware.SecurityEventsWithOptions(sink, middleware.SecurityEventOptions{
+    Metrics: metrics.New(cfg.App.Name),
+}))
+```
+
+输出：
+
+```text
+app_security_events_total{protocol="http",reason="forbidden"} 3
+app_security_events_total{protocol="http",reason="rate_limited"} 1
+```
+
+gRPC 使用 `grpcx.WithSecurityMetrics(m)` 或 `NewUnarySecurityEventsWithMetrics`，
+标签为 `protocol="grpc"`。指标适合告警曲线，明细事件仍写入 Sink/审计库。
+
 ## 异步批量写入
 
 安全拒绝路径不应等待数据库/消息队列。`securityevents.Sink` 提供队列 + 批量 + 重试：

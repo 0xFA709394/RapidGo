@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func TestSecurityEvents(t *testing.T) {
@@ -65,5 +67,24 @@ func TestSecurityEventsCustomStatuses(t *testing.T) {
 	_ = resp.Body.Close()
 	if len(events) != 1 || events[0].Reason != "teapot" {
 		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestSecurityEventMetrics(t *testing.T) {
+	m := metrics.New("test")
+	r := httpx.NewRouter()
+	r.Use(middleware.SecurityEventsWithOptions(nil, middleware.SecurityEventOptions{Metrics: m}))
+	r.GET("/denied", func(c *httpx.Ctx) error { return errorsx.New(errorsx.CodeForbidden, "denied") })
+	ts := httptest.NewServer(r)
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/denied")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_security_events_total{protocol="http",reason="forbidden"} 1`) {
+		t.Fatalf("metrics missing:\n%s", rec.Body.String())
 	}
 }
