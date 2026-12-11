@@ -206,3 +206,32 @@ func TestRedisGoRedisDriver(t *testing.T) {
 		t.Fatal("timed out waiting for go-redis message")
 	}
 }
+
+func TestRedisBacklog(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	bus, err := NewRedisBus(rdb, RedisBusOptions{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = bus.Close() })
+	ctx := context.Background()
+	if err := bus.Publish(ctx, Message{Topic: "backlog", Value: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	if total, err := bus.Backlog(ctx, "backlog", ""); err != nil || total != 1 {
+		t.Fatalf("total = %d %v", total, err)
+	}
+	if err := rdb.XGroupCreateMkStream(ctx, "backlog", "g", "0").Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rdb.XReadGroup(ctx, &redisx.XReadGroupArgs{
+		Group: "g", Consumer: "c", Streams: []string{"backlog", ">"}, Count: 10,
+	}).Result(); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := bus.Backlog(ctx, "backlog", "g"); err != nil || pending != 1 {
+		t.Fatalf("pending = %d %v", pending, err)
+	}
+}

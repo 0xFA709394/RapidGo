@@ -195,6 +195,20 @@ func (b *RedisBus) removeSubscription(sub *redisSubscription) {
 	b.mu.Unlock()
 }
 
+// Backlog 返回指定 topic 的积压：有 group 时返回 pending 数，否则返回 stream 长度。
+func (b *RedisBus) Backlog(ctx context.Context, topic, group string) (int64, error) {
+	if b == nil || b.rdb == nil {
+		return 0, errors.New("mq: redis bus required")
+	}
+	if topic == "" {
+		return 0, errors.New("mq: topic required")
+	}
+	if group == "" {
+		return b.rdb.XLen(ctx, topic).Result()
+	}
+	return b.rdb.XPendingCount(ctx, topic, group).Result()
+}
+
 // Close 停止全部订阅并拒绝新请求。
 func (b *RedisBus) Close() error {
 	b.mu.Lock()

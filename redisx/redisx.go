@@ -1171,3 +1171,26 @@ func parseXMessages(value any) ([]XMessage, error) {
 	}
 	return messages, nil
 }
+
+// XLen 返回 Stream 长度。
+func (c *Client) XLen(ctx context.Context, stream string) *IntCmd {
+	return &IntCmd{cmd: c.do(ctx, "XLEN", stream)}
+}
+
+// XPendingCount 返回消费组 pending 消息数（XPENDING 摘要第一项）。
+func (c *Client) XPendingCount(ctx context.Context, stream, group string) *IntCmd {
+	return &IntCmd{cmd: c.pendingSummary(ctx, stream, group)}
+}
+
+func (c *Client) pendingSummary(ctx context.Context, stream, group string) *commandResult {
+	result := c.do(ctx, "XPENDING", stream, group)
+	value, err := result.result()
+	if err != nil {
+		return &commandResult{err: err}
+	}
+	items, ok := value.([]any)
+	if !ok || len(items) == 0 {
+		return &commandResult{err: fmt.Errorf("redisx: invalid xpending response")}
+	}
+	return &commandResult{value: items[0]}
+}

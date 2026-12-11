@@ -270,3 +270,17 @@ consumer := mq.NewConsumerWithConfig(bus, cfg.MQ, "order-worker", "orders", hand
 - 耗时只统计 handler 执行时间，不含 broker 拉取与重试退避；
 - 指标与 `/metrics` 共用内置 Prometheus 文本格式；
 - 消费失败明细仍需结合访问日志、安全事件/死信队列分析。
+
+## Redis Streams 积压
+
+`RedisBus.Backlog(ctx, topic, group)` 返回运维积压视图：
+
+```go
+pending, err := redisBus.Backlog(ctx, "orders", "order-worker") // 消费组 pending 数
+total, err := redisBus.Backlog(ctx, "orders", "")               // stream 长度
+```
+
+- 有 group 使用 `XPENDING` 摘要；
+- 无 group 使用 `XLEN`；
+- 适合接入定时任务/自定义指标，不替代 Redis 自身的监控；
+- 只反映 Redis Streams，Kafka 积压需通过 Kafka 管理 API 采集。
