@@ -410,6 +410,11 @@ nextPair, err := manager.Refresh(ctx, req.RefreshToken)
 
 Refresh 返回新的 Access 和 Refresh，旧 refresh 立即失效。Redis Lua 原子读取并删除，
 多个并发刷新只有一个能成功；复用、过期或撤销统一返回 `ErrInvalidRefreshToken`。
+
+Redis 存储会额外保留已消费 refresh 的短期标记：再次使用旧 token 返回
+`ErrRefreshTokenReuse`（同时匹配 `ErrInvalidRefreshToken`），并自动
+`RevokeAll` 该用户会话，降低 token 被盗后的持续利用风险。自定义 `RefreshStore`
+需自行实现等价的复用检测。
 角色与权限保存在主体记录中，轮换时自动延续；权限被修改时应撤销旧会话后重新登录。
 
 logout 或强制下线：

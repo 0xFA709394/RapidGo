@@ -13,6 +13,9 @@ import (
 // ErrInvalidRefreshToken 表示 refresh token 不存在、已使用、已撤销或已过期。
 var ErrInvalidRefreshToken = errors.New("auth: invalid refresh token")
 
+// ErrRefreshTokenReuse 表示已消费的 refresh token 被再次使用；会同时匹配 ErrInvalidRefreshToken。
+var ErrRefreshTokenReuse = fmt.Errorf("%w: reuse detected", ErrInvalidRefreshToken)
+
 // RefreshStore 持久化 refresh token 摘要与主体。Consume 必须原子实现一次性读取并删除。
 type RefreshStore interface {
 	Save(ctx context.Context, tokenHash string, principal Principal, ttl time.Duration) error
@@ -133,6 +136,9 @@ func (m *RefreshManager) Refresh(ctx context.Context, refreshToken string) (Toke
 	}
 	principal, err := m.store.Consume(ctx, HashToken(refreshToken))
 	if err != nil {
+		if errors.Is(err, ErrRefreshTokenReuse) && m.sessions != nil && principal.UserID != "" {
+			_ = m.sessions.RevokeAll(ctx, principal.UserID)
+		}
 		return TokenPair{}, err
 	}
 	return m.issue(ctx, principal)
@@ -177,31 +183,49 @@ func (s *RedisRefreshStore) Save(ctx context.Context, tokenHash string, principa
 
 const consumeRefreshScript = `
 local value = redis.call('GET', KEYS[1])
-if not value then return nil end
+if not value then
+  local used = redis.call('GET', KEYS[2])
+  if used then return {1, used} end
+  return {0}
+end
+local ttl = redis.call('PTTL', KEYS[1])
 redis.call('DEL', KEYS[1])
-return value
+if ttl > 0 then redis.call('PSETEX', KEYS[2], ttl, value) end
+return {0, value}
 `
 
 // Consume 通过 Lua 原子读取并删除，保证并发刷新只有一个请求成功。
 func (s *RedisRefreshStore) Consume(ctx context.Context, tokenHash string) (Principal, error) {
-	value, err := s.client.Eval(ctx, consumeRefreshScript, []string{s.prefix + tokenHash}).Result()
+	value, err := s.client.Eval(ctx, consumeRefreshScript,
+		[]string{s.prefix + tokenHash, s.prefix + "used:" + tokenHash}).Result()
 	if errors.Is(err, redisx.Nil) {
 		return Principal{}, ErrInvalidRefreshToken
 	}
 	if err != nil {
 		return Principal{}, fmt.Errorf("auth: consume refresh token: %w", err)
 	}
-	data, _ := value.(string)
+	parts, ok := value.([]any)
+	if !ok || len(parts) == 0 {
+		return Principal{}, ErrInvalidRefreshToken
+	}
+	reused, _ := parts[0].(int64)
+	if reused == 0 && len(parts) < 2 {
+		return Principal{}, ErrInvalidRefreshToken
+	}
+	data, _ := parts[1].(string)
 	var principal Principal
 	if err := json.Unmarshal([]byte(data), &principal); err != nil || principal.UserID == "" {
 		return Principal{}, ErrInvalidRefreshToken
+	}
+	if reused == 1 {
+		return principal, ErrRefreshTokenReuse
 	}
 	return principal, nil
 }
 
 // Revoke 删除 refresh token，重复撤销返回 nil。
 func (s *RedisRefreshStore) Revoke(ctx context.Context, tokenHash string) error {
-	if err := s.client.Del(ctx, s.prefix+tokenHash).Err(); err != nil {
+	if err := s.client.Del(ctx, s.prefix+tokenHash, s.prefix+"used:"+tokenHash).Err(); err != nil {
 		return fmt.Errorf("auth: revoke refresh token: %w", err)
 	}
 	return nil

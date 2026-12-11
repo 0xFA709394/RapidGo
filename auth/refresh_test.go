@@ -106,3 +106,19 @@ func TestRefreshTokenExpiry(t *testing.T) {
 		t.Fatalf("expired refresh error = %v", err)
 	}
 }
+
+func TestRefreshTokenReuseIsDetected(t *testing.T) {
+	manager, _ := newRefreshManager(t)
+	ctx := context.Background()
+	pair, err := manager.Issue(ctx, "user-42", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Refresh(ctx, pair.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Refresh(ctx, pair.RefreshToken); !errors.Is(err, auth.ErrRefreshTokenReuse) ||
+		!errors.Is(err, auth.ErrInvalidRefreshToken) {
+		t.Fatalf("reuse error = %v", err)
+	}
+}
