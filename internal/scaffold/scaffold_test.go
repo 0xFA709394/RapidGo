@@ -84,6 +84,11 @@ func TestCreateProject(t *testing.T) {
 		t.Fatalf("go version not rendered: %s", s)
 	}
 
+	mainSource, _ := os.ReadFile(filepath.Join(dir, "cmd/server/main.go"))
+	if !strings.Contains(string(mainSource), "SetBuildInfo") {
+		t.Fatalf("generated server should set build info: %s", mainSource)
+	}
+
 	// config.yaml 渲染了项目名
 	cfg, _ := os.ReadFile(filepath.Join(dir, "configs/config.yaml"))
 	if !strings.Contains(string(cfg), "name: myapp") {

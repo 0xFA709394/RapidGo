@@ -43,6 +43,7 @@ app_build_info{commit="abc123",go_version="go1.27.4",version="0.2.0"} 1
 ```
 
 用于确认线上运行版本、对比发布记录、在 Grafana 中按版本过滤。
+脚手架生成的 `cmd/server/main.go` 已默认调用。
 
 ## 健康探针
 
