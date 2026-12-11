@@ -26,42 +26,43 @@ type Metrics struct {
 	namespace string
 	started   time.Time
 
-	HTTPRequests       *CounterVec
-	HTTPDuration       *HistogramVec
-	HTTPInflight       *Gauge
-	GRPCRequests       *CounterVec
-	GRPCDuration       *HistogramVec
-	GRPCActiveStreams  *Gauge
-	GRPCActiveUnary    *Gauge
-	WSConns            *Gauge
-	SecurityEvents     *CounterVec
-	MQMessages         *CounterVec
-	MQDuration         *HistogramVec
-	MQQueueDepth       *GaugeVec
-	HTTPClientRequests *CounterVec
-	HTTPClientDuration *HistogramVec
-	ArchiveRuns        *CounterVec
-	ArchiveRecords     *CounterVec
-	ArchiveLastSuccess *GaugeVec
-	ArchiveObjects     *CounterVec
-	HTTPClientConns    *CounterVec
-	HTTPClientPhases   *HistogramVec
-	MQKafkaBacklog     *GaugeVec
-	DBOpen             *Gauge
-	DBInUse            *Gauge
-	DBIdle             *Gauge
-	DBWaitCount        *Counter
-	DBWaitDuration     *Counter
-	RedisPoolOpen      *Gauge
-	RedisPoolIdle      *Gauge
-	RedisPoolInUse     *Gauge
-	RedisWaitCount     *Counter
-	RedisWaitDuration  *Counter
-	RedisCommands      *CounterVec
-	RedisDuration      *HistogramVec
-	OutboxEvents       *GaugeVec
-	OutboxPublish      *CounterVec
-	OutboxPublishTime  *HistogramVec
+	HTTPRequests         *CounterVec
+	HTTPDuration         *HistogramVec
+	HTTPInflight         *Gauge
+	GRPCRequests         *CounterVec
+	GRPCDuration         *HistogramVec
+	GRPCActiveStreams    *Gauge
+	GRPCActiveUnary      *Gauge
+	WSConns              *Gauge
+	SecurityEvents       *CounterVec
+	MQMessages           *CounterVec
+	MQDuration           *HistogramVec
+	MQQueueDepth         *GaugeVec
+	HTTPClientRequests   *CounterVec
+	HTTPClientDuration   *HistogramVec
+	ArchiveRuns          *CounterVec
+	ArchiveRecords       *CounterVec
+	ArchiveLastSuccess   *GaugeVec
+	ArchiveObjects       *CounterVec
+	HTTPClientConns      *CounterVec
+	HTTPClientPhases     *HistogramVec
+	MQKafkaBacklog       *GaugeVec
+	DBOpen               *Gauge
+	DBInUse              *Gauge
+	DBIdle               *Gauge
+	DBWaitCount          *Counter
+	DBWaitDuration       *Counter
+	RedisPoolOpen        *Gauge
+	RedisPoolIdle        *Gauge
+	RedisPoolInUse       *Gauge
+	RedisWaitCount       *Counter
+	RedisWaitDuration    *Counter
+	RedisCommands        *CounterVec
+	RedisDuration        *HistogramVec
+	OutboxEvents         *GaugeVec
+	OutboxPublish        *CounterVec
+	OutboxPublishTime    *HistogramVec
+	OutboxLeaseConflicts *Counter
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -125,6 +126,7 @@ func New(namespace string) *Metrics {
 	m.OutboxEvents = NewGaugeVec(namespace+"_outbox_events", "Current outbox events by state.", "state")
 	m.OutboxPublish = NewCounterVec(namespace+"_outbox_publish_total", "Outbox publish attempts by result.", "result")
 	m.OutboxPublishTime = NewHistogramVec(namespace+"_outbox_publish_duration_seconds", "Outbox publish latency.", DefBuckets)
+	m.OutboxLeaseConflicts = NewCounter(namespace+"_outbox_lease_conflicts_total", "Outbox claim conflicts due to concurrent relays.")
 	return m
 }
 
@@ -241,6 +243,13 @@ func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
 	}
 	if m.OutboxPublishTime != nil {
 		m.OutboxPublishTime.WithLabelValues().Observe(d.Seconds())
+	}
+}
+
+// RecordOutboxLeaseConflict 记录一次被其他实例抢先领取的事件。
+func (m *Metrics) RecordOutboxLeaseConflict() {
+	if m != nil && m.OutboxLeaseConflicts != nil {
+		m.OutboxLeaseConflicts.Inc()
 	}
 }
 
@@ -413,6 +422,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.OutboxEvents.write(buf)
 	m.OutboxPublish.write(buf)
 	m.OutboxPublishTime.write(buf)
+	m.OutboxLeaseConflicts.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

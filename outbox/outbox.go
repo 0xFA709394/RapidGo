@@ -321,6 +321,7 @@ func (r *Relay) claim(ctx context.Context, e *Event, now time.Time) (bool, error
 		return false, fmt.Errorf("outbox: claim event %d: %w", e.ID, res.Error)
 	}
 	if res.RowsAffected != 1 {
+		r.metrics.RecordOutboxLeaseConflict()
 		return false, nil
 	}
 	e.LeaseToken = token

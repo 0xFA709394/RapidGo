@@ -107,7 +107,11 @@ app_outbox_events{state="leased"} 0
 app_outbox_publish_total{result="ok"} 900
 app_outbox_publish_total{result="error"} 2
 app_outbox_publish_duration_seconds_count 902
+app_outbox_lease_conflicts_total 0
 ```
+
+`lease_conflicts` 表示多实例并发领取同一事件时的冲突，通常应接近 0；
+持续升高可结合轮询间隔、批量大小和实例数评估竞争程度。
 
 ## 监控与人工恢复
 
