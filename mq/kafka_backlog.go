@@ -89,6 +89,10 @@ func (b *KafkaBus) Backlog(ctx context.Context, topic, group string) (int64, err
 	return lag, nil
 }
 
+func kafkaBacklogExceeded(lag, max int64) bool {
+	return max >= 0 && lag > max
+}
+
 func kafkaLag(latest, committed, earliest int64) int64 {
 	if latest < 0 {
 		return 0

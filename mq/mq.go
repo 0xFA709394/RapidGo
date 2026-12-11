@@ -254,14 +254,22 @@ func (b *MemoryBus) updateQueueDepthLocked(topic string) {
 
 // ---- kafka 实现 ----
 
+// KafkaBacklogLimit 配置 Kafka 健康检查的 backlog 上限。
+type KafkaBacklogLimit struct {
+	Topic string
+	Group string
+	Max   int64
+}
+
 // KafkaBus Kafka 总线。按 topic 复用底层 writer（连接复用 + 内部批量），
 // 应用停机时应调用 Close 释放全部生产者连接。
 type KafkaBus struct {
-	brokers   []string
-	log       *slog.Logger
-	transport *kafka.Transport
-	dialer    *kafka.Dialer
-	metrics   *metrics.Metrics
+	brokers      []string
+	log          *slog.Logger
+	transport    *kafka.Transport
+	dialer       *kafka.Dialer
+	metrics      *metrics.Metrics
+	backlogLimit *KafkaBacklogLimit
 
 	mu      sync.Mutex
 	writers map[string]*kafka.Writer
@@ -374,6 +382,22 @@ func (b *KafkaBus) Publish(ctx context.Context, msg Message) error {
 		kmsg.Headers = append(kmsg.Headers, kafka.Header{Key: k, Value: []byte(v)})
 	}
 	return w.WriteMessages(ctx, kmsg)
+}
+
+// WithMetrics 绑定 Kafka 指标。
+func (b *KafkaBus) WithMetrics(m *metrics.Metrics) *KafkaBus {
+	b.metrics = m
+	return b
+}
+
+// WithBacklogLimit 设置健康检查的 Kafka backlog 上限；Max<0 表示不检查。
+func (b *KafkaBus) WithBacklogLimit(topic, group string, max int64) *KafkaBus {
+	if max < 0 {
+		b.backlogLimit = nil
+		return b
+	}
+	b.backlogLimit = &KafkaBacklogLimit{Topic: topic, Group: group, Max: max}
+	return b
 }
 
 // Close 关闭全部共享 writer（App 停机时调用；mq.NewBusBusComponent 会托管）。

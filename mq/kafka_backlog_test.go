@@ -51,3 +51,28 @@ func TestKafkaBacklogMetric(t *testing.T) {
 		t.Fatalf("backlog metric missing:\n%s", body)
 	}
 }
+
+func TestKafkaBacklogExceeded(t *testing.T) {
+	if kafkaBacklogExceeded(11, 10) != true || kafkaBacklogExceeded(10, 10) != false || kafkaBacklogExceeded(0, -1) != false {
+		t.Fatal("unexpected backlog threshold result")
+	}
+}
+
+func TestKafkaBacklogLimitConfig(t *testing.T) {
+	bus, err := NewKafkaBus([]string{"127.0.0.1:1"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := metrics.New("test")
+	if bus.WithMetrics(m) != bus || bus.metrics != m {
+		t.Fatal("WithMetrics did not bind metrics")
+	}
+	bus.WithBacklogLimit("orders", "workers", 100)
+	if bus.backlogLimit == nil || bus.backlogLimit.Topic != "orders" || bus.backlogLimit.Group != "workers" || bus.backlogLimit.Max != 100 {
+		t.Fatalf("limit = %+v", bus.backlogLimit)
+	}
+	bus.WithBacklogLimit("orders", "workers", -1)
+	if bus.backlogLimit != nil {
+		t.Fatal("negative max should disable backlog limit")
+	}
+}

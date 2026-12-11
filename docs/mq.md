@@ -338,3 +338,12 @@ kafkaBus.WithMetrics(metrics.New(cfg.App.Name))
 app_mq_kafka_backlog{group="order-worker",topic="orders"} 120
 app_mq_kafka_backlog{group="",topic="orders"} 5000
 ```
+
+健康检查可设置积压上限：
+
+```go
+kafkaBus.WithBacklogLimit("orders", "order-worker", 1000)
+```
+
+`HealthCheck` 在 metadata 探活后查询 backlog；超过上限时 readiness 失败。`Max<0`
+表示不检查。低频健康检查会额外访问 broker，按需开启。

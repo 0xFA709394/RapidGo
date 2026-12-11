@@ -45,5 +45,14 @@ func (b *KafkaBus) HealthCheck(ctx context.Context) error {
 	if _, err := client.Metadata(checkCtx, &kafka.MetadataRequest{}); err != nil {
 		return fmt.Errorf("mq: kafka metadata: %w", err)
 	}
+	if limit := b.backlogLimit; limit != nil {
+		lag, err := b.Backlog(checkCtx, limit.Topic, limit.Group)
+		if err != nil {
+			return fmt.Errorf("mq: kafka backlog: %w", err)
+		}
+		if kafkaBacklogExceeded(lag, limit.Max) {
+			return fmt.Errorf("mq: kafka backlog %d exceeds limit %d for %s/%s", lag, limit.Max, limit.Topic, limit.Group)
+		}
+	}
 	return nil
 }
