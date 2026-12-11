@@ -43,7 +43,8 @@ cmd.Flags().Uint64Var(&count, "count", 1, "次数")
 - 不包含 Cobra 的自动补全、Man 页、shell completion、Viper 配置绑定；
 - 帮助输出为简洁文本；
 - 复杂 CLI 仍可在业务项目中使用 Cobra；框架脚手架只依赖标准库与内部命令框架；
-- `rapidgo new` 生成的 `configs/config.yaml` 会通过框架 `config.Load` 校验；
+- `rapidgo new` 生成的 `configs/config.yaml` 会通过框架 `config.Load` 校验，
+  并在注入 JWT 密钥后通过 `doctor` 的 error 级检查；
 - `rapidgo doctor --config configs/config.yaml` 检查生产风险（HTTP/gRPC/Redis/Kafka TLS、JWT、CORS、DB、MQ、限制）；
 - CI 中会执行 `go mod tidy` + `go build ./...` 验证生成工程可编译（`-short` 可跳过）；
 - CI 还会启动生成的服务并轮询 `/healthz`，验证默认配置可运行；
