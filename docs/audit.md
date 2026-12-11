@@ -138,6 +138,26 @@ for {
 - 可由 cronx 定时执行，建议在低峰期运行；
 - 审计保留周期应满足合规要求，清理前做好归档/备份。
 
+## 自动维护任务
+
+```go
+maintenance, err := audit.NewMaintenance(audit.MaintenanceOptions{
+    Store:     store,
+    Target:    objects,
+    Prefix:    "audit/",
+    Retention: 90 * 24 * time.Hour,
+    Interval:  24 * time.Hour,
+    BatchSize: 1000,
+})
+if err != nil { return err }
+app.Register(maintenance) // Start 立即执行一次，之后按 Interval 运行
+```
+
+- 每次按 `Retention` 计算 cutoff，调用 `Archive`；
+- 归档写入失败会记录 ERROR 并保留源记录，下一轮重试；
+- `Run(ctx)` 可手动触发；
+- 适合审计合规保留 + 对象存储归档的常规运维。
+
 ## 归档到对象存储
 
 `GormStore.Archive` 将过期记录写成 NDJSON 对象后再分批删除：
