@@ -98,6 +98,14 @@ for {
 
 `PurgeBefore` 按时间分批删除，`limit<=0` 默认 1000、最大 10000，可接入 cron。
 
+需要归档时使用：
+
+```go
+archived, err := store.Archive(ctx, objects, "security-events/", cutoff, 1000)
+```
+
+每批写 NDJSON + `.sha256` sidecar，全部成功后才删除源记录，语义与审计归档一致。
+
 ## 异步批量写入
 
 安全拒绝路径不应等待数据库/消息队列。`securityevents.Sink` 提供队列 + 批量 + 重试：

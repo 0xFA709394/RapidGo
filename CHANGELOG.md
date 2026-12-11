@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **安全事件归档**：`securityevents.GormStore.Archive` 将过期事件写成带
+  `.sha256` 的 NDJSON 后分批删除。
 - **安全事件保留清理**：`securityevents.GormStore.PurgeBefore` 分批删除过期事件。
 - **安全事件 GORM 存储**：新增 `securityevents.GormStore` 与
   `rapidgo_security_events` 表，可直接接入异步 Sink。

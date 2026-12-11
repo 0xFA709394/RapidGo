@@ -1,14 +1,20 @@
 package securityevents
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/storage"
 )
 
 // Record 是持久化的安全事件，不包含请求体或敏感 Header。
@@ -76,6 +82,74 @@ func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int
 		return 0, fmt.Errorf("securityevents: purge expired records: %w", result.Error)
 	}
 	return result.RowsAffected, nil
+}
+
+// Archive 将 created_at 早于 cutoff 的安全事件以 NDJSON 归档到 target 后分批删除。
+// 先写数据与 .sha256 sidecar，成功后才删除源记录。
+func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix string, cutoff time.Time, batchSize int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("securityevents: gorm store required")
+	}
+	if target == nil {
+		return 0, errors.New("securityevents: archive target required")
+	}
+	if cutoff.IsZero() {
+		return 0, errors.New("securityevents: cutoff required")
+	}
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	if batchSize > 10000 {
+		batchSize = 10000
+	}
+	if prefix == "" {
+		prefix = "security-events/"
+	}
+	if !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	var total int64
+	var afterID uint64
+	for {
+		var records []Record
+		query := s.db.WithContext(ctx).Where("created_at < ?", cutoff.UTC()).Order("id ASC").Limit(batchSize)
+		if afterID > 0 {
+			query = query.Where("id > ?", afterID)
+		}
+		if err := query.Find(&records).Error; err != nil {
+			return total, fmt.Errorf("securityevents: select archive batch: %w", err)
+		}
+		if len(records) == 0 {
+			return total, nil
+		}
+		var body bytes.Buffer
+		ids := make([]uint64, 0, len(records))
+		for _, record := range records {
+			data, err := json.Marshal(record)
+			if err != nil {
+				return total, fmt.Errorf("securityevents: encode archive record: %w", err)
+			}
+			body.Write(data)
+			body.WriteByte('\n')
+			ids = append(ids, record.ID)
+		}
+		name := fmt.Sprintf("%s%s-%d-%d.ndjson", prefix,
+			time.Now().UTC().Format("20060102T150405.000000000"), ids[0], ids[len(ids)-1])
+		if _, err := target.Put(ctx, name, bytes.NewReader(body.Bytes()), int64(body.Len())); err != nil {
+			return total, fmt.Errorf("securityevents: archive batch: %w", err)
+		}
+		digest := sha256.Sum256(body.Bytes())
+		checksum := []byte(hex.EncodeToString(digest[:]) + "\n")
+		if _, err := target.Put(ctx, name+".sha256", bytes.NewReader(checksum), int64(len(checksum))); err != nil {
+			return total, fmt.Errorf("securityevents: archive checksum: %w", err)
+		}
+		result := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&Record{})
+		if result.Error != nil {
+			return total, fmt.Errorf("securityevents: delete archived batch: %w", result.Error)
+		}
+		total += result.RowsAffected
+		afterID = ids[len(ids)-1]
+	}
 }
 
 // Write 批量写入安全事件。

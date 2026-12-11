@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/storage"
 )
 
 func TestGormStore(t *testing.T) {
@@ -79,5 +80,48 @@ func TestGormStorePurgeBefore(t *testing.T) {
 	}
 	if _, err := store.PurgeBefore(context.Background(), time.Time{}, 10); err == nil {
 		t.Fatal("zero cutoff should fail")
+	}
+}
+
+func TestGormStoreArchive(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for i := 0; i < 3; i++ {
+		if err := db.Create(&Record{CreatedAt: now.Add(-48 * time.Hour), Reason: "forbidden", Status: 403}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&Record{CreatedAt: now.Add(-time.Hour), Reason: "forbidden", Status: 403}).Error; err != nil {
+		t.Fatal(err)
+	}
+	target, err := storage.NewLocal(storage.LocalOptions{Root: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := store.Archive(context.Background(), target, "security-events/", now.Add(-24*time.Hour), 2)
+	if err != nil || archived != 3 {
+		t.Fatalf("archive = %d %v", archived, err)
+	}
+	objects, err := target.List(context.Background(), storage.ListOptions{Prefix: "security-events/"})
+	if err != nil || len(objects) != 4 {
+		t.Fatalf("objects = %+v %v", objects, err)
+	}
+	var remaining int64
+	if err := db.Model(&Record{}).Count(&remaining).Error; err != nil || remaining != 1 {
+		t.Fatalf("remaining = %d %v", remaining, err)
+	}
+	archived, err = store.Archive(context.Background(), target, "security-events/", now.Add(-24*time.Hour), 2)
+	if err != nil || archived != 0 {
+		t.Fatalf("second archive = %d %v", archived, err)
 	}
 }
