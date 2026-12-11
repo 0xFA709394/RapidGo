@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **密码学组件内化**：内置 bcrypt/Blowfish 与 RFC 5869 HKDF，`auth` 与 `webpush`
+  切换至 `internal/...`，移除 `golang.org/x/crypto` 直接依赖（保留 BSD 许可证）。
 - **Redis 客户端内化**：内置 RESP2 `redisx` 覆盖 KV、PTTL、EVAL、SCAN、ZSet、
   WATCH/MULTI/EXEC、Pipeline 与 Streams；`cache`、`auth`、`mq`、`quota`、`signature`、
   `captcha`、`oauth2`、`idempotency`、`featureflag`、`im`、`uploads`、HTTP 限流全部切换，

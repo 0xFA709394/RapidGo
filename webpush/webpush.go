@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/hkdf"
+	"github.com/rapidgo/rapidgo/internal/hkdf"
 )
 
 var (

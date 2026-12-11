@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"golang.org/x/crypto/bcrypt"
+	"github.com/rapidgo/rapidgo/internal/bcrypt"
 )
 
 var (

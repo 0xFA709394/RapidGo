@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/hkdf"
+	"github.com/rapidgo/rapidgo/internal/hkdf"
 )
 
 func testSubscription(t *testing.T) (Subscription, *ecdh.PrivateKey, []byte) {

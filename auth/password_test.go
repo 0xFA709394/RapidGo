@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/crypto/bcrypt"
+	"github.com/rapidgo/rapidgo/internal/bcrypt"
 
 	"github.com/rapidgo/rapidgo/auth"
 )
