@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **MQ 消息大小上限**：新增 `mq.max_message_bytes`（默认 1 MiB），`mq.NewBus`
+  在发布前统一校验并返回 `ErrMessageTooLarge`。
 - **Redis 空闲连接健康检查**：新增 `redis.idle_check_interval`（默认 30s），
   复用空闲连接前 PING，失败自动重新拨号，避免 Redis 重启/网络空闲后的陈旧连接。
 - **通知渠道 SSRF 防护**：Slack/Telegram/Discord/企业微信/钉钉发送器新增

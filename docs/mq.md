@@ -185,3 +185,20 @@ app.Register(mq.NewBusComponent(bus))
 - `Close` 取消订阅并等待活跃 handler 退出；handler 应尊重 `ctx`；
 - Redis 需 6.2+（`XAUTOCLAIM`），并妥善配置持久化/内存上限；
 - `NewRedisBus` 使用调用方提供的 Redis 客户端，不会关闭该客户端。
+
+
+## 消息大小上限
+
+`mq.max_message_bytes` 通过 `mq.NewBus` 统一限制发布消息大小（默认 1 MiB）：
+
+```yaml
+mq:
+  driver: kafka
+  brokers: ["127.0.0.1:9092"]
+  max_message_bytes: 1048576
+```
+
+- 超限返回 `mq.ErrMessageTooLarge`，不会写入 broker；
+- 大小按 topic、key、value 和 headers 字节数合计；
+- `0` 表示不限制；直接调用 `NewMemoryBus`/`NewKafkaBus`/`NewRedisBus` 不套用该限制；
+- Kafka 自身的 `max.request.size`/broker 限制仍需配置，二者应保持兼容。

@@ -151,6 +151,9 @@ func (c *Config) Validate(strict bool) error {
 	if c.MQ.Driver == "kafka" && len(c.MQ.Brokers) == 0 {
 		add("mq.driver=kafka 时 mq.brokers 不能为空")
 	}
+	if c.MQ.MaxMessageBytes < 0 {
+		add("mq.max_message_bytes 不能为负数")
+	}
 
 	if c.IM.Enabled {
 		switch c.IM.AuthMode {
@@ -288,8 +291,9 @@ type JWT struct {
 }
 
 type MQ struct {
-	Driver  string   `yaml:"driver"` // memory|kafka
-	Brokers []string `yaml:"brokers"`
+	Driver          string   `yaml:"driver"` // memory|kafka
+	Brokers         []string `yaml:"brokers"`
+	MaxMessageBytes int64    `yaml:"max_message_bytes"` // 单条消息上限，默认 1 MiB；0=不限制
 }
 
 type IM struct {
@@ -344,7 +348,7 @@ func Default() *Config {
 			DialTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleCheckInterval: 30 * time.Second},
 		Cron:  Cron{Enabled: false},
 		JWT:   JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
-		MQ:    MQ{Driver: "memory"},
+		MQ:    MQ{Driver: "memory", MaxMessageBytes: 1 << 20},
 		IM:    IM{Enabled: false, Path: "/im/ws", History: true, MaxHistoryPerRoom: 200, AuthMode: "query", MsgRate: 10},
 		Trace: Trace{SampleRatio: 1.0, Insecure: true},
 	}

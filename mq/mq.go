@@ -49,14 +49,63 @@ type Bus interface {
 
 // NewBus 按配置创建总线。
 func NewBus(cfg config.MQ, log *slog.Logger) (Bus, error) {
+	var bus Bus
+	var err error
 	switch cfg.Driver {
 	case "", "memory":
-		return NewMemoryBus(log), nil
+		bus = NewMemoryBus(log)
 	case "kafka":
-		return NewKafkaBus(cfg.Brokers, log)
+		bus, err = NewKafkaBus(cfg.Brokers, log)
 	default:
 		return nil, fmt.Errorf("mq: unsupported driver %q (memory|kafka)", cfg.Driver)
 	}
+	if err != nil {
+		return nil, err
+	}
+	if cfg.MaxMessageBytes > 0 {
+		return &limitedBus{Bus: bus, max: cfg.MaxMessageBytes}, nil
+	}
+	return bus, nil
+}
+
+// ErrMessageTooLarge 表示消息超过配置的单条上限。
+var ErrMessageTooLarge = errors.New("mq: message too large")
+
+type limitedBus struct {
+	Bus
+	max int64
+}
+
+func (b *limitedBus) Publish(ctx context.Context, msg Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if messageSize(msg) > b.max {
+		return fmt.Errorf("%w: limit=%d", ErrMessageTooLarge, b.max)
+	}
+	return b.Bus.Publish(ctx, msg)
+}
+
+func (b *limitedBus) Close() error {
+	if closer, ok := b.Bus.(closer); ok {
+		return closer.Close()
+	}
+	return nil
+}
+
+func (b *limitedBus) HealthCheck(ctx context.Context) error {
+	if checker, ok := b.Bus.(healthChecker); ok {
+		return checker.HealthCheck(ctx)
+	}
+	return nil
+}
+
+func messageSize(msg Message) int64 {
+	size := int64(len(msg.Topic) + len(msg.Key) + len(msg.Value))
+	for key, value := range msg.Headers {
+		size += int64(len(key) + len(value))
+	}
+	return size
 }
 
 // ---- memory 实现 ----

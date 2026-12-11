@@ -153,3 +153,9 @@ func TestRedisPoolDefaults(t *testing.T) {
 		t.Fatalf("redis defaults = %+v", cfg.Redis)
 	}
 }
+
+func TestMQMessageLimitDefault(t *testing.T) {
+	if cfg := Default(); cfg.MQ.MaxMessageBytes != 1<<20 {
+		t.Fatalf("mq max message bytes = %d", cfg.MQ.MaxMessageBytes)
+	}
+}

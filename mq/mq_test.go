@@ -2,6 +2,8 @@ package mq_test
 
 import (
 	"context"
+	"errors"
+	"github.com/rapidgo/rapidgo/config"
 	"sync"
 	"testing"
 	"time"
@@ -138,4 +140,18 @@ func TestConsumerComponentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel()
+}
+
+func TestNewBusMessageSizeLimit(t *testing.T) {
+	bus, err := mq.NewBus(config.MQ{Driver: "memory", MaxMessageBytes: 10}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mq.NewBusComponent(bus).Stop(context.Background()) })
+	if err := bus.Publish(context.Background(), mq.Message{Topic: "t", Value: []byte("1234567890")}); !errors.Is(err, mq.ErrMessageTooLarge) {
+		t.Fatalf("oversized publish = %v", err)
+	}
+	if err := bus.Publish(context.Background(), mq.Message{Topic: "t", Value: []byte("123456789")}); err != nil {
+		t.Fatalf("allowed publish = %v", err)
+	}
 }

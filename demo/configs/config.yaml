@@ -74,6 +74,7 @@ jwt:
 
 mq:
   driver: memory
+  max_message_bytes: 1048576 # 单条消息上限；0=不限制
   # brokers:
   #   - "127.0.0.1:9092"
 

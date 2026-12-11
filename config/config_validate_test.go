@@ -158,3 +158,11 @@ func TestValidateRedisPoolTimeouts(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateMQMessageLimit(t *testing.T) {
+	cfg := devConfig()
+	cfg.MQ.MaxMessageBytes = -1
+	if err := cfg.Validate(false); err == nil || !strings.Contains(err.Error(), "max_message_bytes") {
+		t.Fatalf("negative mq message limit error = %v", err)
+	}
+}
