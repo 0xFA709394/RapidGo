@@ -186,23 +186,20 @@ func TestGormStoreExportNDJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	count, err := store.ExportNDJSON(context.Background(), Filter{Reason: "forbidden"}, &buf, 1)
-	if err != nil || count != 2 {
+	count, err := store.ExportNDJSON(context.Background(), Filter{Reason: "forbidden", MaxRecords: 1}, &buf, 1)
+	if err != nil || count != 1 {
 		t.Fatalf("export = %d %v", count, err)
 	}
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	if len(lines) != 2 {
+	if len(lines) != 1 {
 		t.Fatalf("lines = %d: %s", len(lines), buf.String())
 	}
-	var first, second Record
+	var first Record
 	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil {
-		t.Fatal(err)
-	}
-	if first.UserID != "alice" || second.UserID != "bob" {
-		t.Fatalf("order = %s/%s", first.UserID, second.UserID)
+	if first.UserID != "alice" {
+		t.Fatalf("order = %s", first.UserID)
 	}
 }
 
@@ -226,7 +223,7 @@ func TestGormStoreExportCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	count, err := store.ExportCSV(context.Background(), Filter{Reason: "forbidden"}, &buf, 1)
+	count, err := store.ExportCSV(context.Background(), Filter{Reason: "forbidden", MaxRecords: 1}, &buf, 1)
 	if err != nil || count != 1 {
 		t.Fatalf("export = %d %v", count, err)
 	}

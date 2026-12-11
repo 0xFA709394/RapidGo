@@ -99,6 +99,8 @@ type Filter struct {
 	Until      *time.Time
 	Offset     int
 	Limit      int
+	// MaxRecords 限制导出条数（0=不限制），仅 ExportNDJSON/ExportCSV 使用。
+	MaxRecords int
 }
 
 // List 查询安全事件（按 ID 倒序）并返回总数。
@@ -143,6 +145,10 @@ func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer
 	if batchSize > 10000 {
 		batchSize = 10000
 	}
+	maxRecords := filter.MaxRecords
+	if maxRecords < 0 {
+		maxRecords = 0
+	}
 	var total int64
 	var afterID uint64
 	encoder := json.NewEncoder(w)
@@ -150,7 +156,17 @@ func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
-		query := s.filtered(ctx, filter).Order("id ASC").Limit(batchSize)
+		limit := batchSize
+		if maxRecords > 0 {
+			remaining := maxRecords - int(total)
+			if remaining <= 0 {
+				return total, nil
+			}
+			if remaining < limit {
+				limit = remaining
+			}
+		}
+		query := s.filtered(ctx, filter).Order("id ASC").Limit(limit)
 		if afterID > 0 {
 			query = query.Where("id > ?", afterID)
 		}
@@ -190,13 +206,27 @@ func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, b
 		"method", "path", "status", "client_ip", "request_id"}); err != nil {
 		return 0, err
 	}
+	maxRecords := filter.MaxRecords
+	if maxRecords < 0 {
+		maxRecords = 0
+	}
 	var total int64
 	var afterID uint64
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
-		query := s.filtered(ctx, filter).Order("id ASC").Limit(batchSize)
+		limit := batchSize
+		if maxRecords > 0 {
+			remaining := maxRecords - int(total)
+			if remaining <= 0 {
+				return total, nil
+			}
+			if remaining < limit {
+				limit = remaining
+			}
+		}
+		query := s.filtered(ctx, filter).Order("id ASC").Limit(limit)
 		if afterID > 0 {
 			query = query.Where("id > ?", afterID)
 		}

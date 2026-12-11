@@ -112,6 +112,7 @@ count, err := store.ExportNDJSON(ctx, securityevents.Filter{Reason: "forbidden"}
 ```
 
 导出按 ID 升序分批，返回导出条数；写入失败返回错误。
+`Filter.MaxRecords` 可限制导出条数（0=不限制），适合给人工导出设置上限。
 
 CSV 导出：
 
