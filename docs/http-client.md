@@ -120,11 +120,14 @@ app_http_client_requests_total{client="payment",method="POST",status="503"} 2
 app_http_client_duration_seconds_count{client="payment",method="POST"} 44
 app_http_client_connections_total{client="payment",state="new"} 2
 app_http_client_connections_total{client="payment",state="reused"} 40
+app_http_client_phase_duration_seconds_count{client="payment",phase="connect"} 2
+app_http_client_phase_duration_seconds_count{client="payment",phase="tls"} 2
 ```
 
 - `Name` 为空时使用 baseURL host；
 - 每次实际尝试记录一次，重试会产生多条；
 - 网络错误状态记为 `error`；
+- `phase` 指标覆盖 `dns`、`connect`、`tls` 三段耗时；
 - 指标适合下游延迟/错误率告警，不建议把完整 URL 作为标签。
 
 ## JSON 请求与响应

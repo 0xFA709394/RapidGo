@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **下游连接阶段指标**：新增 `http_client_phase_duration_seconds{client,phase}`，
+  覆盖 DNS/Connect/TLS 握手耗时。
 - **Kafka TLS/SASL**：新增 `mq.kafka.tls` 与 `mq.kafka.sasl`（当前 PLAIN），
   统一作用于 writer/reader/metadata 健康检查。
 - **Redis TLS/mTLS**：`redis.tls` 支持 CA、客户端证书、ServerName、最低 TLS 1.2/1.3，

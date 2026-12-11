@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,5 +70,34 @@ func TestClientConnectionReuseMetrics(t *testing.T) {
 	}
 	if !strings.Contains(body, `test_http_client_connections_total{client="downstream",state="reused"} 1`) {
 		t.Fatalf("reused connection metric missing:\n%s", body)
+	}
+}
+
+func TestClientPhaseMetrics(t *testing.T) {
+	m := metrics.New("test")
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c, err := client.New(srv.URL, client.Options{
+		Name:        "downstream",
+		Metrics:     m,
+		TLSConfig:   &tls.Config{InsecureSkipVerify: true},
+		MaxAttempts: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]bool
+	if err := c.Get(context.Background(), "/", &result); err != nil || !result["ok"] {
+		t.Fatalf("get = %+v %v", result, err)
+	}
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, phase := range []string{"connect", "tls"} {
+		if !strings.Contains(body, `test_http_client_phase_duration_seconds_count{client="downstream",phase="`+phase+`"} 1`) {
+			t.Fatalf("phase %s metric missing:\n%s", phase, body)
+		}
 	}
 }

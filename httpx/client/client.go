@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -405,13 +406,65 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		}
 		req.Header = headers.Clone()
 		if c.metrics != nil {
-			trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
-				state := "new"
-				if info.Reused {
-					state = "reused"
+			var phaseMu sync.Mutex
+			var dnsStart, connectStart, tlsStart time.Time
+			elapsed := func(start time.Time) time.Duration {
+				if start.IsZero() {
+					return 0
 				}
-				c.metrics.RecordHTTPClientConnection(c.name, state)
-			}}
+				return time.Since(start)
+			}
+			trace := &httptrace.ClientTrace{
+				GotConn: func(info httptrace.GotConnInfo) {
+					state := "new"
+					if info.Reused {
+						state = "reused"
+					}
+					c.metrics.RecordHTTPClientConnection(c.name, state)
+				},
+				DNSStart: func(httptrace.DNSStartInfo) {
+					phaseMu.Lock()
+					dnsStart = time.Now()
+					phaseMu.Unlock()
+				},
+				DNSDone: func(httptrace.DNSDoneInfo) {
+					phaseMu.Lock()
+					start := dnsStart
+					dnsStart = time.Time{}
+					phaseMu.Unlock()
+					if d := elapsed(start); d > 0 {
+						c.metrics.RecordHTTPClientPhase(c.name, "dns", d)
+					}
+				},
+				ConnectStart: func(string, string) {
+					phaseMu.Lock()
+					connectStart = time.Now()
+					phaseMu.Unlock()
+				},
+				ConnectDone: func(string, string, error) {
+					phaseMu.Lock()
+					start := connectStart
+					connectStart = time.Time{}
+					phaseMu.Unlock()
+					if d := elapsed(start); d > 0 {
+						c.metrics.RecordHTTPClientPhase(c.name, "connect", d)
+					}
+				},
+				TLSHandshakeStart: func() {
+					phaseMu.Lock()
+					tlsStart = time.Now()
+					phaseMu.Unlock()
+				},
+				TLSHandshakeDone: func(tls.ConnectionState, error) {
+					phaseMu.Lock()
+					start := tlsStart
+					tlsStart = time.Time{}
+					phaseMu.Unlock()
+					if d := elapsed(start); d > 0 {
+						c.metrics.RecordHTTPClientPhase(c.name, "tls", d)
+					}
+				},
+			}
 			req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 		}
 		response, err := c.httpClient.Do(req)

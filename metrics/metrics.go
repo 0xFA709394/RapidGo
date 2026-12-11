@@ -41,6 +41,7 @@ type Metrics struct {
 	ArchiveRecords     *CounterVec
 	ArchiveLastSuccess *GaugeVec
 	HTTPClientConns    *CounterVec
+	HTTPClientPhases   *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -79,6 +80,8 @@ func New(namespace string) *Metrics {
 		"Last successful archive run timestamp by kind.", "kind")
 	m.HTTPClientConns = NewCounterVec(namespace+"_http_client_connections_total",
 		"Downstream HTTP connections by client and reuse state.", "client", "state")
+	m.HTTPClientPhases = NewHistogramVec(namespace+"_http_client_phase_duration_seconds",
+		"Downstream HTTP connection phase latency (dns/connect/tls).", DefBuckets, "client", "phase")
 	return m
 }
 
@@ -105,6 +108,14 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordHTTPClientPhase 记录下游 DNS/连接/TLS 握手耗时。
+func (m *Metrics) RecordHTTPClientPhase(client, phase string, d time.Duration) {
+	if m == nil || m.HTTPClientPhases == nil {
+		return
+	}
+	m.HTTPClientPhases.WithLabelValues(client, phase).Observe(d.Seconds())
+}
 
 // RecordHTTPClientConnection 记录下游连接新建或复用。
 func (m *Metrics) RecordHTTPClientConnection(client, state string) {
@@ -206,6 +217,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveRecords.write(buf)
 	m.ArchiveLastSuccess.write(buf)
 	m.HTTPClientConns.write(buf)
+	m.HTTPClientPhases.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
