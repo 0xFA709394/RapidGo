@@ -98,6 +98,11 @@ func (r *Router) DELETE(p string, h HandlerFunc, mws ...Middleware) {
 
 // HandleFileServer 注册静态文件服务（挂载于 path 前缀下）。
 func (r *Router) HandleFileServer(path, dir string) {
+	r.HandleFileServerWithCache(path, dir, "")
+}
+
+// HandleFileServerWithCache 注册静态文件服务并设置 Cache-Control。
+func (r *Router) HandleFileServerWithCache(path, dir, cacheControl string) {
 	if path == "" || dir == "" {
 		return
 	}
@@ -107,6 +112,13 @@ func (r *Router) HandleFileServer(path, dir string) {
 	}
 	fs := http.FileServer(noListingFS{fs: root})
 	handler := http.StripPrefix(strings.TrimSuffix(path, "/"), fs)
+	if cacheControl != "" {
+		inner := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Cache-Control", cacheControl)
+			inner.ServeHTTP(w, req)
+		})
+	}
 	// GET 模式同时匹配 HEAD；单独注册 HEAD / 会与更具体的 GET 路由冲突。
 	r.mux.Handle(http.MethodGet+" "+path, handler)
 	r.addRoute(http.MethodGet, path)

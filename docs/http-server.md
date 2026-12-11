@@ -51,6 +51,7 @@ http:
 `Router.HandleFileServer("/static/", dir)` 使用安全包装：目录请求只允许 `index.html`，
 不会输出目录列表，并拒绝路径中以 `.` 开头的文件/目录，避免误暴露 `.env`、备份或隐藏文件；
 同时支持 GET 与 HEAD，并使用 `os.Root` 阻止符号链接逃逸静态目录。
+`HandleFileServerWithCache` 或 `http.static_cache_control` 可设置 `Cache-Control`。
 
 ## TLS
 

@@ -55,7 +55,7 @@ func Register(r *httpx.Router, deps Deps) {
 
 	// 静态资源（含 IM 聊天演示页 static/chat.html）
 	if deps.Cfg.HTTP.StaticDir != "" {
-		r.HandleFileServer("/", deps.Cfg.HTTP.StaticDir)
+		r.HandleFileServerWithCache("/", deps.Cfg.HTTP.StaticDir, deps.Cfg.HTTP.StaticCacheControl)
 	}
 
 	// IM WebSocket 端点

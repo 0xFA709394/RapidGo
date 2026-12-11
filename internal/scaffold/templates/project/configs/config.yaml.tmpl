@@ -9,6 +9,7 @@ http:
   enabled: true
   addr: ":8080"
   static_dir: "static"
+  static_cache_control: "" # 如 "public, max-age=3600"；空则不设置
   cors_allow_origins: []   # 空=允许所有来源
   access_log: true
   access_log_trust_proxy: false # 仅可信反向代理会清洗 X-Forwarded-For 时开启

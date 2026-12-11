@@ -98,3 +98,17 @@ func TestFileServerDisablesDirectoryListing(t *testing.T) {
 		t.Fatalf("index status = %d body=%q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestFileServerCacheControl(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.js"), []byte("js"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRouter()
+	r.HandleFileServerWithCache("/static/", dir, "public, max-age=3600")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/app.js", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "public, max-age=3600" {
+		t.Fatalf("cache control = %q status=%d", rec.Header().Get("Cache-Control"), rec.Code)
+	}
+}

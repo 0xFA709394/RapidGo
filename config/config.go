@@ -237,9 +237,10 @@ type HTTP struct {
 	MaxBodyBytes        int64         `yaml:"max_body_bytes"`        // 0=不限制；全局请求体上限
 	MaxConns            int           `yaml:"max_conns"`             // 0=不限制；最大同时连接数
 	ShutdownTimeout     time.Duration `yaml:"shutdown_timeout"`
-	DrainDelay          time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
-	StaticDir           string        `yaml:"static_dir"`         // 静态文件目录，空则不启用
-	CORSAllowOrigins    []string      `yaml:"cors_allow_origins"` // 空=允许所有
+	DrainDelay          time.Duration `yaml:"drain_delay"`          // readiness 摘流后、关闭监听前的等待时间
+	StaticDir           string        `yaml:"static_dir"`           // 静态文件目录，空则不启用
+	StaticCacheControl  string        `yaml:"static_cache_control"` // 静态文件 Cache-Control；空则不设置
+	CORSAllowOrigins    []string      `yaml:"cors_allow_origins"`   // 空=允许所有
 	AccessLog           bool          `yaml:"access_log"`
 	AccessLogTrustProxy bool          `yaml:"access_log_trust_proxy"` // 仅可信代理会清洗请求头时开启
 	TLS                 TLS           `yaml:"tls"`
