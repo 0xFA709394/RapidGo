@@ -16,6 +16,9 @@
 - HTTP/gRPC 成功率
 - 缓存命中率与命中/未命中速率
 - 登录守卫事件
+- HTTP 5xx 状态码分布
+- gRPC 非 OK code 分布
+- MQ 死信速率
 - Worker 活跃/队列
 - 上传分片与会话生命周期
 - Build Info
