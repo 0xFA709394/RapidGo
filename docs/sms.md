@@ -94,8 +94,9 @@ sender, err := sms.NewWebhookSender(sms.WebhookConfig{
 })
 ```
 
-启用后默认 HTTP Client 会拒绝回环、RFC1918、链路本地（含云元数据）、CGNAT、
-IPv6 ULA 和组播地址，并禁用环境代理。该选项不能与自定义 `Client` 同时使用；
+也可用 `AllowedHosts` 限制目标域名（精确或 `*.example.com`）。启用任一网络策略后，
+默认 HTTP Client 会拒绝回环、RFC1918、链路本地（含云元数据）、CGNAT、IPv6 ULA
+和组播地址，并禁用环境代理。该选项不能与自定义 `Client` 同时使用；
 内部网关需要访问私网时应保持关闭并改用域名白名单/网络策略。
 
 ## 腾讯云直连

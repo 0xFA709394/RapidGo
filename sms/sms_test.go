@@ -359,3 +359,20 @@ func TestWebhookBlocksPrivateNetworks(t *testing.T) {
 		t.Fatal("custom client with SSRF blocking should be rejected")
 	}
 }
+
+func TestWebhookAllowedHosts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	sender, err := NewWebhookSender(WebhookConfig{URL: srv.URL, AllowedHosts: []string{"127.0.0.1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.Send(context.Background(), Message{To: "+8613800138000", Content: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewWebhookSender(WebhookConfig{URL: srv.URL, AllowedHosts: []string{"example.com"}}); err == nil {
+		t.Fatal("non-allowlisted SMS host should fail")
+	}
+}

@@ -34,6 +34,8 @@ type WebhookConfig struct {
 	// BlockPrivateNetworks 禁止默认 Client 访问回环/私网/链路本地/CGNAT 地址，
 	// 用于用户可控短信网关 URL 的 SSRF 防护；与自定义 Client 互斥。
 	BlockPrivateNetworks bool
+	// AllowedHosts 非空时只允许目标 host；支持 example.com 与 *.example.com。
+	AllowedHosts []string
 
 	TimestampHeader string // 默认 X-SMS-Timestamp
 	SignatureHeader string // 默认 X-SMS-Signature
@@ -73,13 +75,20 @@ func NewWebhookSender(cfg WebhookConfig) (*WebhookSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
-	if cfg.BlockPrivateNetworks && cfg.Client != nil {
-		return nil, fmt.Errorf("sms: BlockPrivateNetworks cannot be combined with a custom Client")
+	if len(cfg.AllowedHosts) > 0 &&
+		!(httpclient.OutboundPolicy{AllowedHosts: cfg.AllowedHosts}).AllowsHost(u.Hostname()) {
+		return nil, fmt.Errorf("sms: host %q is not allowlisted", u.Hostname())
+	}
+	networkPolicy := cfg.BlockPrivateNetworks || len(cfg.AllowedHosts) > 0
+	if networkPolicy && cfg.Client != nil {
+		return nil, fmt.Errorf("sms: network policy cannot be combined with a custom Client")
 	}
 	if cfg.Client == nil {
 		transport := http.DefaultTransport
-		if cfg.BlockPrivateNetworks {
-			transport = httpclient.SafeTransport(cfg.Timeout)
+		if networkPolicy {
+			transport = httpclient.SafeTransportWithPolicy(cfg.Timeout, httpclient.OutboundPolicy{
+				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts,
+			})
 		}
 		cfg.Client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
 	}

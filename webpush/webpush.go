@@ -72,9 +72,11 @@ type Config struct {
 	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址，
 	// 用于不可信 PushSubscription endpoint 的 SSRF 防护；与自定义 HTTPClient 互斥。
 	BlockPrivateNetworks bool
-	Timeout              time.Duration
-	MaxRetries           int
-	RetryBackoff         time.Duration
+	// AllowedHosts 非空时只允许 Push endpoint 的目标 host；支持 example.com 与 *.example.com。
+	AllowedHosts []string
+	Timeout      time.Duration
+	MaxRetries   int
+	RetryBackoff time.Duration
 
 	// Now 用于确定性测试；生产环境留空。
 	Now func() time.Time
@@ -195,14 +197,17 @@ func New(cfg Config) (*Sender, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if cfg.BlockPrivateNetworks && cfg.HTTPClient != nil {
-		return nil, fmt.Errorf("%w: BlockPrivateNetworks cannot be combined with a custom HTTPClient", ErrInvalidConfig)
+	networkPolicy := cfg.BlockPrivateNetworks || len(cfg.AllowedHosts) > 0
+	if networkPolicy && cfg.HTTPClient != nil {
+		return nil, fmt.Errorf("%w: network policy cannot be combined with a custom HTTPClient", ErrInvalidConfig)
 	}
 	client := cfg.HTTPClient
 	if client == nil {
 		transport := http.DefaultTransport
-		if cfg.BlockPrivateNetworks {
-			transport = httpclient.SafeTransport(cfg.Timeout)
+		if networkPolicy {
+			transport = httpclient.SafeTransportWithPolicy(cfg.Timeout, httpclient.OutboundPolicy{
+				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts,
+			})
 		}
 		client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
 	}

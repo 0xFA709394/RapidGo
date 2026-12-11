@@ -105,8 +105,9 @@ sender, err := webpush.New(webpush.Config{
 })
 ```
 
-启用后默认 HTTP Client 会拒绝内网/链路本地/CGNAT 目标并禁用环境代理；该选项不能与
-自定义 `HTTPClient` 同时使用。自建推送网关访问私网时应保持关闭并采用网络白名单。
+也可用 `AllowedHosts` 限制 Push endpoint 的目标域名（精确或 `*.example.com`）。
+启用网络策略后默认 HTTP Client 会拒绝内网/链路本地/CGNAT 目标并禁用环境代理；
+该选项不能与自定义 `HTTPClient` 同时使用。自建推送网关访问私网时应保持关闭并采用网络白名单。
 
 ## 安全建议
 

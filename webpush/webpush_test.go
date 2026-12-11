@@ -310,3 +310,26 @@ func TestWebPushBlocksPrivateNetworks(t *testing.T) {
 		t.Fatal("custom client with SSRF blocking should be rejected")
 	}
 }
+
+func TestWebPushAllowedHosts(t *testing.T) {
+	publicKey, privateKey, err := GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	subscription, _, _ := testSubscription(t)
+	subscription.Endpoint = srv.URL + "/push"
+	blocked, err := New(Config{
+		VAPIDPublicKey: publicKey, VAPIDPrivateKey: privateKey, Subject: "mailto:a@b.c",
+		AllowedHosts: []string{"example.com"}, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := blocked.SendNotification(context.Background(), subscription, Notification{Title: "x"}); err == nil {
+		t.Fatal("non-allowlisted push endpoint should fail")
+	}
+}

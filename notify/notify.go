@@ -63,7 +63,7 @@ type httpOptions struct {
 	backoff time.Duration
 }
 
-func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool) (httpOptions, error) {
+func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool, allowedHosts []string) (httpOptions, error) {
 	if retries < 0 {
 		return httpOptions{}, errors.New("notify: max retries must not be negative")
 	}
@@ -73,13 +73,16 @@ func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, bac
 	if backoff <= 0 {
 		backoff = 200 * time.Millisecond
 	}
-	if blockPrivateNetworks && client != nil {
-		return httpOptions{}, errors.New("notify: BlockPrivateNetworks cannot be combined with a custom HTTPClient")
+	networkPolicy := blockPrivateNetworks || len(allowedHosts) > 0
+	if networkPolicy && client != nil {
+		return httpOptions{}, errors.New("notify: network policy cannot be combined with a custom HTTPClient")
 	}
 	if client == nil {
 		transport := http.DefaultTransport
-		if blockPrivateNetworks {
-			transport = httpclient.SafeTransport(timeout)
+		if networkPolicy {
+			transport = httpclient.SafeTransportWithPolicy(timeout, httpclient.OutboundPolicy{
+				BlockPrivateNetworks: blockPrivateNetworks, AllowedHosts: allowedHosts,
+			})
 		}
 		client = &http.Client{Timeout: timeout, Transport: transport}
 	}

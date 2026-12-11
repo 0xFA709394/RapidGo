@@ -205,3 +205,24 @@ func TestNotifyBlocksPrivateNetworks(t *testing.T) {
 		t.Fatal("custom HTTPClient with SSRF blocking should be rejected")
 	}
 }
+
+func TestNotifyAllowedHosts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	allowed, err := NewSlack(SlackConfig{WebhookURL: srv.URL, AllowedHosts: []string{"127.0.0.1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := allowed.Send(context.Background(), Message{Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := NewSlack(SlackConfig{WebhookURL: srv.URL, AllowedHosts: []string{"example.com"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.Send(context.Background(), Message{Text: "hello"}); err == nil {
+		t.Fatal("non-allowlisted notification host should fail")
+	}
+}
