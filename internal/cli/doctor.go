@@ -177,6 +177,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if prod && !cfg.HTTP.MetricsEnabled {
 		add("warn", "生产未启用 /metrics")
 	}
+	if prod && cfg.HTTP.Enabled && !cfg.HTTP.AccessLog {
+		add("warn", "生产未启用 HTTP access_log")
+	}
 	if cfg.HTTP.Enabled && cfg.HTTP.Addr == "" {
 		add("error", "http.addr 为空")
 	}

@@ -456,3 +456,20 @@ func TestDoctorRejectsCommonJWTSecret(t *testing.T) {
 		t.Fatalf("expected weak secret error: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsAccessLog(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Env = "prod"
+	cfg.HTTP.Enabled = true
+	cfg.HTTP.AccessLog = false
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "access_log") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected access_log warning: %+v", findings)
+	}
+}
