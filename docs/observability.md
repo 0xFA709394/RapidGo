@@ -3,8 +3,14 @@
 ## 指标（Prometheus）
 
 `metrics.New(appName)` 创建指标集合（HTTP/gRPC 计数与延迟直方图、WS 在线连接数、
-Go 运行时与进程指标），默认通过 HTTP 端点 `/metrics` 暴露
+基础 Go 运行时指标），默认通过 HTTP 端点 `/metrics` 暴露
 （`http.metrics_enabled: true`，由 `httpx.Server.WithMetricsEndpoint` 接入）。
+
+指标实现位于框架内部，直接输出 Prometheus text exposition 0.0.4，不再依赖
+`prometheus/client_golang`。支持 CounterVec/Gauge/HistogramVec、标签转义、默认延迟分桶
+与运行时 `go_goroutines`/`go_memstats_*`/`process_start_time_seconds`。当前未实现
+Prometheus 原生 Histogram exemplars、Summary、exemplar/OpenMetrics 完整规范与进程
+CPU/RSS 全量指标；需要这些能力时可替换为官方客户端并通过同一 `Handler()` 接入。
 
 HTTP 指标中间件按「方法 + 路由模式模板 + 状态码」打标签，天然低基数：
 

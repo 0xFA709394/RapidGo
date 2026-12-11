@@ -122,7 +122,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   [docs/outbox.md](docs/outbox.md)。
 - **事务型 Inbox**：消费者+事件 ID 数据库唯一约束，消费记录与业务更新同事务提交或
   回滚，适合资金、库存等强一致消费。详见 [docs/inbox.md](docs/inbox.md)。
-- **可观测性**：Prometheus 指标（HTTP/gRPC/WS、活跃 stream，路由模式低基数标签）、
+- **可观测性**：内置 Prometheus 文本格式指标（HTTP/gRPC/WS、活跃 stream，路由模式低基数标签）、
   `/healthz` liveness + `/readyz` readiness 依赖探活聚合与可配置停机摘流等待、OpenTelemetry 链路追踪
   （OTLP，未启用零开销）、pprof、慢查询/处理器错误分级日志。
   详见 [docs/observability.md](docs/observability.md)。
@@ -212,6 +212,7 @@ diagnostics/          受保护的 pprof / expvar / 运行时信息
 audit/                GORM 审计存储 / 异步批量 Sink / 查询
 quota/                小时/天/月用量配额（Redis 原子扣减 + HTTP 中间件）
 ratelimit/            内置令牌桶（HTTP/gRPC/IM 限流）
+metrics/              内置 Prometheus 文本格式指标
 logx/                 slog 封装（console/json、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射

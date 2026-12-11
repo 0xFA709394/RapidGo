@@ -1,67 +1,54 @@
-// Package metrics 基于 Prometheus 的应用指标：
-// HTTP/gRPC 请求计数与延迟直方图、WebSocket 在线连接数、Go 运行时与进程指标。
-// 通过 httpx /metrics 端点暴露（/metrics 由 httpx.Server 按 config.HTTP.MetricsEnabled 挂载）。
+// Package metrics 是框架内置的 Prometheus 文本格式指标实现：
+// HTTP/gRPC 请求计数与延迟直方图、WebSocket 在线连接数、基础 Go 运行时指标。
+// 不依赖 prometheus/client_golang，通过 /metrics 端点输出 text exposition 0.0.4。
 package metrics
 
 import (
+	"bytes"
+	"fmt"
+	"math"
 	"net/http"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
-
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+// DefBuckets 是默认延迟直方图分桶（秒）。
+var DefBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}
 
 // Metrics 应用指标集合。
 type Metrics struct {
-	reg *prometheus.Registry
+	namespace string
+	started   time.Time
 
-	HTTPRequests      *prometheus.CounterVec   // labels: method, route, status
-	HTTPDuration      *prometheus.HistogramVec // labels: method, route
-	GRPCRequests      *prometheus.CounterVec   // labels: method, code
-	GRPCDuration      *prometheus.HistogramVec // labels: method
-	GRPCActiveStreams prometheus.Gauge
-	WSConns           prometheus.Gauge
+	HTTPRequests      *CounterVec
+	HTTPDuration      *HistogramVec
+	GRPCRequests      *CounterVec
+	GRPCDuration      *HistogramVec
+	GRPCActiveStreams *Gauge
+	WSConns           *Gauge
 }
 
-// New 创建指标集合。namespace 一般取应用名（小写字母/数字/下划线）。
+// New 创建指标集合。namespace 一般取应用名。
 func New(namespace string) *Metrics {
 	if namespace == "" {
 		namespace = "app"
 	}
-	reg := prometheus.NewRegistry()
-	reg.MustRegister(
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-	)
-	m := &Metrics{reg: reg}
-
-	m.HTTPRequests = prometheus.NewCounterVec(
-		prometheus.CounterOpts{Namespace: namespace, Name: "http_requests_total",
-			Help: "HTTP requests by method, route pattern and status."},
-		[]string{"method", "route", "status"})
-	m.HTTPDuration = prometheus.NewHistogramVec(
-		prometheus.HistogramOpts{Namespace: namespace, Name: "http_request_duration_seconds",
-			Help:    "HTTP request latency by method and route pattern.",
-			Buckets: prometheus.DefBuckets},
-		[]string{"method", "route"})
-	m.GRPCRequests = prometheus.NewCounterVec(
-		prometheus.CounterOpts{Namespace: namespace, Name: "grpc_requests_total",
-			Help: "gRPC requests by method and status code."},
-		[]string{"method", "code"})
-	m.GRPCDuration = prometheus.NewHistogramVec(
-		prometheus.HistogramOpts{Namespace: namespace, Name: "grpc_request_duration_seconds",
-			Help:    "gRPC request latency by method.",
-			Buckets: prometheus.DefBuckets},
-		[]string{"method"})
-	m.GRPCActiveStreams = prometheus.NewGauge(
-		prometheus.GaugeOpts{Namespace: namespace, Name: "grpc_streams_active",
-			Help: "Current active gRPC server streams."})
-	m.WSConns = prometheus.NewGauge(
-		prometheus.GaugeOpts{Namespace: namespace, Name: "ws_connections",
-			Help: "Current WebSocket connections."})
-
-	reg.MustRegister(m.HTTPRequests, m.HTTPDuration, m.GRPCRequests, m.GRPCDuration, m.GRPCActiveStreams, m.WSConns)
+	m := &Metrics{namespace: namespace, started: time.Now()}
+	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
+		"HTTP requests by method, route pattern and status.", "method", "route", "status")
+	m.HTTPDuration = NewHistogramVec(namespace+"_http_request_duration_seconds",
+		"HTTP request latency by method and route pattern.", DefBuckets, "method", "route")
+	m.GRPCRequests = NewCounterVec(namespace+"_grpc_requests_total",
+		"gRPC requests by method and status code.", "method", "code")
+	m.GRPCDuration = NewHistogramVec(namespace+"_grpc_request_duration_seconds",
+		"gRPC request latency by method.", DefBuckets, "method")
+	m.GRPCActiveStreams = NewGauge(namespace+"_grpc_streams_active", "Current active gRPC server streams.")
+	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	return m
 }
 
@@ -89,7 +76,277 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
 
-// Handler 返回 /metrics 端点处理器（仅暴露本应用注册的指标，不含默认注册表）。
+// Handler 返回 /metrics 端点处理器。
 func (m *Metrics) Handler() http.Handler {
-	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{})
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		var buf bytes.Buffer
+		m.writeExposition(&buf)
+		_, _ = w.Write(buf.Bytes())
+	})
+}
+
+func (m *Metrics) writeExposition(buf *bytes.Buffer) {
+	m.HTTPRequests.write(buf)
+	m.HTTPDuration.write(buf)
+	m.GRPCRequests.write(buf)
+	m.GRPCDuration.write(buf)
+	m.GRPCActiveStreams.write(buf)
+	m.WSConns.write(buf)
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
+	writeSimpleMetric(buf, "go_memstats_alloc_bytes", "gauge", "Bytes allocated and still in use.", float64(mem.Alloc))
+	writeSimpleMetric(buf, "go_memstats_sys_bytes", "gauge", "Bytes obtained from system.", float64(mem.Sys))
+	writeSimpleMetric(buf, "process_start_time_seconds", "gauge", "Start time of the process since unix epoch in seconds.", float64(m.started.Unix()))
+}
+
+func writeSimpleMetric(buf *bytes.Buffer, name, metricType, help string, value float64) {
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s %s\n%s %s\n", name, help, name, metricType, name, formatFloat(value))
+}
+
+// ---- Counter ----
+
+type counter struct{ value atomic.Uint64 }
+
+func (c *counter) Inc() { c.value.Add(1) }
+
+// CounterVec 是带标签的计数器。
+type CounterVec struct {
+	name   string
+	help   string
+	labels []string
+	mu     sync.Mutex
+	values map[string]*counter
+}
+
+// NewCounterVec 创建计数器集合。
+func NewCounterVec(name, help string, labels ...string) *CounterVec {
+	return &CounterVec{name: name, help: help, labels: append([]string(nil), labels...), values: map[string]*counter{}}
+}
+
+// WithLabelValues 获取指定标签组合的计数器。
+func (c *CounterVec) WithLabelValues(values ...string) *counter {
+	return c.get(values)
+}
+
+func (c *CounterVec) get(values []string) *counter {
+	if len(values) != len(c.labels) {
+		panic("metrics: label count mismatch")
+	}
+	key := labelKey(c.labels, values)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if item := c.values[key]; item != nil {
+		return item
+	}
+	item := &counter{}
+	c.values[key] = item
+	return item
+}
+
+func (c *CounterVec) write(buf *bytes.Buffer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s counter\n", c.name, c.help, c.name)
+	for _, key := range sortedKeys(c.values) {
+		labelText := formatLabelsFromKey(c.labels, key)
+		fmt.Fprintf(buf, "%s%s %d\n", c.name, labelText, c.values[key].value.Load())
+	}
+}
+
+// Counter 是单个计数器句柄。
+type Counter = counter
+
+// Inc 自增。
+func (c *counter) add(value uint64) { c.value.Add(value) }
+
+// ---- Gauge ----
+
+// Gauge 是浮点仪表。
+type Gauge struct {
+	name  string
+	help  string
+	value atomic.Uint64
+}
+
+// NewGauge 创建仪表。
+func NewGauge(name, help string) *Gauge { return &Gauge{name: name, help: help} }
+
+// Set 设置值。
+func (g *Gauge) Set(value float64) { g.value.Store(math.Float64bits(value)) }
+
+// Add 增加。
+func (g *Gauge) Add(delta float64) {
+	for {
+		old := g.value.Load()
+		current := math.Float64frombits(old)
+		if g.value.CompareAndSwap(old, math.Float64bits(current+delta)) {
+			return
+		}
+	}
+}
+
+// Inc 加一。
+func (g *Gauge) Inc() { g.Add(1) }
+
+// Dec 减一。
+func (g *Gauge) Dec() { g.Add(-1) }
+
+func (g *Gauge) write(buf *bytes.Buffer) {
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s gauge\n%s %s\n", g.name, g.help, g.name, g.name, formatFloat(g.Value()))
+}
+
+// Value 返回当前值。
+func (g *Gauge) Value() float64 { return math.Float64frombits(g.value.Load()) }
+
+// ---- Histogram ----
+
+type histogramSample struct {
+	mu      sync.Mutex
+	buckets []float64
+	counts  []uint64
+	count   uint64
+	sum     float64
+}
+
+// HistogramVec 是带标签的直方图。
+type HistogramVec struct {
+	name    string
+	help    string
+	labels  []string
+	buckets []float64
+	mu      sync.Mutex
+	values  map[string]*histogramSample
+}
+
+// NewHistogramVec 创建直方图集合。
+func NewHistogramVec(name, help string, buckets []float64, labels ...string) *HistogramVec {
+	if len(buckets) == 0 {
+		buckets = DefBuckets
+	}
+	copied := append([]float64(nil), buckets...)
+	sort.Float64s(copied)
+	return &HistogramVec{name: name, help: help, labels: append([]string(nil), labels...),
+		buckets: copied, values: map[string]*histogramSample{}}
+}
+
+// WithLabelValues 获取指定标签组合的直方图。
+func (h *HistogramVec) WithLabelValues(values ...string) *Histogram {
+	if len(values) != len(h.labels) {
+		panic("metrics: label count mismatch")
+	}
+	key := labelKey(h.labels, values)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if item := h.values[key]; item != nil {
+		return item
+	}
+	item := &histogramSample{buckets: h.buckets, counts: make([]uint64, len(h.buckets)+1)}
+	h.values[key] = item
+	return item
+}
+
+// Histogram 是单个直方图句柄。
+type Histogram = histogramSample
+
+// Observe 记录一次观测。
+func (h *histogramSample) Observe(value float64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.count++
+	h.sum += value
+	for i, boundary := range h.buckets {
+		if value <= boundary {
+			h.counts[i]++
+		}
+	}
+	h.counts[len(h.counts)-1]++ // +Inf
+}
+
+func (h *HistogramVec) write(buf *bytes.Buffer) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s histogram\n", h.name, h.help, h.name)
+	for _, key := range sortedKeys(h.values) {
+		sample := h.values[key]
+		sample.mu.Lock()
+		baseLabels := formatLabelsFromKey(h.labels, key)
+		for i, boundary := range h.buckets {
+			labels := mergeLabels(baseLabels, "le", formatFloat(boundary))
+			fmt.Fprintf(buf, "%s_bucket%s %d\n", h.name, labels, sample.counts[i])
+		}
+		labels := mergeLabels(baseLabels, "le", "+Inf")
+		fmt.Fprintf(buf, "%s_bucket%s %d\n", h.name, labels, sample.counts[len(sample.counts)-1])
+		fmt.Fprintf(buf, "%s_sum%s %s\n", h.name, baseLabels, formatFloat(sample.sum))
+		fmt.Fprintf(buf, "%s_count%s %d\n", h.name, baseLabels, sample.count)
+		sample.mu.Unlock()
+	}
+}
+
+func labelKey(labels, values []string) string {
+	var b strings.Builder
+	for i, label := range labels {
+		if i > 0 {
+			b.WriteByte('\x00')
+		}
+		b.WriteString(label)
+		b.WriteByte('=')
+		b.WriteString(values[i])
+	}
+	return b.String()
+}
+
+func formatLabelsFromKey(labels []string, key string) string {
+	parts := strings.Split(key, "\x00")
+	if len(parts) == 0 || (len(parts) == 1 && parts[0] == "") {
+		return ""
+	}
+	type pair struct{ name, value string }
+	pairs := make([]pair, 0, len(parts))
+	for _, part := range parts {
+		name, value, _ := strings.Cut(part, "=")
+		pairs = append(pairs, pair{name: name, value: value})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].name < pairs[j].name })
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, item := range pairs {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(item.name)
+		b.WriteString(`="`)
+		b.WriteString(escapeLabel(item.value))
+		b.WriteByte('"')
+	}
+	b.WriteByte('}')
+	return b.String()
+}
+
+func mergeLabels(base, name, value string) string {
+	if base == "" {
+		return "{" + name + `="` + escapeLabel(value) + `"}`
+	}
+	return base[:len(base)-1] + "," + name + `="` + escapeLabel(value) + `"}`
+}
+
+func escapeLabel(value string) string {
+	value = strings.ReplaceAll(value, `\`, `\\`)
+	value = strings.ReplaceAll(value, "\n", `\n`)
+	return strings.ReplaceAll(value, `"`, `\"`)
+}
+
+func sortedKeys[T any](values map[string]T) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func formatFloat(value float64) string {
+	return strconv.FormatFloat(value, 'g', -1, 64)
 }

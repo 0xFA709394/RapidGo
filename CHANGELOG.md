@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **指标内化**：`metrics` 改为内置 Prometheus 文本格式实现（CounterVec/Gauge/
+  HistogramVec、标签、运行时指标），移除 `prometheus/client_golang` 直接依赖。
 - **UUID 内化**：新增内置 `uuid`（v4/v3、Parse、Text/SQL 接口），框架业务代码
   移除对 `github.com/google/uuid` 的直接依赖。
 - **CLI 内化**：`internal/cli` 使用内置命令树/长参数解析替换 Cobra/pflag，
