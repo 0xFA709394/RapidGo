@@ -107,6 +107,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.c.start()
 	s.running.Store(true)
+	s.recordNextRuns()
 	return nil
 }
 
@@ -116,7 +117,19 @@ func (s *Server) runScheduled(id int, j Job) {
 		return
 	}
 	defer s.c.finish(id)
+	defer func() { s.metrics.SetCronNextRun(j.Name, s.c.next(id)) }()
 	_ = s.runJob(s.ctx, j)
+}
+
+func (s *Server) recordNextRuns() {
+	if s.metrics == nil {
+		return
+	}
+	for _, js := range s.jobs {
+		if js.entryID != 0 {
+			s.metrics.SetCronNextRun(js.job.Name, s.c.next(js.entryID))
+		}
+	}
 }
 
 // Run 按名称同步执行任务，复用任务超时和分布式锁，不改变原有调度计划。

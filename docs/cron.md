@@ -65,7 +65,11 @@ app_cron_runs_total{job="cleanup",result="ok"} 24
 app_cron_runs_total{job="cleanup",result="error"} 1
 app_cron_runs_total{job="cleanup",result="skipped"} 0
 app_cron_duration_seconds_count{job="cleanup"} 25
+app_cron_next_run_timestamp_seconds{job="cleanup"} 1797000000
 ```
+
+`next_run_timestamp_seconds` 在 Start 时初始化，每次运行结束后更新；可用
+`time() - next_run_timestamp_seconds` 判断任务是否错过执行。
 
 `skipped` 表示分布式锁被其他节点持有；`error` 包含任务失败、锁错误和 panic。
 

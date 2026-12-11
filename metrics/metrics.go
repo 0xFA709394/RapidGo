@@ -102,6 +102,7 @@ type Metrics struct {
 	HealthReady             *Gauge
 	CronRuns                *CounterVec
 	CronDuration            *HistogramVec
+	CronNextRun             *GaugeVec
 	WebPushDeliveries       *CounterVec
 	WebPushDuration         *HistogramVec
 	WebPushErrors           *CounterVec
@@ -215,6 +216,7 @@ func New(namespace string) *Metrics {
 	m.HealthReady = NewGauge(namespace+"_health_ready", "1 when the instance is ready, 0 when draining/not ready.")
 	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
 	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
+	m.CronNextRun = NewGaugeVec(namespace+"_cron_next_run_timestamp_seconds", "Next scheduled run by job.", "job")
 	m.WebPushDeliveries = NewCounterVec(namespace+"_webpush_deliveries_total", "Web Push deliveries by result.", "result")
 	m.WebPushDuration = NewHistogramVec(namespace+"_webpush_duration_seconds", "Web Push delivery latency.", DefBuckets)
 	m.WebPushErrors = NewCounterVec(namespace+"_webpush_errors_total", "Web Push errors by reason.", "reason")
@@ -430,6 +432,17 @@ func (m *Metrics) RecordWebPush(d time.Duration, err error) {
 	}
 	if m.WebPushDuration != nil {
 		m.WebPushDuration.WithLabelValues().Observe(d.Seconds())
+	}
+}
+
+// SetCronNextRun 更新任务下一次运行时间。
+func (m *Metrics) SetCronNextRun(job string, at time.Time) {
+	if m != nil && m.CronNextRun != nil {
+		value := 0.0
+		if !at.IsZero() {
+			value = float64(at.Unix())
+		}
+		m.CronNextRun.WithLabelValues(job).Set(value)
 	}
 }
 
@@ -872,6 +885,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HealthReady.write(buf)
 	m.CronRuns.write(buf)
 	m.CronDuration.write(buf)
+	m.CronNextRun.write(buf)
 	m.WebPushDeliveries.write(buf)
 	m.WebPushDuration.write(buf)
 	m.WebPushErrors.write(buf)
