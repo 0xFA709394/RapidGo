@@ -13,6 +13,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验；支持
   [SSE 实时事件流](docs/sse.md)（写超时续期）、通用 Stream、Created/Accepted/NoContent 与安全重定向、流式 [CSV 报表导出](docs/csv.md)、Range 附件下载，以及
   JSON/表单[统一绑定](docs/binding.md)，可选严格字段与路由级 Body 上限。
+- **OpenAPI 文档**：从已注册路由与 Go 类型生成 OpenAPI 3.0 规范，自动补齐路径参数、
+  operationId、tag 与组件 Schema，内置 Swagger UI（`/docs`）；支持 `validate` 标签映射、
+  递归/嵌套类型、Bearer/API Key 安全方案和离线 UI 资源。详见 [docs/openapi.md](docs/openapi.md)。
 - **下游 HTTP Client**：JSON/表单/原始字节编解码、完整响应元数据、Cookie 会话、重定向控制、超时、有限退避重试、幂等方法策略、请求 ID、
   OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。
   详见 [docs/http-client.md](docs/http-client.md)。
@@ -91,6 +94,7 @@ go run ./cmd/server
 | liveness / readiness | http://127.0.0.1:8080/healthz · /readyz |
 | Prometheus 指标 | http://127.0.0.1:8080/metrics |
 | IM 聊天演示页 | http://127.0.0.1:8080/chat.html |
+| OpenAPI / Swagger UI | http://127.0.0.1:8080/openapi.json · /docs |
 | gRPC OrderService（含流式） | :9090（`go run ./cmd/grpcclient` 演示） |
 
 生成业务代码：
@@ -129,8 +133,9 @@ i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
 webhook/              Webhook HMAC 验签与 HTTP 中间件
-httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应
+httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
+openapi/              OpenAPI 3.0 文档生成 + Swagger UI
   middleware/         recovery / requestid / accesslog / cors / timeout / ratelimit / jwt
 circuitbreaker/       三态下游熔断器（半开探测、代际凭证）
 bulkhead/             并发隔离与有界等待队列

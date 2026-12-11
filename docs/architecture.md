@@ -24,6 +24,7 @@
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
 │  auth              JWT·JTI 撤销 / API Key / RBAC / bcrypt / 安全令牌              │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
+│  openapi           OpenAPI 3.0 文档生成 / Swagger UI                              │
 │  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │
 │  circuitbreaker    三态熔断：代际凭证 / 失败阈值 / 半开探测 / 并发上限           │
 │  bulkhead          舱壁隔离：并发上限 / 有界等待 / 取消 / Server·Client 接入       │

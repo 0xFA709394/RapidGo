@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/logx"
@@ -15,11 +16,36 @@ type Router struct {
 	mux *http.ServeMux
 	gm  []Middleware // 全局中间件
 	log *slog.Logger // 处理器错误日志（NewServer 时注入）
+
+	mu     sync.RWMutex
+	routes []RouteInfo
+}
+
+// RouteInfo 描述一条已注册的路由（方法 + ServeMux 路径模式）。
+type RouteInfo struct {
+	Method  string
+	Pattern string
 }
 
 // NewRouter 创建路由器。
 func NewRouter() *Router {
 	return &Router{mux: http.NewServeMux(), log: slog.Default()}
+}
+
+// Routes 返回当前已注册路由的快照，供文档生成、路由清单等只读场景使用。
+// 注册顺序保留；返回切片可安全修改，不影响路由器本身。
+func (r *Router) Routes() []RouteInfo {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]RouteInfo, len(r.routes))
+	copy(out, r.routes)
+	return out
+}
+
+func (r *Router) addRoute(method, pattern string) {
+	r.mu.Lock()
+	r.routes = append(r.routes, RouteInfo{Method: method, Pattern: pattern})
+	r.mu.Unlock()
 }
 
 // SetLogger 设置处理器错误日志 logger（由 Server 注入）。
@@ -76,6 +102,7 @@ func (r *Router) HandleFileServer(path, dir string) {
 	}
 	fs := http.FileServer(http.Dir(dir))
 	r.mux.Handle(http.MethodGet+" "+path, http.StripPrefix(strings.TrimSuffix(path, "/"), fs))
+	r.addRoute(http.MethodGet, path)
 }
 
 func (r *Router) handle(method, path string, h HandlerFunc, g *Group, extra []Middleware) {
@@ -86,6 +113,7 @@ func (r *Router) handle(method, path string, h HandlerFunc, g *Group, extra []Mi
 	}
 	chain = append(chain, extra...)
 	r.mux.HandleFunc(method+" "+full, adapt(h, chain, r.log))
+	r.addRoute(method, full)
 }
 
 // adapt 将框架 HandlerFunc 与中间件链转换为标准 http.HandlerFunc；
@@ -158,12 +186,16 @@ func (g *Group) DELETE(p string, h HandlerFunc, mws ...Middleware) {
 
 // Handle 注册非 JSON 场景的原始 http.Handler（如 WebSocket 升级端点）。
 func (g *Group) Handle(method, p string, h http.Handler) {
-	g.r.mux.Handle(method+" "+joinPath(groupPrefix(g), p), wrapRaw(h, g))
+	full := joinPath(groupPrefix(g), p)
+	g.r.mux.Handle(method+" "+full, wrapRaw(h, g))
+	g.r.addRoute(method, full)
 }
 
 // HandleRaw 在顶层注册原始 http.Handler。
 func (r *Router) HandleRaw(method, p string, h http.Handler) {
-	r.mux.Handle(method+" "+joinPath("", p), wrapRaw(h, nil))
+	full := joinPath("", p)
+	r.mux.Handle(method+" "+full, wrapRaw(h, nil))
+	r.addRoute(method, full)
 }
 
 func wrapRaw(h http.Handler, g *Group) http.Handler {

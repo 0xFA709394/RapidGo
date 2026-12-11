@@ -102,6 +102,10 @@ func TestCreateProject(t *testing.T) {
 	if !strings.Contains(string(cfg), "access_log_trust_proxy: false") {
 		t.Fatalf("generated config should default to untrusted proxies: %s", cfg)
 	}
+	if !strings.Contains(string(routerSource), "openapi.New") ||
+		!strings.Contains(string(routerSource), "docs.Mount(r)") {
+		t.Fatalf("generated router should mount OpenAPI docs: %s", routerSource)
+	}
 
 	// 模板残留未渲染变量检查
 	walk := func(root string) {

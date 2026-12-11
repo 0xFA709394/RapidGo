@@ -11,6 +11,7 @@ import (
 	"github.com/rapidgo/rapidgo/httpx/middleware"
 	"github.com/rapidgo/rapidgo/im"
 	"github.com/rapidgo/rapidgo/metrics"
+	"github.com/rapidgo/rapidgo/openapi"
 	"gorm.io/gorm"
 
 	"demo/internal/handler"
@@ -77,4 +78,15 @@ func Register(r *httpx.Router, deps Deps) {
 
 	// 用户 CRUD（示例）
 	handler.NewUserHandler(deps.DB).Register(authed)
+
+	// OpenAPI 文档：Swagger UI（/docs）与规范（/openapi.json）。
+	// IncludeUndocumented=true 让未显式标注的路由也自动出现在文档中。
+	docs := openapi.New(openapi.Config{
+		Title:               deps.Cfg.App.Name,
+		Version:             "1.0.0",
+		IncludeUndocumented: true,
+	})
+	if err := docs.Mount(r); err != nil {
+		deps.Log.Warn("openapi mount failed", "err", err)
+	}
 }

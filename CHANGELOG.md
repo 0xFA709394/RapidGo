@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### 新增
+- **OpenAPI 3.0 文档生成**：`openapi` 包从 `httpx.Router` 路由清单与 Go 类型生成规范，
+  自动补齐路径参数、operationId、tag、默认响应与组件 Schema，内置 `/openapi.json` 与
+  Swagger UI `/docs`；支持 `validate`/`doc`/`example` 标签映射、递归与内嵌结构体、
+  Bearer/API Key 安全方案、自定义挂载路径和离线 UI 资源；脚手架与 demo 默认启用。
 - **HTTP Client PATCH 方法**：新增 Patch 便捷调用，复用 JSON、重试、熔断、Request ID
   与 OTel，覆盖部分更新接口。
 - **本地对象列表**：可选 Lister 接口支持安全 Prefix、Key 游标、Limit 与修改时间，过滤
