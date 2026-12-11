@@ -101,11 +101,25 @@ func (r *Router) HandleFileServer(path, dir string) {
 	if path == "" || dir == "" {
 		return
 	}
-	fs := http.FileServer(noListingFS{fs: http.Dir(dir)})
+	var root http.FileSystem = http.Dir(dir)
+	if opened, err := os.OpenRoot(dir); err == nil {
+		root = rootFS{root: opened}
+	}
+	fs := http.FileServer(noListingFS{fs: root})
 	handler := http.StripPrefix(strings.TrimSuffix(path, "/"), fs)
 	// GET 模式同时匹配 HEAD；单独注册 HEAD / 会与更具体的 GET 路由冲突。
 	r.mux.Handle(http.MethodGet+" "+path, handler)
 	r.addRoute(http.MethodGet, path)
+}
+
+type rootFS struct{ root *os.Root }
+
+func (r rootFS) Open(name string) (http.File, error) {
+	name = strings.TrimPrefix(name, "/")
+	if name == "" {
+		name = "."
+	}
+	return r.root.Open(name)
 }
 
 type noListingFS struct{ fs http.FileSystem }

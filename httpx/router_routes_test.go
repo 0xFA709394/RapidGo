@@ -78,6 +78,17 @@ func TestFileServerDisablesDirectoryListing(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("HEAD status = %d", rec.Code)
 	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "escape.txt")); err == nil {
+		rec = httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/escape.txt", nil))
+		if rec.Code == http.StatusOK {
+			t.Fatalf("symlink escaped static root: %d", rec.Code)
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("index"), 0o600); err != nil {
 		t.Fatal(err)
 	}

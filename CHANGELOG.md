@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 修复
+- **静态文件符号链接逃逸防护**：使用 `os.Root` 限制在静态目录内。
 - **静态文件 HEAD 支持**：GET/HEAD 均可访问。
 - **静态文件隐藏文件防护**：拒绝 `.env` 等点文件。
 - **静态文件目录列表**：`HandleFileServer` 禁止目录列表，仅允许 index.html。
