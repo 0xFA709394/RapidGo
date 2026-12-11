@@ -199,3 +199,21 @@ groups:
         annotations:
           summary: "Cron job has not run when expected"
           description: "job={{ $labels.job }}"
+
+  - name: rapidgo-auth
+    rules:
+      - alert: RapidGoLoginLockouts
+        expr: sum(rate(rapidgo_auth_events_total{event="locked"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated login lockouts"
+
+      - alert: RapidGoAuthGuardErrors
+        expr: sum(rate(rapidgo_auth_events_total{event="error"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Login guard storage errors (possible fail-open)"
