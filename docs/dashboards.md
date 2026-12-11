@@ -29,8 +29,8 @@
 
 ## 导入
 
-`rapidgo new` 生成的项目已包含最小 `deploy/grafana-dashboard.json`（HTTP、Outbox、归档），
-可直接导入后扩展。
+`rapidgo new` 生成的项目已包含 `deploy/grafana-dashboard.json`，覆盖 HTTP、Outbox、
+归档、DB、Redis、MQ 与 Worker，可直接导入后扩展。
 
 1. Grafana → Dashboards → Import；
 2. 上传 JSON；
