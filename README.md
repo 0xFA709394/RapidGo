@@ -109,7 +109,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/cron.md](docs/cron.md)。
 - **后台 Worker Pool**：固定并发、有界队列背压、失败重试、最终失败回调、panic 恢复、
   停机排空和成功/失败/重试累计统计，适合轻量本地异步任务。详见 [docs/worker.md](docs/worker.md)。
-- **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限、消息大小限制、同源 Origin 防护）+ 完整 IM 服务层
+- **WebSocket / IM**：内置 RFC 6455 实现（无 gorilla 依赖）+ 连接中心（房间、心跳、
+  广播、连接上限、消息大小限制、同源 Origin 防护）+ 完整 IM 服务层
   （协议、鉴权器接口、用户级上行限流、消息落库与历史同步、Redis/内存在线状态、
   ping 心跳续期、基于 MQ 的跨节点扇出，可横向扩容）。详见 [docs/im.md](docs/im.md)。
 - **消息总线**：统一 `Bus` 接口，memory（默认，广播）、kafka（消费组、writer
@@ -252,6 +253,7 @@ cronx/                定时任务组件
 worker/               有界后台任务池（背压、重试、优雅停机）
 grpcx/                gRPC 组件 + HTTP→gRPC JSON Gateway
 wsx/                  WebSocket 连接中心（房间/心跳/广播）
+websocket/            内置 RFC 6455 服务端/客户端帧协议
 mq/                   消息总线（memory / kafka / Redis Streams）+ Consumer 组件
 outbox/               事务型发件箱（可靠事件、重试、多实例租约）
 inbox/                事务型收件箱（数据库唯一消费去重）

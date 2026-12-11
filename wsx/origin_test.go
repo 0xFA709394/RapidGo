@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gorilla/websocket"
+	"github.com/rapidgo/rapidgo/websocket"
 
 	"github.com/rapidgo/rapidgo/wsx"
 )

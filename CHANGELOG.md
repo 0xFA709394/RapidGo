@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **WebSocket 内化**：新增内置 RFC 6455 `websocket` 包（升级、帧、分片、掩码、
+  ping/pong、关闭、客户端拨号），`wsx`/`im` 切换至内部实现，移除 gorilla/websocket 依赖。
 - **validator 内化**：新增内置 `validator`（required/min/max、gte/lte、oneof、email/url、
   dive、自定义规则），`httpx` 绑定校验切换至内部实现，移除 go-playground/validator 依赖。
 - **JWT 内化**：新增内置 `jwt` 包（HS256/384/512、RegisteredClaims、kid、iss/aud/leeway），

@@ -14,7 +14,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/httpx"
 
-	"github.com/gorilla/websocket"
+	"github.com/rapidgo/rapidgo/websocket"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/im"

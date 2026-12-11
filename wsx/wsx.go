@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
+	"github.com/rapidgo/rapidgo/websocket"
 
 	"github.com/rapidgo/rapidgo/logx"
 )
