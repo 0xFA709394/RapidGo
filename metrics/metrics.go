@@ -83,6 +83,8 @@ type Metrics struct {
 	SMSDuration          *HistogramVec
 	MailDeliveries       *CounterVec
 	MailDuration         *HistogramVec
+	WebPushDeliveries    *CounterVec
+	WebPushDuration      *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -167,6 +169,8 @@ func New(namespace string) *Metrics {
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
 	m.MailDeliveries = NewCounterVec(namespace+"_mail_deliveries_total", "Mail deliveries by provider and result.", "provider", "result")
 	m.MailDuration = NewHistogramVec(namespace+"_mail_duration_seconds", "Mail delivery latency by provider.", DefBuckets, "provider")
+	m.WebPushDeliveries = NewCounterVec(namespace+"_webpush_deliveries_total", "Web Push deliveries by result.", "result")
+	m.WebPushDuration = NewHistogramVec(namespace+"_webpush_duration_seconds", "Web Push delivery latency.", DefBuckets)
 	return m
 }
 
@@ -313,6 +317,23 @@ func (m *Metrics) SetBuildInfo(version, commit string) {
 		return
 	}
 	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
+}
+
+// RecordWebPush 记录一次 Web Push 投递结果与耗时。
+func (m *Metrics) RecordWebPush(d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.WebPushDeliveries != nil {
+		m.WebPushDeliveries.WithLabelValues(result).Inc()
+	}
+	if m.WebPushDuration != nil {
+		m.WebPushDuration.WithLabelValues().Observe(d.Seconds())
+	}
 }
 
 // RecordMail 记录一次邮件投递结果与耗时。
@@ -624,6 +645,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.SMSDuration.write(buf)
 	m.MailDeliveries.write(buf)
 	m.MailDuration.write(buf)
+	m.WebPushDeliveries.write(buf)
+	m.WebPushDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

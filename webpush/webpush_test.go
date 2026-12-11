@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/internal/hkdf"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func testSubscription(t *testing.T) (Subscription, *ecdh.PrivateKey, []byte) {
@@ -337,5 +338,36 @@ func TestWebPushAllowedHosts(t *testing.T) {
 func TestNewRejectsInvalidAllowedHost(t *testing.T) {
 	if _, err := New(Config{AllowedHosts: []string{"https://example.com"}}); err == nil {
 		t.Fatal("invalid allowed host should fail")
+	}
+}
+
+func TestWebPushMetrics(t *testing.T) {
+	publicKey, privateKey, err := GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	subscription, _, _ := testSubscription(t)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	subscription.Endpoint = srv.URL + "/push"
+	registry := metrics.New("test")
+	sender, err := New(Config{
+		VAPIDPublicKey: publicKey, VAPIDPrivateKey: privateKey,
+		Subject: "mailto:ops@example.com", HTTPClient: srv.Client(),
+		Metrics: registry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.SendNotification(context.Background(), subscription, Notification{Title: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_webpush_deliveries_total{result="ok"} 1`) {
+		t.Fatalf("webpush metrics missing:\n%s", body)
 	}
 }

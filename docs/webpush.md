@@ -94,6 +94,23 @@ if errors.Is(err, webpush.ErrGone) {
 - `ErrInvalidSubscription`：p256dh/auth 格式错误或端点非 HTTPS；
 - `ErrInvalidConfig`：VAPID 密钥/Subject/Urgency/Topic 配置非法。
 
+## 指标
+
+```go
+sender, _ := webpush.New(webpush.Config{
+    VAPIDPublicKey:  pub,
+    VAPIDPrivateKey: priv,
+    Subject:         "mailto:ops@example.com",
+    Metrics:         metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_webpush_deliveries_total{result="ok"} 100
+app_webpush_deliveries_total{result="error"} 2
+app_webpush_duration_seconds_count 102
+```
+
 ## SSRF 防护
 
 ```go

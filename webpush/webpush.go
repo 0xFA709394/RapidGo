@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rapidgo/rapidgo/metrics"
 	"io"
 	"math/big"
 	"net/http"
@@ -76,6 +77,7 @@ type Config struct {
 	AllowedHosts []string
 	// OnBlocked 接收 SSRF/白名单拒绝回调。
 	OnBlocked    func(host, reason string)
+	Metrics      *metrics.Metrics
 	Timeout      time.Duration
 	MaxRetries   int
 	RetryBackoff time.Duration
@@ -122,6 +124,7 @@ type Sender struct {
 	maxRetries int
 	backoff    time.Duration
 	now        func() time.Time
+	metrics    *metrics.Metrics
 
 	mu     sync.Mutex
 	tokens map[string]vapidToken
@@ -227,6 +230,7 @@ func New(cfg Config) (*Sender, error) {
 		maxRetries: cfg.MaxRetries,
 		backoff:    cfg.RetryBackoff,
 		now:        cfg.Now,
+		metrics:    cfg.Metrics,
 		tokens:     map[string]vapidToken{},
 	}, nil
 }
@@ -241,7 +245,9 @@ func (s *Sender) SendNotification(ctx context.Context, subscription Subscription
 }
 
 // Send 加密 payload 并投递到订阅端点。
-func (s *Sender) Send(ctx context.Context, subscription Subscription, payload []byte) (Result, error) {
+func (s *Sender) Send(ctx context.Context, subscription Subscription, payload []byte) (result Result, err error) {
+	started := time.Now()
+	defer func() { s.metrics.RecordWebPush(time.Since(started), err) }()
 	endpoint, err := url.Parse(strings.TrimSpace(subscription.Endpoint))
 	if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" {
 		return Result{}, fmt.Errorf("%w: endpoint must be https", ErrInvalidSubscription)
