@@ -74,7 +74,7 @@ HTTP/gRPC TLS 证书热更新后会回调并刷新
 healthReg := health.New().WithCache(time.Second)
 ```
 
-缓存会推迟故障发现，默认关闭；不建议用于强一致摘流场景。
+缓存会推迟故障发现，默认关闭；不建议用于强一致摘流场景。`Register` 新依赖会清空缓存。
 
 依赖较多时可限制并发探活：
 

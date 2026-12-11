@@ -88,3 +88,24 @@ func TestHealthCheckTimeout(t *testing.T) {
 		t.Fatal("slow check should time out")
 	}
 }
+
+func TestHealthCacheInvalidatedOnRegister(t *testing.T) {
+	h := health.New().WithCache(time.Minute)
+	var calls atomic.Int32
+	h.Register("db", health.CheckerFunc(func(context.Context) error {
+		calls.Add(1)
+		return nil
+	}))
+	h.Check(context.Background())
+	if calls.Load() != 1 {
+		t.Fatalf("initial calls = %d", calls.Load())
+	}
+	h.Register("redis", health.CheckerFunc(func(context.Context) error {
+		calls.Add(1)
+		return nil
+	}))
+	h.Check(context.Background())
+	if calls.Load() != 3 {
+		t.Fatalf("after register calls = %d, want 3", calls.Load())
+	}
+}

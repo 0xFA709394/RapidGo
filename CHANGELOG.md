@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **健康缓存失效**：注册新依赖时清空 readiness 缓存。
 - **CORS 通配符修复**：`AllowOrigins: ["*"]` 正确反射 Origin。
 - **TLS 热更新回调测试**：验证证书过期时间随热更新刷新。
 - **TLS 证书热更新**：HTTP/gRPC 通过内部 `tlsutil` 在证书/私钥 mtime 变化后

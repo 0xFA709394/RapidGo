@@ -99,6 +99,10 @@ func (r *Registry) Register(name string, c Checker) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.items[name] = c
+	r.cacheMu.Lock()
+	r.cacheUntil = time.Time{}
+	r.cacheResults = nil
+	r.cacheMu.Unlock()
 }
 
 // Check 并发探活全部依赖（单次调用总超时 5s），超时的未完成项返回 ctx 错误。
