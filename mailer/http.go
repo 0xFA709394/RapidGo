@@ -95,6 +95,27 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 	}, nil
 }
 
+func mailErrorReason(err error) string {
+	reason := "transport"
+	var httpErr *HTTPError
+	switch {
+	case errors.Is(err, context.Canceled):
+		reason = "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		reason = "timeout"
+	case errors.As(err, &httpErr):
+		switch {
+		case httpErr.Status == http.StatusTooManyRequests:
+			reason = "rate_limited"
+		case httpErr.Status >= 500:
+			reason = "http_5xx"
+		case httpErr.Status >= 400:
+			reason = "http_4xx"
+		}
+	}
+	return reason
+}
+
 func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivate bool, allowedHosts []string, onBlocked func(string, string), host string) (*http.Client, error) {
 	if err := (httpclient.OutboundPolicy{BlockPrivateNetworks: blockPrivate, AllowedHosts: allowedHosts}).Validate(); err != nil {
 		return nil, err
@@ -121,7 +142,12 @@ func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivat
 // Send 发送邮件。
 func (s *SendGridSender) Send(ctx context.Context, message Message) (err error) {
 	started := time.Now()
-	defer func() { s.metrics.RecordMail("sendgrid", time.Since(started), err) }()
+	defer func() {
+		s.metrics.RecordMail("sendgrid", time.Since(started), err)
+		if err != nil {
+			s.metrics.RecordMailError("sendgrid", mailErrorReason(err))
+		}
+	}()
 	preparedFrom, err := validateHTTPMessage(message, s.from)
 	if err != nil {
 		return err
@@ -328,7 +354,12 @@ func NewMailgun(cfg MailgunConfig) (*MailgunSender, error) {
 // Send 发送邮件。
 func (s *MailgunSender) Send(ctx context.Context, message Message) (err error) {
 	started := time.Now()
-	defer func() { s.metrics.RecordMail("mailgun", time.Since(started), err) }()
+	defer func() {
+		s.metrics.RecordMail("mailgun", time.Since(started), err)
+		if err != nil {
+			s.metrics.RecordMailError("mailgun", mailErrorReason(err))
+		}
+	}()
 	from, err := validateHTTPMessage(message, s.from)
 	if err != nil {
 		return err

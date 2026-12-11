@@ -232,7 +232,10 @@ sender, _ := mailer.NewSendGrid(mailer.SendGridConfig{
 app_mail_deliveries_total{provider="sendgrid",result="ok"} 100
 app_mail_deliveries_total{provider="mailgun",result="error"} 1
 app_mail_duration_seconds_count{provider="sendgrid"} 101
+app_mail_errors_total{provider="sendgrid",reason="http_5xx"} 1
 ```
+
+原因：`http_4xx`、`http_5xx`、`rate_limited`、`timeout`、`canceled`、`transport`。
 
 ## 端点 SSRF 防护
 

@@ -308,3 +308,25 @@ func TestMailerMetrics(t *testing.T) {
 		t.Fatalf("mail metrics missing:\n%s", body)
 	}
 }
+
+func TestMailerErrorReasonMetric(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com", Metrics: registry, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), httpMessage()); err == nil {
+		t.Fatal("expected failure")
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_mail_errors_total{provider="sendgrid",reason="http_5xx"} 1`) {
+		t.Fatalf("error reason metric missing:\n%s", rec.Body.String())
+	}
+}
