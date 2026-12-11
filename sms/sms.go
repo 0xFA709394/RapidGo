@@ -1,5 +1,5 @@
-// Package sms 提供短信发送的统一抽象：消息模型、手机号规范化、
-// 内存发送器（开发/测试）、通用 Webhook 网关与阿里云短信直连实现。
+// Package sms 提供短信发送的统一抽象：消息模型、手机号规范化、内存发送器
+// （开发/测试）、通用 Webhook 网关，以及阿里云/腾讯云短信直连实现。
 package sms
 
 import (
@@ -21,12 +21,13 @@ var (
 // Message 是一条短信。模板短信使用 Template + Params，自由文本使用 Content；
 // 两者同时存在时以模板短信为准，Content 可作为网关降级内容。
 type Message struct {
-	To        string            `json:"to"`
-	SignName  string            `json:"sign_name,omitempty"`
-	Template  string            `json:"template,omitempty"`
-	Params    map[string]string `json:"params,omitempty"`
-	Content   string            `json:"content,omitempty"`
-	RequestID string            `json:"request_id,omitempty"`
+	To             string            `json:"to"`
+	SignName       string            `json:"sign_name,omitempty"`
+	Template       string            `json:"template,omitempty"`
+	Params         map[string]string `json:"params,omitempty"`
+	TemplateParams []string          `json:"template_params,omitempty"` // 有序模板参数（腾讯云等）
+	Content        string            `json:"content,omitempty"`
+	RequestID      string            `json:"request_id,omitempty"`
 }
 
 // Result 是发送结果。

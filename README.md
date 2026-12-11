@@ -37,8 +37,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   模板、自动转义与 missingkey 校验；另内置 SendGrid v3 与 Mailgun HTTP 发送器。
   详见 [docs/mailer.md](docs/mailer.md)。
 - **短信通知**：统一 `Sender` 抽象与 E.164 手机号规范化/脱敏，内置阿里云短信直连
-  （RPC 签名）、通用 Webhook 网关（HMAC-SHA256、指数退避重试）与内存发送器。
-  详见 [docs/sms.md](docs/sms.md)。
+  （RPC 签名）、腾讯云短信（TC3-HMAC-SHA256）、通用 Webhook 网关（HMAC-SHA256、
+  指数退避重试）与内存发送器。详见 [docs/sms.md](docs/sms.md)。
 - **内置中间件**：Recovery、RequestID、AccessLog、[CORS 白名单](docs/cors.md)、Timeout（竞态安全）、
   RateLimit（内存与 [Redis 分布式](docs/rate-limit.md)、可配置代理信任）、AccessLog（可配置代理信任）、JWT、SecurityHeaders、
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)
@@ -232,6 +232,7 @@ signature/            开放 API HMAC 请求签名 / 防重放
 storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
+sms/                  阿里云/腾讯云短信 / Webhook / 内存发送器
 cronx/                定时任务组件
 worker/               有界后台任务池（背压、重试、优雅停机）
 grpcx/                gRPC 组件 + HTTP→gRPC JSON Gateway

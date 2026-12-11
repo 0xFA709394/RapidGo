@@ -55,7 +55,7 @@
 │  storage/s3        S3·MinIO·OSS 兼容驱动 / SigV4 / 预签名 URL / 列表               │
 │  xlsx              Excel 读写：Workbook/Sheet / 样式 / 共享字符串 / 资源限制         │
 │  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │
-│  sms               短信：阿里云 RPC 签名 / Webhook HMAC / 手机号规范化·脱敏         │
+│  sms               短信：阿里云 / 腾讯云 / Webhook / 内存 / E.164 规范化·脱敏       │
 │  webhook           Webhook：HMAC-SHA256 / 时间戳窗口 / Body 恢复 / 出站签名投递     │
 │  cronx             cron：recover / 防重入 / 任务超时 / 分布式锁                   │
 │  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │

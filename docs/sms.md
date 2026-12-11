@@ -1,11 +1,12 @@
 # 短信发送
 
-`sms` 包统一短信消息模型与发送接口，内置三种实现：
+`sms` 包统一短信消息模型与发送接口，内置四种实现：
 
 | 实现 | 用途 |
 |---|---|
 | `MemorySender` | 本地开发、单元测试、消息断言，不真正发送 |
 | `AliyunSender` | 直连阿里云短信 OpenAPI（dysmsapi 2017-05-25） |
+| `TencentSender` | 直连腾讯云短信 SendSms（2021-01-11，TC3-HMAC-SHA256） |
 | `WebhookSender` | 对接自建网关或任意短信服务商代理，支持 HMAC 签名与重试 |
 
 ## 消息模型
@@ -15,8 +16,9 @@ type Message struct {
     To        string            // 手机号，支持 13800138000 / +8613800138000 / 0086...
     SignName  string            // 短信签名
     Template  string            // 模板 CODE / 名称
-    Params    map[string]string // 模板参数，如 {"code":"1234"}
-    Content   string            // 自由文本（与模板二选一）
+    Params         map[string]string // 模板参数，如 {"code":"1234"}
+    TemplateParams []string          // 有序模板参数（腾讯云等）
+    Content        string            // 自由文本（与模板二选一）
     RequestID string            // 业务追踪 ID，Webhook 会放入 X-Request-ID
 }
 ```
@@ -80,6 +82,38 @@ sender, err := sms.NewWebhookSender(sms.WebhookConfig{
 并做重放窗口校验。返回 2xx 视为成功，消息 ID 从 `X-Message-ID` 或响应 JSON
 `{"message_id":"..."}` 读取；5xx/429 与网络错误按指数退避重试，网关可依据
 `request_id` 做幂等去重。
+
+## 腾讯云直连
+
+```go
+sender, err := sms.NewTencentSender(sms.TencentConfig{
+    SecretID:   os.Getenv("TENCENT_SECRET_ID"),
+    SecretKey:  os.Getenv("TENCENT_SECRET_KEY"),
+    SdkAppID:   os.Getenv("TENCENT_SMS_SDK_APP_ID"),
+    SignName:   "我的应用",
+    TemplateID: "123456",
+    Region:     "ap-guangzhou",
+})
+if err != nil {
+    log.Fatal(err)
+}
+res, err := sender.Send(ctx, sms.Message{
+    To:             "13800138000",
+    TemplateParams: []string{"1234", "5"}, // 腾讯云模板参数按顺序
+    RequestID:      "order-1",
+})
+```
+
+- 自动完成 TC3-HMAC-SHA256 签名（CanonicalRequest、Credential Scope、签名链）；
+- 手机号统一为 E.164（国内 +86）；
+- 腾讯云模板参数是有序数组：优先使用 `TemplateParams`；未设置时按 `Params` 的
+  数字键排序（`1,2,...`），非数字键按字典序，仅作为便捷兼容；
+- `SessionContext` 使用 `Message.RequestID`，便于回执/日志关联；
+- 默认不重试（短信非幂等）；可配置 `MaxRetries`，仅对 5xx/429/网络错误及
+  `RequestLimitExceeded`/`InternalError` 重试；
+- 业务错误返回 `*sms.ProviderError`（Code/Message），如日限额、模板非法；
+- 腾讯云短信仅支持模板发送，`Content` 自由文本会返回 `ErrInvalidMessage`；
+- `SdkAppID`、签名、模板 ID 必须在腾讯云控制台审核通过。
 
 ## 开发与测试
 

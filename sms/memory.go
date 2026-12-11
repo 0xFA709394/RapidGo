@@ -67,6 +67,9 @@ func (s *MemorySender) Last() (Message, bool) {
 }
 
 func cloneMessage(msg Message) Message {
+	if msg.TemplateParams != nil {
+		msg.TemplateParams = append([]string(nil), msg.TemplateParams...)
+	}
 	if msg.Params != nil {
 		params := make(map[string]string, len(msg.Params))
 		for k, v := range msg.Params {

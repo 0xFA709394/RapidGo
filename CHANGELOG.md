@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **腾讯云短信**：`sms.TencentSender` 实现 TC3-HMAC-SHA256 签名、模板参数有序发送、
+  SessionContext、ProviderError 与可选 5xx/限流重试。
 - **微信小程序**：`wechat` 提供 code2Session、用户数据 AES-CBC 解密与 watermark 校验、
   access_token 缓存、订阅消息（token 失效重试）与手机号获取。
 - **用量配额**：`quota` 提供小时/天/月固定窗口、Redis Lua 原子扣减、内存 Store、
