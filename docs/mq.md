@@ -285,6 +285,22 @@ total, err := redisBus.Backlog(ctx, "orders", "")               // stream 长度
 - 适合接入定时任务/自定义指标，不替代 Redis 自身的监控；
 - 只反映 Redis Streams，Kafka 积压需通过 Kafka 管理 API 采集。
 
+## 死信指标
+
+```go
+retry, _ := mq.NewRetryHandler(handler, mq.RetryOptions{
+    DeadLetterTopic: "orders-dlq",
+    Publisher:       bus,
+    Metrics:         metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_mq_dead_letters_total{topic="orders"} 3
+```
+
+按原始 topic 统计成功投递到死信的消息；死信发布失败不计数并返回错误。
+
 ## Kafka TLS 与 SASL
 
 ```yaml

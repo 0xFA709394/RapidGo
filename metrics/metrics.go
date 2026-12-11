@@ -54,6 +54,7 @@ type Metrics struct {
 	HTTPClientRequestBytes  *HistogramVec
 	HTTPClientResponseBytes *HistogramVec
 	MQKafkaBacklog          *GaugeVec
+	MQDeadLetters           *CounterVec
 	DBOpen                  *Gauge
 	DBInUse                 *Gauge
 	DBIdle                  *Gauge
@@ -163,6 +164,8 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP response body bytes by client.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "client")
 	m.MQKafkaBacklog = NewGaugeVec(namespace+"_mq_kafka_backlog",
 		"Kafka consumer group lag or topic message count by topic/group.", "topic", "group")
+	m.MQDeadLetters = NewCounterVec(namespace+"_mq_dead_letters_total",
+		"Messages moved to dead letter by original topic.", "topic")
 	m.DBOpen = NewGauge(namespace+"_db_open_connections", "Current open database connections.")
 	m.DBInUse = NewGauge(namespace+"_db_in_use_connections", "Current in-use database connections.")
 	m.DBIdle = NewGauge(namespace+"_db_idle_connections", "Current idle database connections.")
@@ -305,6 +308,13 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordMQDeadLetter 记录一次死信投递。
+func (m *Metrics) RecordMQDeadLetter(topic string) {
+	if m != nil && m.MQDeadLetters != nil && topic != "" {
+		m.MQDeadLetters.WithLabelValues(topic).Inc()
+	}
+}
 
 // RecordMQKafkaBacklog 记录 Kafka 积压查询结果。
 func (m *Metrics) RecordMQKafkaBacklog(topic, group string, value int64) {
@@ -814,6 +824,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HTTPClientRequestBytes.write(buf)
 	m.HTTPClientResponseBytes.write(buf)
 	m.MQKafkaBacklog.write(buf)
+	m.MQDeadLetters.write(buf)
 	m.DBOpen.write(buf)
 	m.DBInUse.write(buf)
 	m.DBIdle.write(buf)

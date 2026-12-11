@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 const (
@@ -56,6 +57,7 @@ type RetryOptions struct {
 	DeadLetterTopic string
 	Publisher       Bus
 	Logger          *slog.Logger
+	Metrics         *metrics.Metrics
 }
 
 // RetryOptionsFromConfig 从全局 MQ 配置构造重试选项；publisher 仅在使用死信时需要。
@@ -143,6 +145,7 @@ func NewRetryHandler(next Handler, opts RetryOptions) (Handler, error) {
 			if publishErr := opts.Publisher.Publish(ctx, deadLetter); publishErr != nil {
 				return fmt.Errorf("mq: publish dead letter after %d attempts: %w (handler: %v)", attempt, publishErr, err)
 			}
+			opts.Metrics.RecordMQDeadLetter(msg.Topic)
 			opts.Logger.Error("message moved to dead letter",
 				"topic", msg.Topic, "dead_letter_topic", opts.DeadLetterTopic, "attempt", attempt, "err", err)
 			return nil
