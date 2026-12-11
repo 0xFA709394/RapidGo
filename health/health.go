@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Checker 依赖探活接口。orm.DB 与 cache.Client 已内置实现。
@@ -26,9 +28,10 @@ func (f CheckerFunc) HealthCheck(ctx context.Context) error { return f(ctx) }
 
 // Registry 探活注册中心。
 type Registry struct {
-	mu    sync.RWMutex
-	items map[string]Checker
-	ready atomic.Bool
+	mu      sync.RWMutex
+	items   map[string]Checker
+	ready   atomic.Bool
+	metrics *metrics.Metrics
 }
 
 // New 创建注册中心，初始状态为就绪。
@@ -38,10 +41,20 @@ func New() *Registry {
 	return r
 }
 
+// WithMetrics 绑定健康检查指标。
+func (r *Registry) WithMetrics(m *metrics.Metrics) *Registry {
+	r.metrics = m
+	if m != nil {
+		m.SetHealthReady(r.ready.Load())
+	}
+	return r
+}
+
 // SetReady 切换实例是否接收业务流量。置 false 后 readiness 返回 503，
 // liveness 保持 200，可用于发布摘流；依赖 Checker 仍由 Check 独立执行。
 func (r *Registry) SetReady(ready bool) {
 	r.ready.Store(ready)
+	r.metrics.SetHealthReady(ready)
 }
 
 // Register 登记依赖探活项（如 "db"、"cache"）。
@@ -73,7 +86,10 @@ func (r *Registry) Check(ctx context.Context) map[string]error {
 	resultCh := make(chan result, len(items))
 	for name, checker := range items {
 		go func() {
-			resultCh <- result{name: name, err: checkHealth(ctx, checker)}
+			started := time.Now()
+			err := checkHealth(ctx, checker)
+			r.metrics.RecordHealthCheck(name, time.Since(started), err)
+			resultCh <- result{name: name, err: err}
 		}()
 	}
 	results := make(map[string]error, len(items))

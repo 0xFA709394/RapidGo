@@ -96,6 +96,9 @@ type Metrics struct {
 	MailDeliveries          *CounterVec
 	MailDuration            *HistogramVec
 	MailErrors              *CounterVec
+	HealthChecks            *CounterVec
+	HealthDuration          *HistogramVec
+	HealthReady             *Gauge
 	CronRuns                *CounterVec
 	CronDuration            *HistogramVec
 	WebPushDeliveries       *CounterVec
@@ -204,6 +207,9 @@ func New(namespace string) *Metrics {
 	m.MailDeliveries = NewCounterVec(namespace+"_mail_deliveries_total", "Mail deliveries by provider and result.", "provider", "result")
 	m.MailDuration = NewHistogramVec(namespace+"_mail_duration_seconds", "Mail delivery latency by provider.", DefBuckets, "provider")
 	m.MailErrors = NewCounterVec(namespace+"_mail_errors_total", "Mail errors by provider and reason.", "provider", "reason")
+	m.HealthChecks = NewCounterVec(namespace+"_health_checks_total", "Readiness dependency checks by name and result.", "name", "result")
+	m.HealthDuration = NewHistogramVec(namespace+"_health_check_duration_seconds", "Readiness dependency check latency by name.", DefBuckets, "name")
+	m.HealthReady = NewGauge(namespace+"_health_ready", "1 when the instance is ready, 0 when draining/not ready.")
 	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
 	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
 	m.WebPushDeliveries = NewCounterVec(namespace+"_webpush_deliveries_total", "Web Push deliveries by result.", "result")
@@ -437,6 +443,34 @@ func (m *Metrics) RecordCron(job string, d time.Duration, err error) {
 		result = "error"
 	}
 	m.RecordCronResult(job, d, result)
+}
+
+// RecordHealthCheck 记录一次依赖探活结果与耗时。
+func (m *Metrics) RecordHealthCheck(name string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.HealthChecks != nil {
+		m.HealthChecks.WithLabelValues(name, result).Inc()
+	}
+	if m.HealthDuration != nil {
+		m.HealthDuration.WithLabelValues(name).Observe(d.Seconds())
+	}
+}
+
+// SetHealthReady 更新 readiness 状态指标。
+func (m *Metrics) SetHealthReady(ready bool) {
+	if m != nil && m.HealthReady != nil {
+		value := 0.0
+		if ready {
+			value = 1
+		}
+		m.HealthReady.Set(value)
+	}
 }
 
 // RecordMailError 记录邮件失败原因。
@@ -822,6 +856,9 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.MailDeliveries.write(buf)
 	m.MailDuration.write(buf)
 	m.MailErrors.write(buf)
+	m.HealthChecks.write(buf)
+	m.HealthDuration.write(buf)
+	m.HealthReady.write(buf)
 	m.CronRuns.write(buf)
 	m.CronDuration.write(buf)
 	m.WebPushDeliveries.write(buf)

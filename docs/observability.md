@@ -45,6 +45,21 @@ app_build_info{commit="abc123",go_version="go1.27.4",version="0.2.0"} 1
 用于确认线上运行版本、对比发布记录、在 Grafana 中按版本过滤。
 脚手架生成的 `cmd/server/main.go` 已默认调用。
 
+### 健康探针指标
+
+```go
+healthReg := health.New().WithMetrics(m)
+```
+
+```text
+app_health_ready 1
+app_health_checks_total{name="db",result="ok"} 100
+app_health_checks_total{name="redis",result="error"} 1
+app_health_check_duration_seconds_count{name="db"} 100
+```
+
+`health_ready` 在 `SetReady(false)` 摘流时变为 0；依赖检查每次 `/readyz` 刷新。
+
 ## 健康探针
 
 | 端点 | 语义 | 判定 |
