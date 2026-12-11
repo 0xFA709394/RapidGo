@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **图片处理**：`imagex` 提供带像素/边长上限的安全解码（JPEG/PNG/GIF）、
+  contain/cover/exact 双线性缩放、缩略图、裁剪与编码，所有操作保留透明通道。
 - **搜索抽象与内存索引**：`search` 定义后端无关 `Index` 接口与 `MemoryIndex`，
   支持中英文分词（CJK 单字+二元组）、BM25 排序、eq/ne/in/比较/prefix/exists 过滤、
   多字段排序、分页与并发读写，可替换为外部搜索引擎实现。
