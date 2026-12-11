@@ -393,3 +393,18 @@ func TestDoctorRequiresListenAddr(t *testing.T) {
 		t.Fatalf("expected addr errors: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsMissingStaticDir(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.StaticDir = "/definitely/missing/static"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "warn" && strings.Contains(finding.Message, "static_dir") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected static_dir warning: %+v", findings)
+	}
+}
