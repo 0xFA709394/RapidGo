@@ -62,3 +62,59 @@ Webhook 路由，不要用于需要读取压缩包或超大文件的接口。
 不同 provider 的签名 Header 和拼接规则可能不同。当前实现对应上述 RapidGo 通用规则；
 接入 Stripe、GitHub 等特定格式时，可复用 `Sign`/`Verify` 的常量时间校验，按 provider
 规范解析其签名 Header。
+
+## 出站 Webhook 发送
+
+`webhook.Sender` 用于把平台事件可靠地推送给第三方或内部服务，签名规则与入站中间件一致：
+
+```go
+sender, err := webhook.NewSender(webhook.SenderConfig{
+    URL:          "https://partner.example.com/webhooks/orders",
+    Secret:       os.Getenv("ORDER_WEBHOOK_SECRET"),
+    MaxRetries:   3,
+    RetryBackoff: 200 * time.Millisecond,
+})
+if err != nil {
+    return err
+}
+
+delivery, err := sender.SendJSON(ctx, map[string]any{
+    "event":    "order.paid",
+    "order_id": "o-1",
+})
+```
+
+接收方用相同 Header 验签：
+
+```go
+router.POST("/webhooks/orders", h.HandleOrder,
+    webhook.HMAC(os.Getenv("ORDER_WEBHOOK_SECRET"), webhook.Options{
+        SignatureHeader: "X-Webhook-Signature",
+        TimestampHeader: "X-Webhook-Timestamp",
+    }),
+)
+```
+
+### 请求头与重试
+
+| Header | 说明 |
+|---|---|
+| `X-Webhook-ID` | 每次投递唯一的 UUID，重试保持不变，可用于接收方幂等 |
+| `X-Webhook-Timestamp` | Unix 秒，参与签名 |
+| `X-Webhook-Signature` | `HMAC-SHA256(secret, timestamp + "." + body)` |
+
+- 5xx、429 与网络错误按 `MaxRetries` 指数退避重试；4xx 视为明确拒绝，不重试。
+- 同一投递的 ID 与时间戳在重试间保持不变；接收方可按 ID 去重。
+- 成功返回 `Delivery{ID, Timestamp, Status, Attempts}`。
+- 失败返回 `*DeliveryError`：`Status=0` 表示网络错误；HTTP 拒绝可用
+  `errors.Is(err, webhook.ErrRejected)` 判断，并读取 `Status`/`Body`/`Attempts`。
+- 额外 `Headers` 不会覆盖 ID/签名/时间戳等安全头；`SignatureHeader` 等可配置以兼容
+  接收方已有约定。
+- 响应体最多读取 4 KiB 作为错误信息，避免恶意接收方占用内存。
+
+### 可靠性建议
+
+- 重要事件优先走 Outbox + Worker 异步投递，HTTP 请求只负责落库，避免第三方超时拖垮主流程。
+- 为接收方提供可重放的事件 ID，并按 `X-Webhook-ID` 做幂等；失败进入重试队列/死信。
+- 密钥按接收方隔离，定期轮换；生产环境必须使用 HTTPS。
+- 发送前校验目标 URL（防止 SSRF），不要把用户可控 URL 直接传给 Sender。

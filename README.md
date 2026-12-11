@@ -78,7 +78,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/observability.md](docs/observability.md)。
 - **安全**：TLS、可配置 [SecurityHeaders/CSP/HSTS](docs/security-headers.md)、bcrypt 密码哈希与强度策略、TOTP 二次验证与一次性恢复码、Redis 登录失败锁定、一次性随机令牌及哈希存储、
   JWT JTI/Redis 注销撤销与用户会话管理、[日志脱敏](docs/logging.md)、[CSRF 双提交](docs/csrf.md)、
-  Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、生产环境
+  Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、出站 Webhook
+  投递（事件 ID、签名、5xx/429 重试）、生产环境
   启动强制校验（JWT 密钥、IM 鉴权模式、日志级别等违规即拒绝启动）。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
   model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen migration` 生成
@@ -151,7 +152,7 @@ auth/                 统一 JWT 身份、Principal 与角色权限策略
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
 featureflag/          特性开关、用户/租户灰度与配置热加载
-webhook/              Webhook HMAC 验签与 HTTP 中间件
+webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
 openapi/              OpenAPI 3.0 文档生成 + Swagger UI

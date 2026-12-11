@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **出站 Webhook**：`webhook.Sender` 支持签名投递（事件 ID、时间戳、HMAC-SHA256）、
+  JSON/原始 Body、可配置 Header 与签名头名、5xx/429/网络错误指数退避重试、4xx 拒绝分类
+  与 `DeliveryError` 诊断；与入站 `webhook.HMAC` 签名规则一致。
 - **特性开关与灰度**：`featureflag` 包支持全局启停、用户/租户白名单与黑名单、
   按用户或租户稳定哈希的百分比灰度、评估原因、context 主体传递，以及 YAML/JSON
   配置文件校验、原子替换与 `FileSource` 热加载组件。
