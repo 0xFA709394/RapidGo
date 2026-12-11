@@ -103,6 +103,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、出站 Webhook
   投递（事件 ID、签名、5xx/429 重试）、生产环境
   启动强制校验（JWT 密钥、IM 鉴权模式、日志级别等违规即拒绝启动）。
+- **管理端点**：受认证保护的 cron 查看/手动执行、Worker 统计与聚合健康检查，
+  Authorizer 必填，支持自定义前缀与执行超时。详见 [docs/admin.md](docs/admin.md)。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
   model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen migration` 生成
   版本化迁移及 `cmd/migrate` up/status/down 命令；`rapidgo gen proto` 执行 protoc 生成 gRPC 代码。
@@ -169,6 +171,7 @@ static/            静态资源（含 IM 聊天演示页）
 ```
 rapidgo.go            App 生命周期 / Component 抽象
 config/               YAML + 环境变量 + 严格校验 / Dynamic 热更新
+admin/                受保护的管理端点（cron / worker / health）
 logx/                 slog 封装（console/json、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射

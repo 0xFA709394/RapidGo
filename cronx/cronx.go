@@ -24,6 +24,9 @@ type JobFn func(ctx context.Context) error
 // ErrJobLocked 表示任务锁已被其他执行者持有，本次未运行任务。
 var ErrJobLocked = errors.New("cronx: job lock held")
 
+// ErrJobNotFound 表示按名称执行的任务不存在。
+var ErrJobNotFound = errors.New("cronx: job not found")
+
 // Server 定时任务组件。
 type Server struct {
 	cfg     config.Cron
@@ -109,7 +112,7 @@ func (s *Server) Run(ctx context.Context, name string) error {
 			return s.runJob(ctx, js.job)
 		}
 	}
-	return fmt.Errorf("cronx: job %q not found", name)
+	return fmt.Errorf("%w: %q", ErrJobNotFound, name)
 }
 
 // runJob 包装任务执行：分布式锁 -> 超时 ctx -> 记录耗时。
