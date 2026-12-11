@@ -3,6 +3,7 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/storage"
 )
 
 // Record 是持久化审计记录，不包含请求/响应体。
@@ -191,6 +193,69 @@ func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int
 		return 0, fmt.Errorf("audit: purge expired records: %w", result.Error)
 	}
 	return result.RowsAffected, nil
+}
+
+// Archive 将 created_at 早于 cutoff 的审计记录以 NDJSON 归档到 target，然后分批删除。
+// 采用至少一次语义：先写对象，再删数据库；Put 失败不会删除源记录。
+func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix string, cutoff time.Time, batchSize int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("audit: gorm store required")
+	}
+	if target == nil {
+		return 0, errors.New("audit: archive target required")
+	}
+	if cutoff.IsZero() {
+		return 0, errors.New("audit: cutoff required")
+	}
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	if batchSize > 10000 {
+		batchSize = 10000
+	}
+	if prefix == "" {
+		prefix = "audit/"
+	}
+	if !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	var total int64
+	var afterID uint64
+	for {
+		var records []Record
+		query := s.db.WithContext(ctx).Where("created_at < ?", cutoff.UTC()).Order("id ASC").Limit(batchSize)
+		if afterID > 0 {
+			query = query.Where("id > ?", afterID)
+		}
+		if err := query.Find(&records).Error; err != nil {
+			return total, fmt.Errorf("audit: select archive batch: %w", err)
+		}
+		if len(records) == 0 {
+			return total, nil
+		}
+		var body bytes.Buffer
+		ids := make([]uint64, 0, len(records))
+		for _, record := range records {
+			data, err := json.Marshal(record)
+			if err != nil {
+				return total, fmt.Errorf("audit: encode archive record: %w", err)
+			}
+			body.Write(data)
+			body.WriteByte('\n')
+			ids = append(ids, record.ID)
+		}
+		name := fmt.Sprintf("%s%s-%d-%d.ndjson", prefix,
+			time.Now().UTC().Format("20060102T150405.000000000"), ids[0], ids[len(ids)-1])
+		if _, err := target.Put(ctx, name, bytes.NewReader(body.Bytes()), int64(body.Len())); err != nil {
+			return total, fmt.Errorf("audit: archive batch: %w", err)
+		}
+		result := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&Record{})
+		if result.Error != nil {
+			return total, fmt.Errorf("audit: delete archived batch: %w", result.Error)
+		}
+		total += result.RowsAffected
+		afterID = ids[len(ids)-1]
+	}
 }
 
 func escapeLike(value string) string {

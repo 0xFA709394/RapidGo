@@ -137,3 +137,18 @@ for {
 - 返回本次删除行数，循环到 0 即清理完成；
 - 可由 cronx 定时执行，建议在低峰期运行；
 - 审计保留周期应满足合规要求，清理前做好归档/备份。
+
+## 归档到对象存储
+
+`GormStore.Archive` 将过期记录写成 NDJSON 对象后再分批删除：
+
+```go
+archived, err := store.Archive(ctx, objects, "audit/", cutoff, 1000)
+```
+
+- `objects` 为任意 `storage.Store`（本地、S3 等）；
+- 每批生成 `<prefix>/<UTC时间>-<firstID>-<lastID>.ndjson`；
+- 先 `Put` 成功再删除数据库记录，写入失败不会丢审计；
+- 采用至少一次语义：删除失败后重跑可能产生重复归档，需按主键/ID 去重或接受重复；
+- `batchSize<=0` 默认 1000，最大 10000；
+- 可先归档再调用 `PurgeBefore`，或直接用 Archive 完成归档+清理。
