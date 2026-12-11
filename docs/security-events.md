@@ -105,6 +105,20 @@ archived, err := store.Archive(ctx, objects, "security-events/", cutoff, 1000)
 ```
 
 每批写 NDJSON + `.sha256` sidecar，全部成功后才删除源记录，语义与审计归档一致。
+
+自动维护：
+
+```go
+maintenance, err := securityevents.NewMaintenance(securityevents.MaintenanceOptions{
+    Store:     store,
+    Target:    objects,
+    Retention: 90 * 24 * time.Hour,
+    Interval:  24 * time.Hour,
+})
+app.Register(maintenance)
+```
+
+Start 立即归档一次，之后按 Interval 运行；归档失败保留源记录并记录 ERROR。
 可使用 `securityevents.VerifyArchive` / `VerifyArchives` 或通用
 `storage.VerifyChecksum` / `VerifyChecksums` 校验。
 
