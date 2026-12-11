@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rapidgo/rapidgo/metrics"
 )
@@ -33,5 +34,23 @@ func TestUploadMetrics(t *testing.T) {
 		!strings.Contains(body, `test_upload_sessions_total{result="created"} 1`) ||
 		!strings.Contains(body, `test_upload_sessions_total{result="completed"} 1`) {
 		t.Fatalf("upload metrics missing:\n%s", body)
+	}
+}
+
+func TestUploadSessionCleanupMetric(t *testing.T) {
+	registry := metrics.New("test")
+	manager, _, _ := setup(t, Options{ChunkSize: 4, Metrics: registry})
+	ctx := context.Background()
+	if _, err := manager.Create(ctx, CreateRequest{Size: 4}); err != nil {
+		t.Fatal(err)
+	}
+	manager.now = func() time.Time { return time.Now().Add(48 * time.Hour) }
+	if cleaned, err := manager.Cleanup(ctx); err != nil || cleaned != 1 {
+		t.Fatalf("cleanup = %d %v", cleaned, err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_upload_sessions_total{result="cleaned"} 1`) {
+		t.Fatalf("cleanup metric missing:\n%s", rec.Body.String())
 	}
 }

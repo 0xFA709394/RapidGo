@@ -112,6 +112,8 @@ app_upload_completed_total 30
 app_upload_sessions_total{result="created"} 31
 app_upload_sessions_total{result="completed"} 30
 app_upload_sessions_total{result="aborted"} 1
+app_upload_sessions_total{result="expired"} 2
+app_upload_sessions_total{result="cleaned"} 3
 ```
 
 - 分片成功/失败计数；

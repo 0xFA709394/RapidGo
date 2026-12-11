@@ -490,6 +490,7 @@ func (m *Manager) Cleanup(ctx context.Context) (int, error) {
 		unlock := m.lock(session.ID)
 		m.cleanup(ctx, session)
 		unlock()
+		m.metrics.RecordUploadSession("cleaned")
 		cleaned++
 	}
 	return cleaned, nil
@@ -508,6 +509,7 @@ func (m *Manager) get(ctx context.Context, id string) (Session, error) {
 	}
 	if !m.now().Before(session.ExpiresAt) {
 		m.cleanup(ctx, session)
+		m.metrics.RecordUploadSession("expired")
 		return Session{}, ErrExpired
 	}
 	return session, nil
