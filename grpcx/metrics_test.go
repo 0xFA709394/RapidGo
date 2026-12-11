@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/grpcx"
@@ -58,5 +59,21 @@ func TestGRPCStreamLimitMetric(t *testing.T) {
 	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if !strings.Contains(rec.Body.String(), "test_grpc_concurrent_streams_limit 16") {
 		t.Fatalf("stream limit metric missing:\n%s", rec.Body.String())
+	}
+}
+
+func TestGRPCMessageSizeMetrics(t *testing.T) {
+	m := metrics.New("test")
+	interceptor := grpcx.NewUnaryMetrics(m)
+	handler := func(context.Context, any) (any, error) { return wrapperspb.String("hello"), nil }
+	if _, err := interceptor(context.Background(), wrapperspb.String("abc"), &grpc.UnaryServerInfo{FullMethod: "/test.Service/Do"}, handler); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_grpc_request_bytes_sum{method="/test.Service/Do"} 5`) ||
+		!strings.Contains(body, `test_grpc_response_bytes_sum{method="/test.Service/Do"} 7`) {
+		t.Fatalf("gRPC message size metrics missing:\n%s", body)
 	}
 }

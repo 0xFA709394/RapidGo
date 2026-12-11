@@ -36,6 +36,8 @@ type Metrics struct {
 	GRPCActiveStreams       *Gauge
 	GRPCActiveUnary         *Gauge
 	GRPCStreamLimit         *Gauge
+	GRPCRequestBytes        *HistogramVec
+	GRPCResponseBytes       *HistogramVec
 	WSConns                 *Gauge
 	SecurityEvents          *CounterVec
 	MQMessages              *CounterVec
@@ -120,6 +122,10 @@ func New(namespace string) *Metrics {
 	m.GRPCActiveStreams = NewGauge(namespace+"_grpc_streams_active", "Current active gRPC server streams.")
 	m.GRPCActiveUnary = NewGauge(namespace+"_grpc_unary_active", "Current active gRPC unary requests.")
 	m.GRPCStreamLimit = NewGauge(namespace+"_grpc_concurrent_streams_limit", "Configured gRPC max concurrent streams (0=default).")
+	m.GRPCRequestBytes = NewHistogramVec(namespace+"_grpc_request_bytes",
+		"gRPC unary request message bytes by method.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "method")
+	m.GRPCResponseBytes = NewHistogramVec(namespace+"_grpc_response_bytes",
+		"gRPC unary response message bytes by method.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "method")
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
 		"Security rejections by protocol and reason.", "protocol", "reason")
@@ -236,6 +242,19 @@ func (m *Metrics) HTTPInflightInc() {
 func (m *Metrics) HTTPInflightDec() {
 	if m != nil && m.HTTPInflight != nil {
 		m.HTTPInflight.Dec()
+	}
+}
+
+// RecordGRPCBytes 记录 gRPC unary 请求/响应消息大小；负数忽略。
+func (m *Metrics) RecordGRPCBytes(method string, request, response int) {
+	if m == nil {
+		return
+	}
+	if m.GRPCRequestBytes != nil && request >= 0 {
+		m.GRPCRequestBytes.WithLabelValues(method).Observe(float64(request))
+	}
+	if m.GRPCResponseBytes != nil && response >= 0 {
+		m.GRPCResponseBytes.WithLabelValues(method).Observe(float64(response))
 	}
 }
 
@@ -716,6 +735,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCActiveStreams.write(buf)
 	m.GRPCActiveUnary.write(buf)
 	m.GRPCStreamLimit.write(buf)
+	m.GRPCRequestBytes.write(buf)
+	m.GRPCResponseBytes.write(buf)
 	m.WSConns.write(buf)
 	m.SecurityEvents.write(buf)
 	m.MQMessages.write(buf)

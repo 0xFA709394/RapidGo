@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/rapidgo/rapidgo/metrics"
 )
@@ -17,7 +18,16 @@ func NewUnaryMetrics(m *metrics.Metrics) grpc.UnaryServerInterceptor {
 		start := time.Now()
 		m.UnaryStarted()
 		defer m.UnaryFinished()
+		requestBytes := -1
+		if msg, ok := req.(proto.Message); ok && msg != nil {
+			requestBytes = proto.Size(msg)
+		}
 		resp, err := handler(ctx, req)
+		responseBytes := -1
+		if msg, ok := resp.(proto.Message); ok && msg != nil {
+			responseBytes = proto.Size(msg)
+		}
+		m.RecordGRPCBytes(info.FullMethod, requestBytes, responseBytes)
 		m.RecordGRPC(info.FullMethod, status.Code(err).String(), time.Since(start))
 		return resp, err
 	}
