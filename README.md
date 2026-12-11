@@ -100,7 +100,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
   model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen migration` 生成
   版本化迁移及 `cmd/migrate` up/status/down 命令；`rapidgo gen proto` 执行 protoc 生成 gRPC 代码。
-- **配置系统**：YAML + `RAPIDGO_<段>_<字段>` 环境变量覆盖，敏感信息不进仓库。
+- **配置系统**：YAML + `RAPIDGO_<段>_<字段>` 环境变量覆盖，敏感信息不进仓库；
+  `config.Dynamic` 支持文件热更新、严格校验、原子替换、订阅回调与 slog 级别动态切换。
+  详见 [docs/dynamic-config.md](docs/dynamic-config.md)。
 - **国际化**：YAML 文案包、Accept-Language 权重协商、默认/基础语言回退和请求级
   翻译，详见 [docs/i18n.md](docs/i18n.md)。
 
@@ -160,7 +162,7 @@ static/            静态资源（含 IM 聊天演示页）
 
 ```
 rapidgo.go            App 生命周期 / Component 抽象
-config/               YAML + 环境变量三层配置
+config/               YAML + 环境变量 + 严格校验 / Dynamic 热更新
 logx/                 slog 封装（console/json、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射

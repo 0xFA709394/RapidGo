@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **动态配置热更新**：`config.Dynamic` 支持 YAML/环境变量热重载、生产严格校验、
+  原子快照替换、订阅回调与 panic 隔离、`slog.LevelVar` 日志级别动态切换及手动 Reload。
 - **推送通知（FCM + APNs）**：`push` 提供 `Sender` 抽象、内存发送器、FCM HTTP v1
   与 APNs HTTP/2 实现；支持 token/topic、通知/数据消息、高优先级/声音/角标、
   FCM OAuth 与 APNs ES256 provider token 缓存/刷新、5xx/429 重试及永久错误分类。

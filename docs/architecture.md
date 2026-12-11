@@ -18,7 +18,7 @@
                      │ 依赖（replace 本地联调 → 发布后指向版本号）
 ┌────────────────────────── 框架库 github.com/rapidgo/rapidgo ─────────────────┐
 │  rapidgo           App 生命周期 / Component / FuncComponent                     │
-│  config            默认值 → YAML → 环境变量三层叠加 + 校验                       │
+│  config            默认值 → YAML → 环境变量 + 严格校验 / Dynamic 热更新           │
 │  logx              slog：console/json、文件轮转、组件级、请求上下文、字段脱敏      │
 │  i18n              YAML 文案 / Accept-Language / 回退 / 请求级翻译                 │
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
