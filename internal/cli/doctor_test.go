@@ -228,3 +228,25 @@ func TestDoctorChecksHTTPTimeouts(t *testing.T) {
 		t.Fatalf("expected drain/shutdown error: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsDBSettings(t *testing.T) {
+	cfg := config.Default()
+	cfg.DB.Enabled = true
+	cfg.DB.DSN = "file:test.db"
+	cfg.DB.MaxOpenConns = 0
+	cfg.Redis.Enabled = true
+	cfg.Redis.Addr = "localhost:6379"
+	findings := Doctor(cfg)
+	var dbWarn, redisWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "db.max_open_conns") {
+			dbWarn = true
+		}
+		if strings.Contains(finding.Message, "redis.slow_query_threshold") {
+			redisWarn = true
+		}
+	}
+	if !dbWarn || !redisWarn {
+		t.Fatalf("expected db/redis warnings: %+v", findings)
+	}
+}

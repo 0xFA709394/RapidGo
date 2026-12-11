@@ -178,8 +178,20 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.DB.Enabled && cfg.DB.DSN == "" {
 		add("error", "db.dsn 为空")
 	}
+	if cfg.DB.Enabled && cfg.DB.MaxOpenConns == 0 {
+		add("warn", "db.max_open_conns 为 0（不限制），建议按数据库容量设置")
+	}
+	if cfg.DB.Enabled && cfg.DB.SlowQueryThreshold == 0 {
+		add("warn", "db.slow_query_threshold 为 0（关闭），建议设置慢查询阈值")
+	}
 	if cfg.Redis.Enabled && cfg.Redis.Addr == "" {
 		add("error", "redis.addr 为空")
+	}
+	if cfg.Redis.Enabled && cfg.Redis.PoolSize == 0 {
+		add("warn", "redis.pool_size 为 0，使用默认 10")
+	}
+	if cfg.Redis.Enabled && cfg.Redis.SlowQueryThreshold == 0 {
+		add("warn", "redis.slow_query_threshold 为 0（关闭），建议设置慢命令阈值")
 	}
 	if cfg.Redis.Enabled && prod && !cfg.Redis.TLS.Enabled {
 		add("warn", "生产 Redis 未启用 TLS")
