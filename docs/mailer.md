@@ -176,3 +176,44 @@ renderer, err := mailer.NewRendererFromDir("templates/mail",
   `template.HTML` 并确保来源完全可信；
 - 主题渲染结果若包含换行，`Send` 会在邮件头校验阶段拒绝，防止 Header 注入；
 - 模板渲染是纯内存操作，Renderer 可并发复用；模板源文件属于可信代码，不要从用户输入加载。
+
+## HTTP 邮件服务商
+
+除 SMTP 外，`mailer` 还内置 SendGrid v3 与 Mailgun HTTP 发送器，均实现
+`mailer.Sender`，可直接替换：
+
+```go
+var sender mailer.Sender
+
+sender, err = mailer.NewSendGrid(mailer.SendGridConfig{
+    APIKey:   os.Getenv("SENDGRID_API_KEY"),
+    From:     "Shop <shop@example.com>",
+    MaxRetries: 1,
+})
+// 或
+sender, err = mailer.NewMailgun(mailer.MailgunConfig{
+    Domain:   "mg.example.com",
+    APIKey:   os.Getenv("MAILGUN_API_KEY"),
+    From:     "Shop <shop@example.com>",
+    MaxRetries: 1,
+})
+
+err = sender.Send(ctx, mailer.Message{
+    To:      []string{"alice@example.com"},
+    Subject: "订单已支付",
+    Text:    "订单已支付。",
+    HTML:    "<p>订单已支付。</p>",
+})
+```
+
+- `From` 为默认发件人，`Message.From` 可覆盖；发件域需在服务商完成验证；
+- 文本/HTML/抄送/密送/Reply-To/自定义 Header/附件与 SMTP 使用同一 `Message`；
+- SendGrid 使用 Bearer API Key；Mailgun 使用 `api` + API Key Basic Auth；
+- 附件以 Base64（SendGrid）或 multipart（Mailgun）传输；
+- 429/5xx/网络错误可按 `MaxRetries` 指数退避重试；4xx 不重试；
+- HTTP 错误返回 `*mailer.HTTPError`，包含 Provider、Status、响应体摘要；
+- 服务商 API 成功仅代表已接收，最终投递仍需 webhook/退信处理；
+- 不要把 API Key 写入代码或日志，使用密钥管理/环境变量。
+
+SendGrid 默认端点 `https://api.sendgrid.com/v3/mail/send`，Mailgun 默认
+`https://api.mailgun.net`，可通过 `Endpoint` 指向代理或测试服务。

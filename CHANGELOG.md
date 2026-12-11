@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 邮件服务商**：`mailer.SendGridSender` 与 `mailer.MailgunSender` 支持文本/HTML、
+  抄送/密送、Reply-To、自定义 Header、附件、429/5xx 重试与 `HTTPError`。
 - **上传会话 Redis 存储与清理任务**：`uploads.RedisSessionStore` 共享上传会话元数据，
   `uploads.Janitor` 定期清理过期会话与临时分片，`Manager.Cleanup` 支持手动清理。
 - **Redis Streams 消息总线**：`mq.NewRedisBus` 支持广播/消费组、并发消费、XACK、

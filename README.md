@@ -34,7 +34,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   [docs/storage.md](docs/storage.md) · [docs/s3.md](docs/s3.md)。
 - **邮件通知**：SMTP 文本/HTML、抄送/密送、Reply-To/Message-ID/自定义 Header、附件、
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护；`mailer.Renderer` 支持主题/文本/HTML
-  模板、自动转义与 missingkey 校验。详见 [docs/mailer.md](docs/mailer.md)。
+  模板、自动转义与 missingkey 校验；另内置 SendGrid v3 与 Mailgun HTTP 发送器。
+  详见 [docs/mailer.md](docs/mailer.md)。
 - **短信通知**：统一 `Sender` 抽象与 E.164 手机号规范化/脱敏，内置阿里云短信直连
   （RPC 签名）、通用 Webhook 网关（HMAC-SHA256、指数退避重试）与内存发送器。
   详见 [docs/sms.md](docs/sms.md)。
