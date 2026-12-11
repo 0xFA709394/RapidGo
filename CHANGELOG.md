@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **Markdown 链接测试**：校验 README/docs 内部相对链接。
 - **README 生产就绪与可观测性概览**。
 - **指标基准测试**：记录与抓取性能基线。
 - **doctor 提示生产默认 issuer/auto_migrate**。
