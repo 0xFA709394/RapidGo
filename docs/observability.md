@@ -3,7 +3,7 @@
 ## 指标命名空间
 
 `metrics.New("my-app")` 会规范化为 `my_app`，数字开头会加 `app_` 前缀，确保符合
-Prometheus 指标名规则；测试会校验 `/metrics` 中所有指标名与标签名合法，并要求每个样本都有 TYPE 声明、HELP 非空、数值可解析，且 HELP/TYPE 不重复。
+Prometheus 指标名规则；测试会校验 `/metrics` 中所有指标名与标签名合法，并要求每个样本都有 TYPE 声明、HELP 非空、数值可解析，且 HELP/TYPE 不重复；并发写入与抓取通过 race 测试。
 
 ## 指标（Prometheus）
 

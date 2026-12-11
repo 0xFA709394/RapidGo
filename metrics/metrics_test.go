@@ -222,3 +222,22 @@ func TestExpositionNoDuplicateHeaders(t *testing.T) {
 		seen[fields[2]] = true
 	}
 }
+
+func TestExpositionConcurrent(t *testing.T) {
+	m := metrics.New("app")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 100; i++ {
+			m.RecordHTTP("GET", "/x", "200", time.Millisecond)
+			m.RecordAuthEvent("password_weak")
+			m.RecordCacheHit()
+			m.RecordDBQuery(time.Millisecond, false, nil)
+		}
+	}()
+	for i := 0; i < 20; i++ {
+		rec := httptest.NewRecorder()
+		m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	}
+	<-done
+}
