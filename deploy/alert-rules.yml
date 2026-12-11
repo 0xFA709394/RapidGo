@@ -349,3 +349,13 @@ groups:
           severity: warning
         annotations:
           summary: "TOTP code replay detected"
+
+  - name: rapidgo-password
+    rules:
+      - alert: RapidGoPasswordReuse
+        expr: increase(rapidgo_auth_events_total{event="password_reused"}[1h]) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Frequent password reuse attempts"
