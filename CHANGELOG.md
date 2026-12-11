@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **`rapidgo doctor`**：检查生产配置风险（TLS/JWT/CORS/DB/MQ/限制）。
 - **生产上线检查清单**：配置/TLS/认证/限流/数据/存储/可观测性/演练。
 - **嵌套配置环境变量**：支持 `RAPIDGO_HTTP_TLS_*`、`RAPIDGO_MQ_KAFKA_SASL_*` 等。
 - **健康缓存失效**：注册新依赖时清空 readiness 缓存。

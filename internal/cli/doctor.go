@@ -1,0 +1,121 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/rapidgo/rapidgo/config"
+)
+
+// Finding 是 doctor 的一条检查结果。
+type Finding struct {
+	Level   string
+	Message string
+}
+
+// Doctor 检查生产配置的常见风险，返回可读发现。
+func Doctor(cfg *config.Config) []Finding {
+	var out []Finding
+	add := func(level, message string) { out = append(out, Finding{Level: level, Message: message}) }
+	prod := cfg.App.Env == "prod"
+
+	if cfg.App.Name == "" {
+		add("error", "app.name 为空")
+	}
+	if cfg.JWT.Secret == "" {
+		add("error", "jwt.secret 为空（生产环境必须配置）")
+	} else if len(cfg.JWT.Secret) < 32 {
+		add("warn", "jwt.secret 少于 32 字节，建议使用高熵密钥")
+	}
+	if cfg.JWT.Issuer == "" {
+		add("warn", "jwt.issuer 为空，建议设置以便审计")
+	}
+	if prod && cfg.HTTP.Enabled && cfg.HTTP.TLS.CertFile == "" {
+		add("warn", "生产 HTTP 未启用 TLS；若由网关终止 TLS 可忽略")
+	}
+	if cfg.HTTP.TLS.CertFile != "" && cfg.HTTP.TLS.KeyFile == "" {
+		add("error", "http.tls.cert_file 已配置但 key_file 为空")
+	}
+	if cfg.HTTP.TLS.RequireClientCert && cfg.HTTP.TLS.ClientCAFile == "" {
+		add("error", "require_client_cert 需要 client_ca_file")
+	}
+	if prod && len(cfg.HTTP.CORSAllowOrigins) == 0 {
+		add("warn", "生产 CORS 为空（反射任意 Origin），建议配置白名单")
+	}
+	for _, origin := range cfg.HTTP.CORSAllowOrigins {
+		if origin == "*" {
+			add("warn", "CORS 配置了 *，确认是否需要凭据与白名单")
+		}
+	}
+	if cfg.HTTP.PprofEnabled {
+		add("warn", "pprof 已启用，仅应暴露在内网或临时排查")
+	}
+	if prod && !cfg.HTTP.MetricsEnabled {
+		add("warn", "生产未启用 /metrics")
+	}
+	if cfg.HTTP.Enabled && cfg.HTTP.ReadHeaderTimeout == 0 {
+		add("warn", "read_header_timeout 为 0，使用默认 10s；建议显式配置")
+	}
+	if cfg.DB.Enabled && cfg.DB.DSN == "" {
+		add("error", "db.dsn 为空")
+	}
+	if cfg.Redis.Enabled && cfg.Redis.Addr == "" {
+		add("error", "redis.addr 为空")
+	}
+	if cfg.Redis.Enabled && prod && !cfg.Redis.TLS.Enabled {
+		add("warn", "生产 Redis 未启用 TLS")
+	}
+	if cfg.MQ.Driver == "kafka" {
+		if len(cfg.MQ.Brokers) == 0 {
+			add("error", "mq.brokers 为空")
+		}
+		if !cfg.MQ.Kafka.TLS.Enabled && cfg.MQ.Kafka.SASL.Mechanism == "" {
+			add("warn", "Kafka 未启用 TLS/SASL")
+		}
+		if cfg.MQ.Kafka.SASL.Mechanism != "" && (cfg.MQ.Kafka.SASL.Username == "" || cfg.MQ.Kafka.SASL.Password == "") {
+			add("error", "Kafka SASL 缺少 username/password")
+		}
+		if cfg.MQ.DeadLetterTopic == "" {
+			add("warn", "未配置 mq.dead_letter_topic")
+		}
+	}
+	if cfg.HTTP.MaxBodyBytes == 0 {
+		add("warn", "http.max_body_bytes 为 0（不限制），建议设置上限")
+	}
+	if cfg.HTTP.MaxInflight == 0 {
+		add("warn", "http.max_inflight_requests 为 0（不限制），建议按容量设置")
+	}
+	return out
+}
+
+// NewDoctorCmd 创建 `rapidgo doctor` 命令。
+func NewDoctorCmd() *Command {
+	cfgPath := "configs/config.yaml"
+	cmd := &Command{
+		Use:   "doctor",
+		Short: "检查配置的生产风险",
+		RunE: func(_ *Command, _ []string) error {
+			cfg, err := config.Load(cfgPath)
+			if err != nil {
+				return err
+			}
+			findings := Doctor(cfg)
+			errors := 0
+			for _, finding := range findings {
+				fmt.Printf("[%s] %s\n", strings.ToUpper(finding.Level), finding.Message)
+				if finding.Level == "error" {
+					errors++
+				}
+			}
+			if len(findings) == 0 {
+				fmt.Println("OK: 未发现明显风险")
+			}
+			if errors > 0 {
+				return fmt.Errorf("发现 %d 个配置错误", errors)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&cfgPath, "config", cfgPath, "配置文件路径")
+	return cmd
+}

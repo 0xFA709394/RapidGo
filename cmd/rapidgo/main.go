@@ -17,7 +17,7 @@ Go 快速开发框架。本 CLI 用于创建项目与生成业务代码。`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(cli.NewNewCmd(), cli.NewGenCmd(), cli.NewRunCmd(), cli.NewVersionCmd())
+	root.AddCommand(cli.NewNewCmd(), cli.NewGenCmd(), cli.NewRunCmd(), cli.NewDoctorCmd(), cli.NewVersionCmd())
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "错误:", err)
