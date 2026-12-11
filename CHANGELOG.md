@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **运行时诊断端点**：`diagnostics` 提供 Authorizer 保护的 pprof、expvar 与
+  构建/运行时信息，支持 profile 时长上限和 pprof-only/expvar-only 构造。
 - **HTTP → gRPC Gateway**：`grpcx.Gateway` 将 HTTP/JSON 映射到 unary gRPC 方法，
   支持 protojson、路径/查询参数、Header 白名单、统一错误映射与可选 envelope。
 - **HTTP 远程配置**：`config.NewRemote` 轮询 YAML/JSON 配置端点，支持 ETag/Last-Modified

@@ -119,6 +119,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   启动强制校验（JWT 密钥、IM 鉴权模式、日志级别等违规即拒绝启动）。
 - **API 弃用策略**：`middleware.Deprecated` 设置 Deprecation/Sunset/Link 头，
   截止后可选 410 Gone，新增 `errorsx.CodeGone`。详见 [docs/api-deprecation.md](docs/api-deprecation.md)。
+- **运行时诊断**：受 Authorizer 保护的 pprof、expvar 与构建/运行时信息端点，
+  支持 profile 时长限制与单模式启用。详见 [docs/diagnostics.md](docs/diagnostics.md)。
 - **管理端点**：受认证保护的 cron 查看/手动执行、Worker 统计与聚合健康检查，
   Authorizer 必填，支持自定义前缀与执行超时。详见 [docs/admin.md](docs/admin.md)。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
@@ -189,6 +191,7 @@ static/            静态资源（含 IM 聊天演示页）
 rapidgo.go            App 生命周期 / Component 抽象
 config/               YAML + 环境变量 / Dynamic 文件热更新 / Remote HTTP 配置
 admin/                受保护的管理端点（cron / worker / health）
+diagnostics/          受保护的 pprof / expvar / 运行时信息
 logx/                 slog 封装（console/json、组件级、请求上下文）
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
