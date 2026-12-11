@@ -109,8 +109,11 @@ func (s *Server) Start(ctx context.Context) error {
 		maxHeaderBytes = 1 << 20
 	}
 	handler := http.Handler(s.router)
+	if s.cfg.MaxBodyBytes > 0 {
+		handler = BodyLimit(s.cfg.MaxBodyBytes)(handler)
+	}
 	if s.cfg.MaxInflight > 0 {
-		handler = InflightLimit(s.cfg.MaxInflight)(s.router)
+		handler = InflightLimit(s.cfg.MaxInflight)(handler)
 	}
 	s.srv = &http.Server{
 		Addr:              s.cfg.Addr,

@@ -20,6 +20,23 @@ http:
 - `drain_delay`：readiness 摘流后等待负载均衡器传播；
 - `shutdown_timeout`：优雅停机总窗口。
 
+## 请求体上限
+
+```yaml
+http:
+  max_body_bytes: 8388608 # 8 MiB；0=不限制
+```
+
+服务器级请求体上限，在路由前生效：
+
+- `Content-Length` 超限立即返回 413；
+- chunked 请求由 `http.MaxBytesReader` 在读取时限制；
+- 结合 `Bind` 时统一返回 `errorsx.CodePayloadTooLarge`（413）。
+
+上传路由的文件上限可能大于此值；生产配置应让 `max_body_bytes` 覆盖上传上限，或设为 0
+并在上传路由/网关单独限制。也可在自定义 Router 上使用
+`middleware.BodyLimit(maxBytes)`。
+
 ## 请求头上限
 
 ```yaml

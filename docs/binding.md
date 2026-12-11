@@ -36,15 +36,15 @@ CodeBadRequest。默认 Bind 保持原有未知字段兼容行为；表单不支
 请求体超过 `MaxBodyBytes` 返回 `CodePayloadTooLarge`（HTTP 413、gRPC
 ResourceExhausted），不再误报为普通参数错误。
 
-对不经过 `Bind` 的原始 Body 处理，可使用全局中间件：
+对不经过 `Bind` 的原始 Body 处理，可使用全局中间件或服务器配置：
 
 ```go
 r.Use(middleware.BodyLimit(8 << 20)) // 8 MiB，<=0 不限制
 ```
 
 `Content-Length` 超限会立即返回 413；分块传输由 `http.MaxBytesReader` 在读取时
-限制，读取方（如 `Bind`）负责转换为 413。上传路由应按文件上限配置更大的值或在
-该路由前使用更宽松的限制。
+限制，读取方（如 `Bind`）负责转换为 413。也可通过 `http.max_body_bytes` 在服务器级
+统一启用。上传路由应按文件上限配置更大的值或在服务器级设为 0。
 
 ## URL-encoded 与 multipart 表单
 

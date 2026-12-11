@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **全局请求体上限**：新增 `http.max_body_bytes`，服务器在路由前应用
+  `BodyLimit`；Content-Length 立即 413，chunked 由读取方统一转换。
 - **Redis 连接池上限与超时配置**：`redis.pool_size`/`dial_timeout`/`read_timeout`/
   `write_timeout`；修正内置客户端 `pool_size` 仅限制空闲连接的问题，现在同时限制活跃连接；
 - **数据库连接池回收**：新增 `conn_max_idle_time`，默认连接寿命 30m / 空闲 5m，

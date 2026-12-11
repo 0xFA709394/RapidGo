@@ -73,6 +73,9 @@ func (c *Config) Validate(strict bool) error {
 		if c.HTTP.MaxInflight < 0 {
 			add("http.max_inflight_requests 不能为负数")
 		}
+		if c.HTTP.MaxBodyBytes < 0 {
+			add("http.max_body_bytes 不能为负数")
+		}
 		if (c.HTTP.TLS.CertFile == "") != (c.HTTP.TLS.KeyFile == "") {
 			add("http.tls: cert_file 与 key_file 必须同时配置")
 		}
@@ -188,6 +191,7 @@ type HTTP struct {
 	ReadHeaderTimeout   time.Duration `yaml:"read_header_timeout"`   // 默认 10s，防 slowloris
 	MaxHeaderBytes      int           `yaml:"max_header_bytes"`      // 默认 1 MiB
 	MaxInflight         int           `yaml:"max_inflight_requests"` // 0=不限制；过载返回 503
+	MaxBodyBytes        int64         `yaml:"max_body_bytes"`        // 0=不限制；全局请求体上限
 	ShutdownTimeout     time.Duration `yaml:"shutdown_timeout"`
 	DrainDelay          time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
 	StaticDir           string        `yaml:"static_dir"`         // 静态文件目录，空则不启用

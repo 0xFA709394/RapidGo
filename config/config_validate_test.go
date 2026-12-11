@@ -96,12 +96,13 @@ func TestValidateHTTPServerHardening(t *testing.T) {
 	cfg.HTTP.ReadHeaderTimeout = -time.Second
 	cfg.HTTP.MaxHeaderBytes = -1
 	cfg.HTTP.MaxInflight = -1
+	cfg.HTTP.MaxBodyBytes = -1
 	cfg.HTTP.TLS.MinVersion = "1.1"
 	err := cfg.Validate(false)
 	if err == nil {
 		t.Fatal("invalid hardening settings should fail")
 	}
-	for _, want := range []string{"read_header_timeout", "max_header_bytes", "max_inflight_requests", "min_version"} {
+	for _, want := range []string{"read_header_timeout", "max_header_bytes", "max_inflight_requests", "max_body_bytes", "min_version"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error missing %q: %v", want, err)
 		}
