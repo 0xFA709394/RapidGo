@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **下游连接复用指标**：`http_client_connections_total{client,state}` 区分
+  `new`/`reused`，用于评估连接池和 keep-alive 效果。
 - **告警规则示例**：新增 `deploy/alert-rules.yml` 与
   `docs/alerting.md`，覆盖 HTTP/gRPC、安全事件、MQ、下游调用、归档与运行时。
 - **归档任务指标**：审计/安全事件维护任务支持 `Metrics`，输出运行结果、

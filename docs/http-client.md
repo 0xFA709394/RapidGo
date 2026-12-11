@@ -118,6 +118,8 @@ paymentClient, _ := client.New("https://payment.example.com", client.Options{
 app_http_client_requests_total{client="payment",method="GET",status="200"} 42
 app_http_client_requests_total{client="payment",method="POST",status="503"} 2
 app_http_client_duration_seconds_count{client="payment",method="POST"} 44
+app_http_client_connections_total{client="payment",state="new"} 2
+app_http_client_connections_total{client="payment",state="reused"} 40
 ```
 
 - `Name` 为空时使用 baseURL host；

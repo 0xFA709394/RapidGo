@@ -40,6 +40,7 @@ type Metrics struct {
 	ArchiveRuns        *CounterVec
 	ArchiveRecords     *CounterVec
 	ArchiveLastSuccess *GaugeVec
+	HTTPClientConns    *CounterVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -76,6 +77,8 @@ func New(namespace string) *Metrics {
 		"Archived records by kind.", "kind")
 	m.ArchiveLastSuccess = NewGaugeVec(namespace+"_archive_last_success_timestamp_seconds",
 		"Last successful archive run timestamp by kind.", "kind")
+	m.HTTPClientConns = NewCounterVec(namespace+"_http_client_connections_total",
+		"Downstream HTTP connections by client and reuse state.", "client", "state")
 	return m
 }
 
@@ -102,6 +105,14 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordHTTPClientConnection 记录下游连接新建或复用。
+func (m *Metrics) RecordHTTPClientConnection(client, state string) {
+	if m == nil || m.HTTPClientConns == nil {
+		return
+	}
+	m.HTTPClientConns.WithLabelValues(client, state).Inc()
+}
 
 // RecordArchive 记录一次归档任务结果。
 func (m *Metrics) RecordArchive(kind string, count int64, err error) {
@@ -194,6 +205,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveRuns.write(buf)
 	m.ArchiveRecords.write(buf)
 	m.ArchiveLastSuccess.write(buf)
+	m.HTTPClientConns.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

@@ -12,6 +12,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -403,6 +404,16 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			return fmt.Errorf("http client: create request: %w", err)
 		}
 		req.Header = headers.Clone()
+		if c.metrics != nil {
+			trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+				state := "new"
+				if info.Reused {
+					state = "reused"
+				}
+				c.metrics.RecordHTTPClientConnection(c.name, state)
+			}}
+			req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+		}
 		response, err := c.httpClient.Do(req)
 		if err != nil {
 			c.record(method, "error", attemptStarted)
