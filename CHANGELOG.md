@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **Excel（XLSX）读写**：`xlsx` 包零第三方依赖实现 Workbook/Sheet 构建与读取，支持
+  多工作表、加粗表头/冻结/列宽、日期与布尔、内联/共享字符串、富文本、稀疏单元格，
+  读取带解压、行列、单元格上限与压缩炸弹防护；写出兼容 Excel/WPS/LibreOffice/OpenPyXL。
 - **OAuth2 登录**：`oauth2` 包实现授权码 + PKCE 流程，随机一次性 state、可插拔
   memory/Redis 存储、token 交换与刷新、userinfo 标准化、GitHub/Google 预设及
   自定义 mapper；扩展参数无法覆盖 state/redirect_uri/PKCE 等安全字段。
