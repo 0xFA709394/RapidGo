@@ -94,11 +94,26 @@ if errors.Is(err, webpush.ErrGone) {
 - `ErrInvalidSubscription`：p256dh/auth 格式错误或端点非 HTTPS；
 - `ErrInvalidConfig`：VAPID 密钥/Subject/Urgency/Topic 配置非法。
 
+## SSRF 防护
+
+```go
+sender, err := webpush.New(webpush.Config{
+    VAPIDPublicKey:       publicKey,
+    VAPIDPrivateKey:      privateKey,
+    Subject:              "mailto:ops@example.com",
+    BlockPrivateNetworks: true,
+})
+```
+
+启用后默认 HTTP Client 会拒绝内网/链路本地/CGNAT 目标并禁用环境代理；该选项不能与
+自定义 `HTTPClient` 同时使用。自建推送网关访问私网时应保持关闭并采用网络白名单。
+
 ## 安全建议
 
 - VAPID 私钥等同于推送身份，必须保密、定期轮换；
 - `Subject` 使用真实可联系地址，部分推送服务会校验；
-- 端点由浏览器提供但仍应限制为 HTTPS，防止 SSRF 到内网；
+- 端点由浏览器提供但仍应限制为 HTTPS；如端点可能被篡改，启用
+  `BlockPrivateNetworks` 拒绝回环/私网/链路本地/CGNAT 地址，防止 SSRF；
 - 通知内容可能展示在锁屏，敏感信息放业务接口按权限获取；
 - 订阅端点会过期，发送失败时按 `ErrGone` 清理；
 - 浏览器推送不保证送达，关键通知应同时提供站内消息/邮件等兜底。

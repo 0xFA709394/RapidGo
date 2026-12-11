@@ -276,3 +276,37 @@ func TestWebPushValidation(t *testing.T) {
 		t.Fatalf("cancel = %v", err)
 	}
 }
+
+func TestWebPushBlocksPrivateNetworks(t *testing.T) {
+	publicKey, privateKey, err := GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	subscription, _, _ := testSubscription(t)
+	subscription.Endpoint = srv.URL + "/push"
+	sender, err := New(Config{
+		VAPIDPublicKey: publicKey, VAPIDPrivateKey: privateKey, Subject: "mailto:a@b.c",
+		BlockPrivateNetworks: true, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.SendNotification(context.Background(), subscription, Notification{Title: "x"}); err == nil {
+		t.Fatal("private push endpoint should be blocked")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("blocked push endpoint was reached")
+	}
+	if _, err := New(Config{
+		VAPIDPublicKey: publicKey, VAPIDPrivateKey: privateKey, Subject: "mailto:a@b.c",
+		BlockPrivateNetworks: true, HTTPClient: &http.Client{},
+	}); err == nil {
+		t.Fatal("custom client with SSRF blocking should be rejected")
+	}
+}

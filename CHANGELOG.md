@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Web Push SSRF 防护**：`webpush.Config.BlockPrivateNetworks` 拒绝用户订阅
+  端点指向内网地址，复用安全 Transport；与自定义 HTTPClient 互斥。
 - **gRPC 安全事件**：新增 `WithSecurityEventSink`、unary/stream 安全事件拦截器与
   `SecurityLog`，记录 Unauthenticated/PermissionDenied/ResourceExhausted。
 - **短信 Webhook SSRF 防护**：`sms.WebhookConfig.BlockPrivateNetworks` 复用安全
