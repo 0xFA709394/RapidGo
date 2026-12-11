@@ -11,6 +11,7 @@
 - 审计/安全事件归档与安全拒绝
 - 下游 HTTP 错误/延迟
 - 外发通道：Notify/Webhook/SMS/Mail/Web Push
+- 外发通道 p95 延迟
 - Worker 活跃/队列
 - 上传分片与会话生命周期
 - Build Info

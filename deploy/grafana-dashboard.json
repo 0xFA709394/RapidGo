@@ -886,6 +886,74 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbound latency p95",
+      "description": "p95 latency across webhook, notify, SMS, mail and web push.",
+      "gridPos": {
+        "x": 0,
+        "y": 86,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(${namespace}_webhook_delivery_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "webhook",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (provider, le) (rate(${namespace}_notify_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "notify {{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum by (provider, le) (rate(${namespace}_sms_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "sms {{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (provider, le) (rate(${namespace}_mail_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "mail {{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "E",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(${namespace}_webpush_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "webpush",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }
