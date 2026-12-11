@@ -1430,6 +1430,45 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "MQ backlog",
+      "description": "Backlog from health checks and dead-letter rate.",
+      "gridPos": {
+        "x": 12,
+        "y": 150,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "${namespace}_mq_backlog",
+          "legendFormat": "{{topic}}/{{group}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (topic) (rate(${namespace}_mq_dead_letters_total[$__rate_interval]))",
+          "legendFormat": "dead {{topic}}/s",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }

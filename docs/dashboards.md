@@ -20,6 +20,7 @@
 - gRPC 非 OK code 分布
 - MQ 死信速率
 - 数据库错误/查询 p95/慢查询
+- MQ 积压与死信速率
 - Worker 活跃/队列
 - 上传分片与会话生命周期
 - Build Info
