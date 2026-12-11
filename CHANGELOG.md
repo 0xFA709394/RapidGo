@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 修复
+- **静态文件 HEAD 支持**：GET/HEAD 均可访问。
 - **静态文件隐藏文件防护**：拒绝 `.env` 等点文件。
 - **静态文件目录列表**：`HandleFileServer` 禁止目录列表，仅允许 index.html。
 - **IM 跨节点 presence 测试竞态**：先等待 alice 进房确认，再让 bob join；连续 10 次全量通过。

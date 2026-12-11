@@ -102,7 +102,9 @@ func (r *Router) HandleFileServer(path, dir string) {
 		return
 	}
 	fs := http.FileServer(noListingFS{fs: http.Dir(dir)})
-	r.mux.Handle(http.MethodGet+" "+path, http.StripPrefix(strings.TrimSuffix(path, "/"), fs))
+	handler := http.StripPrefix(strings.TrimSuffix(path, "/"), fs)
+	// GET 模式同时匹配 HEAD；单独注册 HEAD / 会与更具体的 GET 路由冲突。
+	r.mux.Handle(http.MethodGet+" "+path, handler)
 	r.addRoute(http.MethodGet, path)
 }
 
