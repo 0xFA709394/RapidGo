@@ -25,6 +25,7 @@
 - Redis 连接等待/命令错误
 - Redis 慢日志被限流丢弃
 - 缓存命中率持续低于 50%
+- TOTP 验证码重放
 - Kafka consumer lag
 - MQ 积压检查阈值
 - 安全事件导出观察者超时

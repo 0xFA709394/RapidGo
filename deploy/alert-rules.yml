@@ -339,3 +339,13 @@ groups:
           severity: warning
         annotations:
           summary: "Cache hit ratio below 50%"
+
+  - name: rapidgo-totp
+    rules:
+      - alert: RapidGoTOTPReplay
+        expr: increase(rapidgo_auth_events_total{event="totp_replay"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TOTP code replay detected"
