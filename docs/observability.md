@@ -68,6 +68,14 @@ healthReg := health.New().WithCache(time.Second)
 
 缓存会推迟故障发现，默认关闭；不建议用于强一致摘流场景。
 
+依赖较多时可限制并发探活：
+
+```go
+healthReg := health.New().WithConcurrency(8)
+```
+
+默认不限制；超时/取消的等待项按失败返回。
+
 ## 健康探针
 
 | 端点 | 语义 | 判定 |

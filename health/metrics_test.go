@@ -3,6 +3,7 @@ package health_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,5 +51,28 @@ func TestHealthCheckCache(t *testing.T) {
 	h.Check(context.Background())
 	if calls.Load() != 2 {
 		t.Fatalf("refreshed calls = %d", calls.Load())
+	}
+}
+
+func TestHealthCheckConcurrencyLimit(t *testing.T) {
+	h := health.New().WithConcurrency(2)
+	var current, peak atomic.Int32
+	for i := 0; i < 4; i++ {
+		h.Register(fmt.Sprintf("dep-%d", i), health.CheckerFunc(func(context.Context) error {
+			now := current.Add(1)
+			for {
+				old := peak.Load()
+				if now <= old || peak.CompareAndSwap(old, now) {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+			current.Add(-1)
+			return nil
+		}))
+	}
+	h.Check(context.Background())
+	if peak.Load() > 2 {
+		t.Fatalf("peak concurrency = %d", peak.Load())
 	}
 }

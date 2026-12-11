@@ -28,11 +28,12 @@ func (f CheckerFunc) HealthCheck(ctx context.Context) error { return f(ctx) }
 
 // Registry 探活注册中心。
 type Registry struct {
-	mu       sync.RWMutex
-	items    map[string]Checker
-	ready    atomic.Bool
-	metrics  *metrics.Metrics
-	cacheTTL time.Duration
+	mu            sync.RWMutex
+	items         map[string]Checker
+	ready         atomic.Bool
+	metrics       *metrics.Metrics
+	cacheTTL      time.Duration
+	maxConcurrent int
 
 	cacheMu      sync.Mutex
 	cacheUntil   time.Time
@@ -52,6 +53,15 @@ func (r *Registry) WithCache(ttl time.Duration) *Registry {
 		ttl = 0
 	}
 	r.cacheTTL = ttl
+	return r
+}
+
+// WithConcurrency 限制并发探活的依赖数；n<=0 表示不限制。
+func (r *Registry) WithConcurrency(n int) *Registry {
+	if n < 0 {
+		n = 0
+	}
+	r.maxConcurrent = n
 	return r
 }
 
@@ -107,8 +117,21 @@ func (r *Registry) Check(ctx context.Context) map[string]error {
 		err  error
 	}
 	resultCh := make(chan result, len(items))
+	var sem chan struct{}
+	if r.maxConcurrent > 0 {
+		sem = make(chan struct{}, r.maxConcurrent)
+	}
 	for name, checker := range items {
 		go func() {
+			if sem != nil {
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-ctx.Done():
+					resultCh <- result{name: name, err: ctx.Err()}
+					return
+				}
+			}
 			started := time.Now()
 			err := checkHealth(ctx, checker)
 			r.metrics.RecordHealthCheck(name, time.Since(started), err)
