@@ -69,7 +69,8 @@ func TestMaintenanceRun(t *testing.T) {
 	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, `test_archive_runs_total{kind="security_events",result="ok"} 1`) ||
-		!strings.Contains(body, `test_archived_records_total{kind="security_events"} 2`) {
+		!strings.Contains(body, `test_archived_records_total{kind="security_events"} 2`) ||
+		!strings.Contains(body, `test_archived_objects_total{kind="security_events"} 2`) {
 		t.Fatalf("archive metrics missing:\n%s", body)
 	}
 }

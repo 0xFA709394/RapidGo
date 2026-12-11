@@ -40,6 +40,7 @@ type Metrics struct {
 	ArchiveRuns        *CounterVec
 	ArchiveRecords     *CounterVec
 	ArchiveLastSuccess *GaugeVec
+	ArchiveObjects     *CounterVec
 	HTTPClientConns    *CounterVec
 	HTTPClientPhases   *HistogramVec
 	MQKafkaBacklog     *GaugeVec
@@ -79,6 +80,8 @@ func New(namespace string) *Metrics {
 		"Archived records by kind.", "kind")
 	m.ArchiveLastSuccess = NewGaugeVec(namespace+"_archive_last_success_timestamp_seconds",
 		"Last successful archive run timestamp by kind.", "kind")
+	m.ArchiveObjects = NewCounterVec(namespace+"_archived_objects_total",
+		"Archived data and checksum objects by kind.", "kind")
 	m.HTTPClientConns = NewCounterVec(namespace+"_http_client_connections_total",
 		"Downstream HTTP connections by client and reuse state.", "client", "state")
 	m.HTTPClientPhases = NewHistogramVec(namespace+"_http_client_phase_duration_seconds",
@@ -126,6 +129,14 @@ func (m *Metrics) RecordHTTPClientPhase(client, phase string, d time.Duration) {
 		return
 	}
 	m.HTTPClientPhases.WithLabelValues(client, phase).Observe(d.Seconds())
+}
+
+// RecordArchiveObjects 记录归档写入的数据/校验和对象数。
+func (m *Metrics) RecordArchiveObjects(kind string, objects int64) {
+	if m == nil || m.ArchiveObjects == nil || objects <= 0 {
+		return
+	}
+	m.ArchiveObjects.WithLabelValues(kind).Add(uint64(objects))
 }
 
 // RecordHTTPClientConnection 记录下游连接新建或复用。
@@ -227,6 +238,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveRuns.write(buf)
 	m.ArchiveRecords.write(buf)
 	m.ArchiveLastSuccess.write(buf)
+	m.ArchiveObjects.write(buf)
 	m.HTTPClientConns.write(buf)
 	m.HTTPClientPhases.write(buf)
 	m.MQKafkaBacklog.write(buf)

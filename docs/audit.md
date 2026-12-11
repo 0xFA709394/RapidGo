@@ -161,6 +161,7 @@ app.Register(maintenance) // Start 立即执行一次，之后按 Interval 运�
   ```text
   app_archive_runs_total{kind="audit",result="ok"} 1
   app_archived_records_total{kind="audit"} 1200
+  app_archived_objects_total{kind="audit"} 4
   app_archive_last_success_timestamp_seconds{kind="audit"} 1797000000
   ```
 

@@ -80,6 +80,10 @@ func (m *Maintenance) Run(ctx context.Context) (int64, error) {
 		return archived, fmt.Errorf("audit: maintenance archive: %w", err)
 	}
 	if archived > 0 {
+		batches := (archived + int64(m.batch) - 1) / int64(m.batch)
+		m.metrics.RecordArchiveObjects("audit", batches*2)
+	}
+	if archived > 0 {
 		m.log.Info("archived expired audit records", "count", archived, "cutoff", cutoff.UTC())
 	}
 	return archived, nil
