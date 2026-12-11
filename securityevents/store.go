@@ -47,6 +47,37 @@ func (s *GormStore) AutoMigrate() error {
 	return s.db.AutoMigrate(&Record{})
 }
 
+// PurgeBefore 分批删除 created_at 早于 cutoff 的安全事件，返回本次删除数量。
+// limit<=0 使用 1000，最大 10000。
+func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("securityevents: gorm store required")
+	}
+	if cutoff.IsZero() {
+		return 0, errors.New("securityevents: cutoff required")
+	}
+	if limit <= 0 {
+		limit = 1000
+	}
+	if limit > 10000 {
+		limit = 10000
+	}
+	var ids []uint64
+	if err := s.db.WithContext(ctx).Model(&Record{}).
+		Where("created_at < ?", cutoff.UTC()).
+		Order("id ASC").Limit(limit).Pluck("id", &ids).Error; err != nil {
+		return 0, fmt.Errorf("securityevents: select expired records: %w", err)
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	result := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&Record{})
+	if result.Error != nil {
+		return 0, fmt.Errorf("securityevents: purge expired records: %w", result.Error)
+	}
+	return result.RowsAffected, nil
+}
+
 // Write 批量写入安全事件。
 func (s *GormStore) Write(ctx context.Context, events []middleware.SecurityEvent) error {
 	if s == nil || s.db == nil {

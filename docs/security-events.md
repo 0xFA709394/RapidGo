@@ -86,7 +86,17 @@ router.Use(middleware.SecurityEvents(sink.Handler()))
 ```
 
 表名 `rapidgo_security_events`，字段包含 reason/status/user/tenant/method/path/client_ip/
-request_id，不保存请求体或敏感 Header。生产环境应结合审计保留策略定期归档/清理。
+request_id，不保存请求体或敏感 Header。生产环境应结合保留策略定期清理：
+
+```go
+for {
+    deleted, err := store.PurgeBefore(ctx, time.Now().Add(-90*24*time.Hour), 1000)
+    if err != nil { return err }
+    if deleted == 0 { break }
+}
+```
+
+`PurgeBefore` 按时间分批删除，`limit<=0` 默认 1000、最大 10000，可接入 cron。
 
 ## 异步批量写入
 
