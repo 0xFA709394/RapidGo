@@ -120,5 +120,16 @@ func TestExpositionMetricNames(t *testing.T) {
 		if !nameRE.MatchString(name) {
 			t.Fatalf("invalid metric name %q", name)
 		}
+		start := strings.IndexByte(line, '{')
+		end := strings.IndexByte(line, '}')
+		if start < 0 || end <= start {
+			continue
+		}
+		for _, label := range strings.Split(line[start+1:end], ",") {
+			key, _, ok := strings.Cut(strings.TrimSpace(label), "=")
+			if !ok || !nameRE.MatchString(key) {
+				t.Fatalf("invalid label name %q in %q", key, line)
+			}
+		}
 	}
 }
