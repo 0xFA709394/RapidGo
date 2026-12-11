@@ -1,0 +1,28 @@
+# Grafana 面板
+
+仓库提供 [deploy/grafana-dashboard.json](../deploy/grafana-dashboard.json)，覆盖：
+
+- HTTP 请求量/状态码、p99、活跃请求
+- gRPC 请求量、活跃 unary/stream
+- 数据库连接池与等待
+- Redis 连接池、命令 p95/错误
+- MQ handler 结果、内存队列深度、Kafka backlog
+- Outbox 状态与发布耗时
+- 审计/安全事件归档与安全拒绝
+- 下游 HTTP 错误/延迟
+- Go goroutine/heap
+
+## 导入
+
+1. Grafana → Dashboards → Import；
+2. 上传 JSON；
+3. 选择 Prometheus 数据源；
+4. 把 `namespace` 变量改为 `metrics.New(namespace)` 的前缀（默认 `app`）。
+
+## 建议
+
+- 面板中的 p95/p99 使用 `histogram_quantile`，需要 Prometheus 抓取 `/metrics`；
+- 低流量服务优先看绝对值和 `increase`，避免分位数抖动；
+- 告警规则见 [alerting.md](alerting.md)；
+- 归档对象成本可基于 `archived_objects_total` 和对象存储单价估算；
+- 面板是起点，按业务 SLO 增删。
