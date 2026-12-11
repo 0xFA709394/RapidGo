@@ -84,6 +84,81 @@ func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int
 	return result.RowsAffected, nil
 }
 
+// Filter 是安全事件查询条件。
+type Filter struct {
+	Reason     string
+	UserID     string
+	TenantID   string
+	PathPrefix string
+	RequestID  string
+	Status     *int
+	Since      *time.Time
+	Until      *time.Time
+	Offset     int
+	Limit      int
+}
+
+// List 查询安全事件（按 ID 倒序）并返回总数。
+func (s *GormStore) List(ctx context.Context, filter Filter) ([]Record, int64, error) {
+	if s == nil || s.db == nil {
+		return nil, 0, errors.New("securityevents: gorm store required")
+	}
+	query := s.db.WithContext(ctx).Model(&Record{})
+	if filter.Reason != "" {
+		query = query.Where("reason = ?", filter.Reason)
+	}
+	if filter.UserID != "" {
+		query = query.Where("user_id = ?", filter.UserID)
+	}
+	if filter.TenantID != "" {
+		query = query.Where("tenant_id = ?", filter.TenantID)
+	}
+	if filter.PathPrefix != "" {
+		pattern := escapeLike(filter.PathPrefix) + "%"
+		if s.db.Dialector.Name() == "mysql" {
+			query = query.Where("path LIKE ?", pattern)
+		} else {
+			query = query.Where(`path LIKE ? ESCAPE '\'`, pattern)
+		}
+	}
+	if filter.RequestID != "" {
+		query = query.Where("request_id = ?", filter.RequestID)
+	}
+	if filter.Status != nil {
+		query = query.Where("status = ?", *filter.Status)
+	}
+	if filter.Since != nil {
+		query = query.Where("created_at >= ?", *filter.Since)
+	}
+	if filter.Until != nil {
+		query = query.Where("created_at < ?", *filter.Until)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("securityevents: count records: %w", err)
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	var records []Record
+	if err := query.Order("id DESC").Offset(offset).Limit(limit).Find(&records).Error; err != nil {
+		return nil, 0, fmt.Errorf("securityevents: list records: %w", err)
+	}
+	return records, total, nil
+}
+
+func escapeLike(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
 // Archive 将 created_at 早于 cutoff 的安全事件以 NDJSON 归档到 target 后分批删除。
 // 先写数据与 .sha256 sidecar，成功后才删除源记录。
 func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix string, cutoff time.Time, batchSize int) (int64, error) {

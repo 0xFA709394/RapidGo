@@ -125,3 +125,38 @@ func TestGormStoreArchive(t *testing.T) {
 		t.Fatalf("second archive = %d %v", archived, err)
 	}
 }
+
+func TestGormStoreList(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	events := []middleware.SecurityEvent{
+		{Time: now.Add(-2 * time.Minute), Reason: "forbidden", UserID: "alice", Status: 403, Path: "GET /admin/users"},
+		{Time: now.Add(-time.Minute), Reason: "rate_limited", ClientIP: "1.2.3.4", Status: 429, Path: "POST /login"},
+		{Time: now, Reason: "forbidden", UserID: "bob", Status: 403, Path: "GET /admin/orders"},
+	}
+	if err := store.Write(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	status := 403
+	records, total, err := store.List(context.Background(), Filter{Reason: "forbidden", Status: &status, Limit: 1})
+	if err != nil || total != 2 || len(records) != 1 || records[0].UserID != "bob" {
+		t.Fatalf("list = %+v total=%d err=%v", records, total, err)
+	}
+	records, total, err = store.List(context.Background(), Filter{PathPrefix: "GET /admin", Offset: 1, Limit: 10})
+	if err != nil || total != 2 || len(records) != 1 || records[0].UserID != "alice" {
+		t.Fatalf("path list = %+v total=%d err=%v", records, total, err)
+	}
+	if _, _, err := store.List(context.Background(), Filter{RequestID: "missing"}); err != nil {
+		t.Fatal(err)
+	}
+}

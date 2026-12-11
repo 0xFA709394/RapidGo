@@ -86,7 +86,22 @@ router.Use(middleware.SecurityEvents(sink.Handler()))
 ```
 
 表名 `rapidgo_security_events`，字段包含 reason/status/user/tenant/method/path/client_ip/
-request_id，不保存请求体或敏感 Header。生产环境应结合保留策略定期清理：
+request_id，不保存请求体或敏感 Header。查询示例：
+
+```go
+status := 403
+records, total, err := store.List(ctx, securityevents.Filter{
+    Reason:    "forbidden",
+    UserID:    "u1",
+    Status:    &status,
+    Since:     &start,
+    PathPrefix: "GET /admin",
+    Limit:     100,
+})
+```
+
+`List` 按 ID 倒序，`Limit` 默认 100、最大 1000，可按 reason/user/tenant/status/
+path 前缀/request_id/时间范围过滤。生产环境应结合保留策略定期清理：
 
 ```go
 for {
