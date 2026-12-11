@@ -52,7 +52,7 @@
 │  storage           对象存储接口 / 本地原子写入 / 安全 key / 流式读取               │
 │  uploads           分片上传 / 断点续传 / 校验合并 / 过期清理                        │
 │  signature         开放 API HMAC 请求签名 / 时间戳 / nonce 防重放                  │
-│  storage/s3        S3·MinIO·OSS 兼容驱动 / SigV4 / 预签名 URL / 列表               │
+│  storage/s3        S3·MinIO·OSS / SigV4 / 预签名 / Multipart / 列表                │
 │  xlsx              Excel 读写：Workbook/Sheet / 样式 / 共享字符串 / 资源限制         │
 │  pdf               PDF 生成：TrueType 嵌入 / 图片 / 表格 / 文本段落 / 线条矩形       │
 │  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │

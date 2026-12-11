@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **S3 Multipart 上传**：`storage/s3` 支持创建/上传/列出/完成/取消分片，以及分片预签名
+  PUT URL，适合大文件直传与断点重传。
 - **PDF 生成**：`pdf` 支持嵌入 TrueType 字体（含中文）、JPEG/PNG 图片（透明 SMask）、
   表格、多页、文本/段落换行、线条/矩形/颜色、元数据、Flate 压缩与标准 xref。
 - **聊天告警通知**：`notify` 提供 Slack、Telegram、Discord、企业微信、钉钉发送器，

@@ -32,7 +32,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   定期清理任务。详见 [docs/uploads.md](docs/uploads.md)。
 - **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
   前缀游标列表、路径穿越防护、公开 URL 和私有对象限时签名 URL；新增 S3/MinIO/OSS
-  兼容驱动，支持 SigV4 签名、ListObjectsV2 与预签名下载 URL。详见
+  兼容驱动，支持 SigV4 签名、ListObjectsV2、预签名下载 URL、Multipart 分片上传与
+  分片预签名 URL。详见
   [docs/storage.md](docs/storage.md) · [docs/s3.md](docs/s3.md)。
 - **邮件通知**：SMTP 文本/HTML、抄送/密送、Reply-To/Message-ID/自定义 Header、附件、
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护；`mailer.Renderer` 支持主题/文本/HTML
@@ -236,7 +237,7 @@ idempotency/          HTTP 幂等存储（memory / Redis）
 storage/              对象存储接口与安全本地驱动
 uploads/              大文件分片上传 / 断点续传 / Redis 会话 / 清理任务
 signature/            开放 API HMAC 请求签名 / 防重放
-storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表）
+storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名、Multipart、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
 pdf/                  PDF 生成：嵌入字体 / 图片 / 表格 / 文本段落 / 线条矩形
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
