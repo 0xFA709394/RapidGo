@@ -1,0 +1,58 @@
+# 告警规则示例
+
+框架内置了 HTTP、gRPC、安全事件、MQ、下游调用、归档任务和运行时指标。
+`metrics.New(namespace)` 的 namespace 会作为指标前缀，示例规则使用 `rapidgo` 占位。
+
+## Prometheus 规则
+
+仓库提供 [deploy/alert-rules.yml](../deploy/alert-rules.yml)：
+
+- HTTP 5xx 比例 > 5%（10m）
+- HTTP p99 > 2s（10m）
+- 安全拒绝事件升高
+- 归档任务失败 / 48h 未成功
+- MQ handler 错误率 > 10%
+- 内存 MQ 队列深度 > 1000
+- 下游 HTTP 5xx/网络错误与 p95 > 1s
+- Goroutine > 5000、Heap > 1GiB
+
+使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
+
+## 指标来源
+
+| 指标 | 说明 |
+|---|---|
+| `*_http_requests_total` / `*_http_request_duration_seconds` | HTTP 请求 |
+| `*_grpc_requests_total` / `*_grpc_request_duration_seconds` | gRPC 请求 |
+| `*_security_events_total{protocol,reason}` | HTTP/gRPC 安全拒绝 |
+| `*_mq_messages_total{result,topic}` | MQ handler 结果 |
+| `*_mq_subscriber_queue_depth{topic}` | 进程内队列深度 |
+| `*_http_client_requests_total{client,method,status}` | 下游调用 |
+| `*_archive_runs_total{kind,result}` | 归档任务 |
+| `*_archive_last_success_timestamp_seconds{kind}` | 归档最后成功时间 |
+
+## Alertmanager 路由建议
+
+```yaml
+route:
+  receiver: default
+  routes:
+    - matchers: [severity="page"]
+      receiver: oncall
+      repeat_interval: 30m
+    - matchers: [severity="warning"]
+      receiver: platform
+      repeat_interval: 4h
+```
+
+- `page`：HTTP 5xx / p99、核心下游错误；
+- `warning`：安全拒绝、MQ 积压、归档失败、资源升高；
+- 告警应链接 Runbook，避免只给指标名；
+- 低流量服务应使用 `increase` + 绝对阈值，避免比率因分母极小误报；
+- 归档/安全事件告警应同时检查 `archive_last_success_timestamp_seconds`，防止任务静默停止。
+
+## 边界
+
+- 示例是起点，不替代压测与 SLO 评审；
+- TLS 证书到期、数据库连接池、Redis 内存等需由外部 exporter 采集；
+- 内存 MQ 队列指标仅适用于 `MemoryBus`，Kafka/Redis backlog 需额外适配。

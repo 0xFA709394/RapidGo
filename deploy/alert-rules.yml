@@ -1,0 +1,125 @@
+# RapidGo 示例告警规则。
+# 使用时将 rapidgo 替换为 metrics.New(namespace) 的 namespace（通常是应用名）。
+groups:
+  - name: rapidgo-http
+    rules:
+      - alert: RapidGoHighHTTP5xxRate
+        expr: |
+          sum(rate(rapidgo_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(rapidgo_http_requests_total[5m])), 1e-9)
+          > 0.05
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "HTTP 5xx ratio above 5%"
+          description: "5xx ratio has exceeded 5% for 10 minutes."
+
+      - alert: RapidGoHighHTTPLatency
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(rapidgo_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "HTTP p99 latency above 2s"
+
+      - alert: RapidGoHTTPInflightSaturation
+        expr: |
+          sum(rate(rapidgo_http_requests_total[1m])) > 0
+          and on()
+          max(rapidgo_http_request_duration_seconds_count) >= 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP request volume high (check max_inflight_requests)"
+
+  - name: rapidgo-security
+    rules:
+      - alert: RapidGoSecurityRejections
+        expr: sum by (protocol, reason) (increase(rapidgo_security_events_total[5m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated security rejections"
+          description: "protocol={{ $labels.protocol }} reason={{ $labels.reason }}"
+
+      - alert: RapidGoArchiveFailures
+        expr: increase(rapidgo_archive_runs_total{result="error"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Audit/security archive maintenance failed"
+
+      - alert: RapidGoArchiveStale
+        expr: time() - rapidgo_archive_last_success_timestamp_seconds > 172800
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Archive maintenance has not succeeded for 48h"
+
+  - name: rapidgo-mq
+    rules:
+      - alert: RapidGoMQHandlerErrors
+        expr: |
+          sum by (topic) (rate(rapidgo_mq_messages_total{result="error"}[5m]))
+          /
+          clamp_min(sum by (topic) (rate(rapidgo_mq_messages_total[5m])), 1e-9)
+          > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MQ handler error ratio above 10%"
+
+      - alert: RapidGoMQQueueDepth
+        expr: rapidgo_mq_subscriber_queue_depth > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "In-process MQ subscriber queue is backing up"
+
+  - name: rapidgo-downstream
+    rules:
+      - alert: RapidGoDownstreamErrors
+        expr: sum by (client) (rate(rapidgo_http_client_requests_total{status=~"5..|error"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Downstream HTTP client errors"
+
+      - alert: RapidGoDownstreamLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (client, le) (rate(rapidgo_http_client_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Downstream p95 latency above 1s"
+
+  - name: rapidgo-runtime
+    rules:
+      - alert: RapidGoGoroutineLeak
+        expr: go_goroutines > 5000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High goroutine count"
+
+      - alert: RapidGoMemoryHigh
+        expr: go_memstats_alloc_bytes > 1e9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Go heap in use above 1 GiB"
