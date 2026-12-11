@@ -1,0 +1,45 @@
+package cache_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+
+	"github.com/rapidgo/rapidgo/cache"
+	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/metrics"
+)
+
+func TestRedisPoolMetrics(t *testing.T) {
+	mr := miniredis.RunT(t)
+	registry := metrics.New("test")
+	client, err := cache.Open(config.Redis{
+		Enabled: true, Driver: "redisx", Addr: mr.Addr(), PoolSize: 4,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.WithMetrics(registry)
+	if err := client.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer client.Stop(context.Background())
+	if err := client.Set(context.Background(), "k", "v", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, name := range []string{"test_redis_pool_open_connections", "test_redis_pool_idle_connections", "test_redis_pool_in_use_connections"} {
+		if !strings.Contains(body, name) {
+			t.Fatalf("%s missing:\n%s", name, body)
+		}
+	}
+}

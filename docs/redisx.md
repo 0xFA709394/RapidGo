@@ -82,6 +82,24 @@ client := redisx.NewClient(redisx.Options{
 `cache.Open` 会读取 `config.Redis.Driver`；`auth`/`mq` 等接收 `*redisx.Client` 的构造器
 按传入客户端实际使用的驱动运行。
 
+## 连接池指标
+
+```go
+redisClient.WithMetrics(metrics.New(cfg.App.Name))
+```
+
+`Start` 后每 15 秒采集：
+
+```text
+app_redis_pool_open_connections 2
+app_redis_pool_idle_connections 1
+app_redis_pool_in_use_connections 1
+app_redis_pool_wait_count_total 0
+app_redis_pool_wait_duration_seconds_total 0
+```
+
+内置 redisx 与 go-redis 驱动均支持；`wait` 指标为增量累计。`Stop` 停止采集。
+
 ## TLS
 
 ```yaml

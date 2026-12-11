@@ -50,6 +50,11 @@ type Metrics struct {
 	DBIdle             *Gauge
 	DBWaitCount        *Counter
 	DBWaitDuration     *Counter
+	RedisPoolOpen      *Gauge
+	RedisPoolIdle      *Gauge
+	RedisPoolInUse     *Gauge
+	RedisWaitCount     *Counter
+	RedisWaitDuration  *Counter
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -99,6 +104,11 @@ func New(namespace string) *Metrics {
 	m.DBIdle = NewGauge(namespace+"_db_idle_connections", "Current idle database connections.")
 	m.DBWaitCount = NewCounter(namespace+"_db_wait_count_total", "Total database connection waits.")
 	m.DBWaitDuration = NewCounter(namespace+"_db_wait_duration_seconds_total", "Total time waiting for database connections.")
+	m.RedisPoolOpen = NewGauge(namespace+"_redis_pool_open_connections", "Current Redis open connections.")
+	m.RedisPoolIdle = NewGauge(namespace+"_redis_pool_idle_connections", "Current Redis idle connections.")
+	m.RedisPoolInUse = NewGauge(namespace+"_redis_pool_in_use_connections", "Current Redis in-use connections.")
+	m.RedisWaitCount = NewCounter(namespace+"_redis_pool_wait_count_total", "Total Redis pool waits.")
+	m.RedisWaitDuration = NewCounter(namespace+"_redis_pool_wait_duration_seconds_total", "Total time waiting for Redis connections.")
 	return m
 }
 
@@ -153,6 +163,28 @@ func (m *Metrics) RecordDBStats(stats sql.DBStats) {
 	}
 	if m.DBWaitDuration != nil && stats.WaitDuration > 0 {
 		m.DBWaitDuration.Add(uint64(stats.WaitDuration / time.Second))
+	}
+}
+
+// RecordRedisPool 更新 Redis 连接池指标；wait 参数为增量。
+func (m *Metrics) RecordRedisPool(open, idle, inUse int, waitCount int64, waitDuration time.Duration) {
+	if m == nil {
+		return
+	}
+	if m.RedisPoolOpen != nil {
+		m.RedisPoolOpen.Set(float64(open))
+	}
+	if m.RedisPoolIdle != nil {
+		m.RedisPoolIdle.Set(float64(idle))
+	}
+	if m.RedisPoolInUse != nil {
+		m.RedisPoolInUse.Set(float64(inUse))
+	}
+	if m.RedisWaitCount != nil && waitCount > 0 {
+		m.RedisWaitCount.Add(uint64(waitCount))
+	}
+	if m.RedisWaitDuration != nil && waitDuration > 0 {
+		m.RedisWaitDuration.Add(uint64(waitDuration / time.Second))
 	}
 }
 
@@ -280,6 +312,11 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.DBIdle.write(buf)
 	m.DBWaitCount.write(buf)
 	m.DBWaitDuration.write(buf)
+	m.RedisPoolOpen.write(buf)
+	m.RedisPoolIdle.write(buf)
+	m.RedisPoolInUse.write(buf)
+	m.RedisWaitCount.write(buf)
+	m.RedisWaitDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

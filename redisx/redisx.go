@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -50,6 +51,10 @@ type Client struct {
 	pool    chan *connection
 	sem     chan struct{}
 	goRedis *goredis.Client
+
+	active       atomic.Int64
+	waitCount    atomic.Int64
+	waitDuration atomic.Int64
 }
 
 type connection struct {
@@ -88,6 +93,36 @@ func NewClient(opts Options) *Client {
 		})
 	}
 	return client
+}
+
+// PoolStats 是连接池快照。
+type PoolStats struct {
+	Open         int
+	Idle         int
+	InUse        int
+	WaitCount    int64
+	WaitDuration time.Duration
+}
+
+// PoolStats 返回连接池快照。
+func (c *Client) PoolStats() PoolStats {
+	if c.goRedis != nil {
+		stats := c.goRedis.PoolStats()
+		inUse := int(stats.TotalConns) - int(stats.IdleConns)
+		if inUse < 0 {
+			inUse = 0
+		}
+		return PoolStats{
+			Open: int(stats.TotalConns), Idle: int(stats.IdleConns), InUse: inUse,
+			WaitCount: int64(stats.WaitCount), WaitDuration: time.Duration(stats.WaitDurationNs),
+		}
+	}
+	idle := len(c.pool)
+	active := int(c.active.Load())
+	return PoolStats{
+		Open: active + idle, Idle: idle, InUse: active,
+		WaitCount: c.waitCount.Load(), WaitDuration: time.Duration(c.waitDuration.Load()),
+	}
 }
 
 // Close 关闭全部连接。
@@ -432,14 +467,22 @@ func (c *Client) acquire(ctx context.Context) (*connection, error) {
 	// sem 同时限制活跃连接总数，避免连接池被高并发无限放大。
 	select {
 	case c.sem <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	default:
+		started := time.Now()
+		select {
+		case c.sem <- struct{}{}:
+			c.waitCount.Add(1)
+			c.waitDuration.Add(int64(time.Since(started)))
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	conn, err := c.acquireConn(ctx)
 	if err != nil {
 		<-c.sem
 		return nil, err
 	}
+	c.active.Add(1)
 	return conn, nil
 }
 
@@ -518,6 +561,7 @@ func (c *Client) release(conn *connection, reusable bool) {
 	if conn == nil {
 		return
 	}
+	c.active.Add(-1)
 	defer func() { <-c.sem }()
 	if !reusable {
 		_ = conn.conn.Close()

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/rapidgo/rapidgo/redisx"
@@ -18,6 +19,7 @@ import (
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // ErrNotFound 缓存未命中。
@@ -28,6 +30,12 @@ type Client struct {
 	rdb   *redisx.Client
 	log   *slog.Logger
 	loads clientLoads
+
+	metrics          *metrics.Metrics
+	statsStop        chan struct{}
+	statsWG          sync.WaitGroup
+	lastWaitCount    int64
+	lastWaitDuration time.Duration
 }
 
 // Open 创建 Redis 客户端。
@@ -104,6 +112,12 @@ func redisTLSConfig(cfg config.RedisTLS) (*tls.Config, error) {
 	return tlsConfig, nil
 }
 
+// WithMetrics 绑定 Redis 连接池指标。
+func (c *Client) WithMetrics(m *metrics.Metrics) *Client {
+	c.metrics = m
+	return c
+}
+
 // Name 组件名。
 func (c *Client) Name() string { return "cache" }
 
@@ -114,12 +128,55 @@ func (c *Client) Start(ctx context.Context) error {
 	if err := c.rdb.Ping(pingCtx).Err(); err != nil {
 		return fmt.Errorf("cache: ping %s: %w", c.rdb.Addr(), err)
 	}
+	if c.metrics != nil && c.statsStop == nil {
+		stop := make(chan struct{})
+		c.statsStop = stop
+		c.statsWG.Add(1)
+		go c.collectStats(stop)
+	}
 	c.log.Info("ready")
 	return nil
 }
 
+func (c *Client) collectStats(stop <-chan struct{}) {
+	defer c.statsWG.Done()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	c.recordStats()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			c.recordStats()
+		}
+	}
+}
+
+func (c *Client) recordStats() {
+	stats := c.rdb.PoolStats()
+	waitCount := stats.WaitCount - c.lastWaitCount
+	waitDuration := stats.WaitDuration - c.lastWaitDuration
+	if waitCount < 0 {
+		waitCount = 0
+	}
+	if waitDuration < 0 {
+		waitDuration = 0
+	}
+	c.lastWaitCount = stats.WaitCount
+	c.lastWaitDuration = stats.WaitDuration
+	c.metrics.RecordRedisPool(stats.Open, stats.Idle, stats.InUse, waitCount, waitDuration)
+}
+
 // Stop 关闭连接。
-func (c *Client) Stop(ctx context.Context) error { return c.rdb.Close() }
+func (c *Client) Stop(ctx context.Context) error {
+	if stop := c.statsStop; stop != nil {
+		close(stop)
+		c.statsStop = nil
+		c.statsWG.Wait()
+	}
+	return c.rdb.Close()
+}
 
 // Get 读取字符串值；未命中返回 ErrNotFound。
 func (c *Client) Get(ctx context.Context, key string) (string, error) {
