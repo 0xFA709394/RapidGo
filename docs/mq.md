@@ -285,6 +285,21 @@ total, err := redisBus.Backlog(ctx, "orders", "")               // stream 长度
 - 适合接入定时任务/自定义指标，不替代 Redis 自身的监控；
 - 只反映 Redis Streams，Kafka 积压需通过 Kafka 管理 API 采集。
 
+## 积压健康检查
+
+```go
+busComponent := mq.NewBusComponent(bus).
+    WithBacklogCheck("orders-dlq", "", 1000)
+```
+
+- 底层 Bus 需实现 `Backlog(ctx, topic, group)`：
+  - MemoryBus：进程内订阅队列总深度
+  - RedisBus：stream 长度 / pending
+  - KafkaBus：topic 总量 / consumer lag
+- `max<0` 关闭；`max=0` 只允许空积压
+- 超过上限 readiness 失败
+- 适合死信 topic 积压检查
+
 ## 死信指标
 
 ```go

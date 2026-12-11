@@ -16,9 +16,38 @@ type healthChecker interface {
 // HealthCheck 将底层 Bus 探活接入 health.Checker；不支持探活的 Bus 返回 nil。
 func (c *BusComponent) HealthCheck(ctx context.Context) error {
 	if checker, ok := c.bus.(healthChecker); ok {
-		return checker.HealthCheck(ctx)
+		if err := checker.HealthCheck(ctx); err != nil {
+			return err
+		}
+	}
+	for _, check := range c.checks {
+		checker, ok := c.bus.(backlogChecker)
+		if !ok {
+			return errors.New("mq: bus does not support backlog checks")
+		}
+		lag, err := checker.Backlog(ctx, check.topic, check.group)
+		if err != nil {
+			return fmt.Errorf("mq: backlog %s: %w", check.topic, err)
+		}
+		if lag > check.max {
+			return fmt.Errorf("mq: backlog %d exceeds limit %d for %s", lag, check.max, check.topic)
+		}
 	}
 	return nil
+}
+
+// Backlog 返回 topic 当前进程内订阅队列总深度；group 参数忽略。
+func (b *MemoryBus) Backlog(ctx context.Context, topic, group string) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var depth int64
+	for _, sub := range b.subs[topic] {
+		depth += int64(len(sub.ch))
+	}
+	return depth, nil
 }
 
 // HealthCheck 检查 memory Bus 是否已关闭。

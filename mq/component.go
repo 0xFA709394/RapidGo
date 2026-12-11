@@ -12,12 +12,31 @@ type closer interface {
 // BusComponent 把总线生命周期纳入 App 托管：停机时关闭底层连接。
 // 用法：app.Register(mq.NewBusComponent(bus))
 type BusComponent struct {
-	bus Bus
+	bus    Bus
+	checks []backlogCheck
+}
+
+type backlogCheck struct {
+	topic string
+	group string
+	max   int64
+}
+
+type backlogChecker interface {
+	Backlog(ctx context.Context, topic, group string) (int64, error)
 }
 
 // NewBusComponent 创建总线组件包装。
 func NewBusComponent(bus Bus) *BusComponent {
 	return &BusComponent{bus: bus}
+}
+
+// WithBacklogCheck 增加死信/积压健康阈值检查；底层 Bus 需实现 Backlog。
+func (c *BusComponent) WithBacklogCheck(topic, group string, max int64) *BusComponent {
+	if max >= 0 {
+		c.checks = append(c.checks, backlogCheck{topic: topic, group: group, max: max})
+	}
+	return c
 }
 
 // Name 组件名。
