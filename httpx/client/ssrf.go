@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -24,8 +25,42 @@ func blockedIP(ip net.IP) bool {
 	return false
 }
 
+// OutboundPolicy 控制下游拨号的安全策略。
+type OutboundPolicy struct {
+	BlockPrivateNetworks bool
+	// AllowedHosts 为允许的目标 host；支持 example.com 精确匹配和 *.example.com 后缀匹配。
+	AllowedHosts []string
+}
+
+// AllowsHost 判断 host 是否满足白名单；空白名单允许任意 host。
+func (p OutboundPolicy) AllowsHost(host string) bool { return p.allowsHost(host) }
+
+func (p OutboundPolicy) allowsHost(host string) bool {
+	if len(p.AllowedHosts) == 0 {
+		return true
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	for _, allowed := range p.AllowedHosts {
+		allowed = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(allowed)), ".")
+		if allowed == "" {
+			continue
+		}
+		if strings.HasPrefix(allowed, "*.") {
+			suffix := strings.TrimPrefix(allowed, "*")
+			if host == strings.TrimPrefix(suffix, ".") || strings.HasSuffix(host, suffix) {
+				return true
+			}
+			continue
+		}
+		if host == allowed {
+			return true
+		}
+	}
+	return false
+}
+
 // ssrfDialContext 只允许连接公网地址，避免下游 URL 指向 localhost、云元数据或内网。
-func ssrfDialContext(dialer *net.Dialer) func(context.Context, string, string) (net.Conn, error) {
+func ssrfDialContext(dialer *net.Dialer, policy OutboundPolicy) func(context.Context, string, string) (net.Conn, error) {
 	if dialer == nil {
 		dialer = &net.Dialer{Timeout: 10 * time.Second}
 	}
@@ -33,6 +68,9 @@ func ssrfDialContext(dialer *net.Dialer) func(context.Context, string, string) (
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, fmt.Errorf("http client: invalid address %q: %w", address, err)
+		}
+		if !policy.allowsHost(host) {
+			return nil, fmt.Errorf("http client: destination host %q is not allowlisted", host)
 		}
 		var ips []net.IP
 		if parsed := net.ParseIP(host); parsed != nil {
@@ -47,11 +85,14 @@ func ssrfDialContext(dialer *net.Dialer) func(context.Context, string, string) (
 			}
 		}
 		for _, ip := range ips {
-			if blockedIP(ip) {
+			if policy.BlockPrivateNetworks && blockedIP(ip) {
 				continue
 			}
 			return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 		}
-		return nil, errors.New("http client: destination resolves to a blocked private/internal address")
+		if policy.BlockPrivateNetworks {
+			return nil, errors.New("http client: destination resolves to a blocked private/internal address")
+		}
+		return nil, errors.New("http client: destination has no usable address")
 	}
 }

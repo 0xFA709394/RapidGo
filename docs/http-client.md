@@ -72,6 +72,14 @@ c, err := client.New(baseURL, client.Options{
 })
 ```
 
+也可只允许指定域名（精确或 `*.example.com`）：
+
+```go
+c, err := client.New(baseURL, client.Options{
+    AllowedHosts: []string{"api.partner.com", "*.trusted.example"},
+})
+```
+
 启用后默认 Transport 会：
 
 - 解析目标域名并只连接公网地址；

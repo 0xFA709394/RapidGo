@@ -45,3 +45,36 @@ func TestBlockPrivateNetworks(t *testing.T) {
 		t.Fatalf("allowed request = %+v %v", result, err)
 	}
 }
+
+func TestAllowedHosts(t *testing.T) {
+	policy := OutboundPolicy{AllowedHosts: []string{"example.com", "*.trusted.test"}}
+	for _, host := range []string{"example.com", "api.trusted.test", "trusted.test"} {
+		if !policy.AllowsHost(host) {
+			t.Fatalf("%s should be allowed", host)
+		}
+	}
+	for _, host := range []string{"evil.com", "example.com.evil.com"} {
+		if policy.AllowsHost(host) {
+			t.Fatalf("%s should be blocked", host)
+		}
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer ts.Close()
+	c, err := New(ts.URL, Options{AllowedHosts: []string{"127.0.0.1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]bool
+	if err := c.Get(context.Background(), "/", &result); err != nil || !result["ok"] {
+		t.Fatalf("allowlisted request = %+v %v", result, err)
+	}
+	blocked, err := New(ts.URL, Options{AllowedHosts: []string{"example.com"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.Get(context.Background(), "/", nil); err == nil {
+		t.Fatal("non-allowlisted host should fail")
+	}
+}

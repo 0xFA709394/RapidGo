@@ -177,3 +177,29 @@ func TestSenderBlocksPrivateNetworks(t *testing.T) {
 		t.Fatal("custom client with SSRF blocking should be rejected")
 	}
 }
+
+func TestSenderAllowedHosts(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+	sender, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, AllowedHosts: []string{"127.0.0.1"}, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.SendJSON(context.Background(), map[string]string{"x": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, AllowedHosts: []string{"example.com"},
+	}); err == nil {
+		t.Fatal("non-allowlisted webhook host should fail")
+	}
+	if _, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, AllowedHosts: []string{"127.0.0.1"}, HTTPClient: &http.Client{},
+	}); err == nil {
+		t.Fatal("custom client with allowlist should be rejected")
+	}
+}

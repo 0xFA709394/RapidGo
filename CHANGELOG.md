@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **出站域名白名单**：`httpx/client.Options.AllowedHosts` 与
+  `webhook.SenderConfig.AllowedHosts` 支持精确/通配域名，限制下游与 Webhook 目标。
 - **MQ 消费指标**：新增 `mq_messages_total{result,topic}` 与
   `mq_handler_duration_seconds`，`Consumer.WithMetrics` 接入。
 - **MQ 消费者健康检查**：`mq.Consumer` 实现 `health.Checker`，未启动/已停止/停机中

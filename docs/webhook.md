@@ -103,6 +103,7 @@ router.POST("/webhooks/orders", h.HandleOrder,
 sender, err := webhook.NewSender(webhook.SenderConfig{
     URL:                  userProvidedURL,
     BlockPrivateNetworks: true,
+    AllowedHosts:         []string{"*.partner.example.com"},
 })
 ```
 

@@ -40,6 +40,8 @@ type Options struct {
 	// BlockPrivateNetworks 禁止默认 Transport 解析到回环/私网/链路本地/CGNAT 地址，
 	// 用于用户可控 URL 的 SSRF 防护。自定义 Transport 时需自行实现同等策略。
 	BlockPrivateNetworks bool
+	// AllowedHosts 非空时只允许这些目标 host；支持 example.com 与 *.example.com。
+	AllowedHosts []string
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -132,8 +134,10 @@ func New(baseURL string, opts Options) (*Client, error) {
 	}
 	transport := opts.Transport
 	if transport == nil {
-		if opts.BlockPrivateNetworks {
-			transport = SafeTransport(opts.Timeout)
+		if opts.BlockPrivateNetworks || len(opts.AllowedHosts) > 0 {
+			transport = SafeTransportWithPolicy(opts.Timeout, OutboundPolicy{
+				BlockPrivateNetworks: opts.BlockPrivateNetworks, AllowedHosts: opts.AllowedHosts,
+			})
 		} else {
 			transport = http.DefaultTransport
 		}
@@ -183,6 +187,11 @@ func redirectPolicy(maxRedirects int) func(*http.Request, []*http.Request) error
 // SafeTransport 返回拒绝私网/回环/链路本地/CGNAT 目标的默认 Transport，
 // 并禁用环境代理。timeout<=0 使用 10s 拨号超时。
 func SafeTransport(timeout time.Duration) *http.Transport {
+	return SafeTransportWithPolicy(timeout, OutboundPolicy{BlockPrivateNetworks: true})
+}
+
+// SafeTransportWithPolicy 按策略限制目标 host 和/或私网地址，并禁用环境代理。
+func SafeTransportWithPolicy(timeout time.Duration, policy OutboundPolicy) *http.Transport {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
@@ -192,7 +201,7 @@ func SafeTransport(timeout time.Duration) *http.Transport {
 	}
 	transport := base.Clone()
 	transport.Proxy = nil
-	transport.DialContext = ssrfDialContext(&net.Dialer{Timeout: timeout})
+	transport.DialContext = ssrfDialContext(&net.Dialer{Timeout: timeout}, policy)
 	return transport
 }
 

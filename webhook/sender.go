@@ -35,6 +35,8 @@ type SenderConfig struct {
 	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址，
 	// 用于用户可控 webhook URL 的 SSRF 防护；与自定义 HTTPClient 互斥。
 	BlockPrivateNetworks bool
+	// AllowedHosts 非空时只允许目标 host；支持 example.com 与 *.example.com。
+	AllowedHosts []string
 
 	SignatureHeader string // 默认 X-Webhook-Signature
 	TimestampHeader string // 默认 X-Webhook-Timestamp
@@ -139,14 +141,20 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if cfg.BlockPrivateNetworks && cfg.HTTPClient != nil {
-		return nil, errors.New("webhook: BlockPrivateNetworks cannot be combined with a custom HTTPClient")
+	networkPolicy := cfg.BlockPrivateNetworks || len(cfg.AllowedHosts) > 0
+	if networkPolicy && cfg.HTTPClient != nil {
+		return nil, errors.New("webhook: network policy cannot be combined with a custom HTTPClient")
+	}
+	if len(cfg.AllowedHosts) > 0 && !hostAllowed(u.Hostname(), cfg.AllowedHosts) {
+		return nil, fmt.Errorf("webhook: host %q is not allowlisted", u.Hostname())
 	}
 	client := cfg.HTTPClient
 	if client == nil {
 		transport := http.DefaultTransport
-		if cfg.BlockPrivateNetworks {
-			transport = httpclient.SafeTransport(cfg.Timeout)
+		if networkPolicy {
+			transport = httpclient.SafeTransportWithPolicy(cfg.Timeout, httpclient.OutboundPolicy{
+				BlockPrivateNetworks: cfg.BlockPrivateNetworks, AllowedHosts: cfg.AllowedHosts,
+			})
 		}
 		client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
 	}
@@ -173,6 +181,10 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 }
 
 // SendJSON 序列化 v 并投递；签名与请求 ID 对重试保持不变。
+func hostAllowed(host string, allowed []string) bool {
+	return httpclient.OutboundPolicy{AllowedHosts: allowed}.AllowsHost(host)
+}
+
 func (s *Sender) SendJSON(ctx context.Context, v any) (Delivery, error) {
 	body, err := json.Marshal(v)
 	if err != nil {
