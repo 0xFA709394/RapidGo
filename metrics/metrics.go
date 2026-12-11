@@ -26,71 +26,72 @@ type Metrics struct {
 	namespace string
 	started   time.Time
 
-	HTTPRequests         *CounterVec
-	HTTPDuration         *HistogramVec
-	HTTPInflight         *Gauge
-	GRPCRequests         *CounterVec
-	GRPCDuration         *HistogramVec
-	GRPCActiveStreams    *Gauge
-	GRPCActiveUnary      *Gauge
-	GRPCStreamLimit      *Gauge
-	WSConns              *Gauge
-	SecurityEvents       *CounterVec
-	MQMessages           *CounterVec
-	MQDuration           *HistogramVec
-	MQQueueDepth         *GaugeVec
-	HTTPClientRequests   *CounterVec
-	HTTPClientDuration   *HistogramVec
-	ArchiveRuns          *CounterVec
-	ArchiveRecords       *CounterVec
-	ArchiveLastSuccess   *GaugeVec
-	ArchiveObjects       *CounterVec
-	HTTPClientConns      *CounterVec
-	HTTPClientPhases     *HistogramVec
-	MQKafkaBacklog       *GaugeVec
-	DBOpen               *Gauge
-	DBInUse              *Gauge
-	DBIdle               *Gauge
-	DBWaitCount          *Counter
-	DBWaitDuration       *Counter
-	RedisPoolOpen        *Gauge
-	RedisPoolIdle        *Gauge
-	RedisPoolInUse       *Gauge
-	RedisWaitCount       *Counter
-	RedisWaitDuration    *Counter
-	RedisSlowLogDrops    *Counter
-	RedisCommands        *CounterVec
-	RedisDuration        *HistogramVec
-	OutboxEvents         *GaugeVec
-	OutboxPublish        *CounterVec
-	OutboxPublishTime    *HistogramVec
-	OutboxLeaseConflicts *Counter
-	OutboxAttempts       *HistogramVec
-	WorkerActive         *Gauge
-	WorkerQueue          *Gauge
-	WorkerSucceeded      *Counter
-	WorkerFailed         *Counter
-	WorkerRetries        *Counter
-	UploadChunks         *CounterVec
-	UploadBytes          *Counter
-	UploadCompleted      *Counter
-	UploadSessions       *CounterVec
-	UploadCleanups       *CounterVec
-	UploadCleanupRemoved *Counter
-	WebhookDeliveries    *CounterVec
-	WebhookDuration      *HistogramVec
-	WebhookAttempts      *HistogramVec
-	NotifyDeliveries     *CounterVec
-	NotifyDuration       *HistogramVec
-	BuildInfo            *GaugeVec
-	SMSDeliveries        *CounterVec
-	SMSDuration          *HistogramVec
-	MailDeliveries       *CounterVec
-	MailDuration         *HistogramVec
-	CronRuns             *CounterVec
-	CronDuration         *HistogramVec
-	WebPushDeliveries    *CounterVec
-	WebPushDuration      *HistogramVec
+	HTTPRequests            *CounterVec
+	HTTPDuration            *HistogramVec
+	HTTPInflight            *Gauge
+	GRPCRequests            *CounterVec
+	GRPCDuration            *HistogramVec
+	GRPCActiveStreams       *Gauge
+	GRPCActiveUnary         *Gauge
+	GRPCStreamLimit         *Gauge
+	WSConns                 *Gauge
+	SecurityEvents          *CounterVec
+	MQMessages              *CounterVec
+	MQDuration              *HistogramVec
+	MQQueueDepth            *GaugeVec
+	HTTPClientRequests      *CounterVec
+	HTTPClientDuration      *HistogramVec
+	ArchiveRuns             *CounterVec
+	ArchiveRecords          *CounterVec
+	ArchiveLastSuccess      *GaugeVec
+	ArchiveObjects          *CounterVec
+	HTTPClientConns         *CounterVec
+	HTTPClientPhases        *HistogramVec
+	HTTPClientResponseBytes *HistogramVec
+	MQKafkaBacklog          *GaugeVec
+	DBOpen                  *Gauge
+	DBInUse                 *Gauge
+	DBIdle                  *Gauge
+	DBWaitCount             *Counter
+	DBWaitDuration          *Counter
+	RedisPoolOpen           *Gauge
+	RedisPoolIdle           *Gauge
+	RedisPoolInUse          *Gauge
+	RedisWaitCount          *Counter
+	RedisWaitDuration       *Counter
+	RedisSlowLogDrops       *Counter
+	RedisCommands           *CounterVec
+	RedisDuration           *HistogramVec
+	OutboxEvents            *GaugeVec
+	OutboxPublish           *CounterVec
+	OutboxPublishTime       *HistogramVec
+	OutboxLeaseConflicts    *Counter
+	OutboxAttempts          *HistogramVec
+	WorkerActive            *Gauge
+	WorkerQueue             *Gauge
+	WorkerSucceeded         *Counter
+	WorkerFailed            *Counter
+	WorkerRetries           *Counter
+	UploadChunks            *CounterVec
+	UploadBytes             *Counter
+	UploadCompleted         *Counter
+	UploadSessions          *CounterVec
+	UploadCleanups          *CounterVec
+	UploadCleanupRemoved    *Counter
+	WebhookDeliveries       *CounterVec
+	WebhookDuration         *HistogramVec
+	WebhookAttempts         *HistogramVec
+	NotifyDeliveries        *CounterVec
+	NotifyDuration          *HistogramVec
+	BuildInfo               *GaugeVec
+	SMSDeliveries           *CounterVec
+	SMSDuration             *HistogramVec
+	MailDeliveries          *CounterVec
+	MailDuration            *HistogramVec
+	CronRuns                *CounterVec
+	CronDuration            *HistogramVec
+	WebPushDeliveries       *CounterVec
+	WebPushDuration         *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -136,6 +137,8 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP connections by client and reuse state.", "client", "state")
 	m.HTTPClientPhases = NewHistogramVec(namespace+"_http_client_phase_duration_seconds",
 		"Downstream HTTP connection phase latency (dns/connect/tls).", DefBuckets, "client", "phase")
+	m.HTTPClientResponseBytes = NewHistogramVec(namespace+"_http_client_response_bytes",
+		"Downstream HTTP response body bytes by client.", []float64{256, 1024, 4096, 16384, 65536, 262144, 1048576}, "client")
 	m.MQKafkaBacklog = NewGaugeVec(namespace+"_mq_kafka_backlog",
 		"Kafka consumer group lag or topic message count by topic/group.", "topic", "group")
 	m.DBOpen = NewGauge(namespace+"_db_open_connections", "Current open database connections.")
@@ -553,6 +556,14 @@ func (m *Metrics) RecordRedisPool(open, idle, inUse int, waitCount int64, waitDu
 	}
 }
 
+// RecordHTTPClientResponseBytes 记录下游响应体大小。
+func (m *Metrics) RecordHTTPClientResponseBytes(client string, n int) {
+	if m == nil || m.HTTPClientResponseBytes == nil {
+		return
+	}
+	m.HTTPClientResponseBytes.WithLabelValues(client).Observe(float64(n))
+}
+
 // RecordHTTPClientPhase 记录下游 DNS/连接/TLS 握手耗时。
 func (m *Metrics) RecordHTTPClientPhase(client, phase string, d time.Duration) {
 	if m == nil || m.HTTPClientPhases == nil {
@@ -674,6 +685,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveObjects.write(buf)
 	m.HTTPClientConns.write(buf)
 	m.HTTPClientPhases.write(buf)
+	m.HTTPClientResponseBytes.write(buf)
 	m.MQKafkaBacklog.write(buf)
 	m.DBOpen.write(buf)
 	m.DBInUse.write(buf)

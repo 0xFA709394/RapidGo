@@ -493,6 +493,9 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		if readErr != nil {
 			return readErr
 		}
+		if c.metrics != nil {
+			c.metrics.RecordHTTPClientResponseBytes(c.name, len(data))
+		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
 			httpErr := &HTTPError{Method: method, URL: endpoint, StatusCode: response.StatusCode, Header: response.Header.Clone(), Body: data}
 			if retryable && attempt < c.maxAttempts && retryableStatus(response.StatusCode) {
