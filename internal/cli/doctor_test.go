@@ -308,3 +308,26 @@ func TestDoctorSanitizesAppName(t *testing.T) {
 		t.Fatalf("expected sanitized app name info: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsProdDefaults(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Env = "prod"
+	cfg.JWT.Issuer = "rapidgo"
+	cfg.DB.Enabled = true
+	cfg.DB.Driver = "postgres"
+	cfg.DB.DSN = "postgres://x"
+	cfg.DB.AutoMigrate = true
+	findings := Doctor(cfg)
+	var issuerWarn, migrateWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "jwt.issuer") {
+			issuerWarn = true
+		}
+		if strings.Contains(finding.Message, "auto_migrate") {
+			migrateWarn = true
+		}
+	}
+	if !issuerWarn || !migrateWarn {
+		t.Fatalf("expected prod default warnings: %+v", findings)
+	}
+}

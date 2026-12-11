@@ -117,6 +117,8 @@ func Doctor(cfg *config.Config) []Finding {
 	}
 	if cfg.JWT.Issuer == "" {
 		add("warn", "jwt.issuer 为空，建议设置以便审计")
+	} else if prod && cfg.JWT.Issuer == "rapidgo" {
+		add("warn", "生产 jwt.issuer 仍是默认 rapidgo，建议改为业务标识")
 	}
 	if cfg.JWT.TTL > 24*time.Hour {
 		add("warn", "jwt.ttl 超过 24h，建议缩短 Access Token 有效期")
@@ -183,6 +185,9 @@ func Doctor(cfg *config.Config) []Finding {
 	}
 	if prod && cfg.DB.Enabled && cfg.DB.Driver == "sqlite" {
 		add("warn", "生产使用 sqlite，注意单机/备份/并发限制")
+	}
+	if prod && cfg.DB.Enabled && cfg.DB.AutoMigrate {
+		add("warn", "生产开启 db.auto_migrate，建议使用显式迁移流程")
 	}
 	if cfg.DB.Enabled && cfg.DB.MaxOpenConns == 0 {
 		add("warn", "db.max_open_conns 为 0（不限制），建议按数据库容量设置")
