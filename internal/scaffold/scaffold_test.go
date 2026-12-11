@@ -263,3 +263,24 @@ func TestRenderCrud(t *testing.T) {
 		t.Fatalf("registration snippet wrong: %s", reg)
 	}
 }
+
+func TestCreateProjectSanitizesMetricNamespace(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "my-app")
+	if err := CreateProject(dir, ProjectData{Name: "my-app", Module: "example.com/my-app", Framework: "github.com/rapidgo/rapidgo", FrameworkRel: "./rapidgo", GoVersion: "1.27"}); err != nil {
+		t.Fatal(err)
+	}
+	alerts, err := os.ReadFile(filepath.Join(dir, "deploy/alert-rules.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(alerts), "my_app_http_requests_total") || strings.Contains(string(alerts), "my-app_http_requests_total") {
+		t.Fatalf("alert namespace not sanitized:\n%s", alerts)
+	}
+	dash, err := os.ReadFile(filepath.Join(dir, "deploy/grafana-dashboard.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid(dash) || !strings.Contains(string(dash), "my_app_http_requests_total") {
+		t.Fatalf("dashboard namespace not sanitized:\n%s", dash)
+	}
+}

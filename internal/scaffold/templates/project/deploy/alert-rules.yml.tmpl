@@ -1,13 +1,13 @@
 # 由 RapidGo 脚手架生成的告警规则起点。
 # namespace 使用应用的 metrics.New(namespace)，这里与项目名保持一致。
 groups:
-  - name: {{.Name}}-http
+  - name: {{metricNS .Name}}-http
     rules:
-      - alert: {{.Name}}HighHTTP5xxRate
+      - alert: {{metricNS .Name}}HighHTTP5xxRate
         expr: |
-          sum(rate({{.Name}}_http_requests_total{status=~"5.."}[5m]))
+          sum(rate({{metricNS .Name}}_http_requests_total{status=~"5.."}[5m]))
           /
-          clamp_min(sum(rate({{.Name}}_http_requests_total[5m])), 1e-9)
+          clamp_min(sum(rate({{metricNS .Name}}_http_requests_total[5m])), 1e-9)
           > 0.05
         for: 10m
         labels:
@@ -15,28 +15,28 @@ groups:
         annotations:
           summary: "HTTP 5xx ratio above 5%"
 
-      - alert: {{.Name}}HighHTTPLatency
+      - alert: {{metricNS .Name}}HighHTTPLatency
         expr: |
           histogram_quantile(0.99,
-            sum by (le) (rate({{.Name}}_http_request_duration_seconds_bucket[5m]))) > 2
+            sum by (le) (rate({{metricNS .Name}}_http_request_duration_seconds_bucket[5m]))) > 2
         for: 10m
         labels:
           severity: page
         annotations:
           summary: "HTTP p99 latency above 2s"
 
-  - name: {{.Name}}-reliability
+  - name: {{metricNS .Name}}-reliability
     rules:
-      - alert: {{.Name}}ArchiveFailures
-        expr: increase({{.Name}}_archive_runs_total{result="error"}[1h]) > 0
+      - alert: {{metricNS .Name}}ArchiveFailures
+        expr: increase({{metricNS .Name}}_archive_runs_total{result="error"}[1h]) > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Archive maintenance failed"
 
-      - alert: {{.Name}}OutboxPublishErrors
-        expr: sum(rate({{.Name}}_outbox_publish_total{result="error"}[5m])) > 0.1
+      - alert: {{metricNS .Name}}OutboxPublishErrors
+        expr: sum(rate({{metricNS .Name}}_outbox_publish_total{result="error"}[5m])) > 0.1
         for: 10m
         labels:
           severity: warning

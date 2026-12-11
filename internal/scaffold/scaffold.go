@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 //go:embed templates/project templates/crud templates/migration
@@ -69,7 +71,9 @@ func CreateProject(dir string, data ProjectData) error {
 
 // render 渲染模板文本。
 func render(text string, data any) ([]byte, error) {
-	t, err := template.New("t").Parse(text)
+	t, err := template.New("t").Funcs(template.FuncMap{
+		"metricNS": metrics.SanitizeNamespace,
+	}).Parse(text)
 	if err != nil {
 		return nil, err
 	}

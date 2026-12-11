@@ -122,7 +122,8 @@ type Metrics struct {
 	WebPushErrors            *CounterVec
 }
 
-func sanitizeNamespace(namespace string) string {
+// SanitizeNamespace 把应用名转换为合法的 Prometheus namespace。
+func SanitizeNamespace(namespace string) string {
 	if namespace == "" {
 		return "app"
 	}
@@ -146,7 +147,7 @@ func sanitizeNamespace(namespace string) string {
 
 // New 创建指标集合。namespace 一般取应用名。
 func New(namespace string) *Metrics {
-	namespace = sanitizeNamespace(namespace)
+	namespace = SanitizeNamespace(namespace)
 	m := &Metrics{namespace: namespace, started: time.Now()}
 	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
 		"HTTP requests by method, route pattern and status.", "method", "route", "status")
