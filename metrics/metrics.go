@@ -72,6 +72,9 @@ type Metrics struct {
 	UploadChunks         *CounterVec
 	UploadBytes          *Counter
 	UploadCompleted      *Counter
+	WebhookDeliveries    *CounterVec
+	WebhookDuration      *HistogramVec
+	WebhookAttempts      *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -145,6 +148,9 @@ func New(namespace string) *Metrics {
 	m.UploadChunks = NewCounterVec(namespace+"_upload_chunks_total", "Upload chunks by result.", "result")
 	m.UploadBytes = NewCounter(namespace+"_upload_bytes_total", "Uploaded chunk bytes.")
 	m.UploadCompleted = NewCounter(namespace+"_upload_completed_total", "Completed uploads.")
+	m.WebhookDeliveries = NewCounterVec(namespace+"_webhook_deliveries_total", "Webhook deliveries by result.", "result")
+	m.WebhookDuration = NewHistogramVec(namespace+"_webhook_delivery_duration_seconds", "Webhook delivery latency.", DefBuckets)
+	m.WebhookAttempts = NewHistogramVec(namespace+"_webhook_attempts", "Webhook delivery attempts.", []float64{1, 2, 3, 5})
 	return m
 }
 
@@ -275,6 +281,26 @@ func (m *Metrics) RecordOutboxAttempts(attempts int) {
 func (m *Metrics) RecordOutboxLeaseConflict() {
 	if m != nil && m.OutboxLeaseConflicts != nil {
 		m.OutboxLeaseConflicts.Inc()
+	}
+}
+
+// RecordWebhook 记录一次 Webhook 投递结果、耗时与尝试次数。
+func (m *Metrics) RecordWebhook(d time.Duration, attempts int, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.WebhookDeliveries != nil {
+		m.WebhookDeliveries.WithLabelValues(result).Inc()
+	}
+	if m.WebhookDuration != nil {
+		m.WebhookDuration.WithLabelValues().Observe(d.Seconds())
+	}
+	if m.WebhookAttempts != nil && attempts > 0 {
+		m.WebhookAttempts.WithLabelValues().Observe(float64(attempts))
 	}
 }
 
@@ -505,6 +531,9 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.UploadChunks.write(buf)
 	m.UploadBytes.write(buf)
 	m.UploadCompleted.write(buf)
+	m.WebhookDeliveries.write(buf)
+	m.WebhookDuration.write(buf)
+	m.WebhookAttempts.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

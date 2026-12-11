@@ -16,6 +16,7 @@ import (
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 	"github.com/rapidgo/rapidgo/internal/retryafter"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/uuid"
 )
 
@@ -40,6 +41,7 @@ type SenderConfig struct {
 	AllowedHosts []string
 	// OnBlocked 接收 SSRF/白名单拒绝回调，可用于安全事件。
 	OnBlocked func(host, reason string)
+	Metrics   *metrics.Metrics
 
 	SignatureHeader string // 默认 X-Webhook-Signature
 	TimestampHeader string // 默认 X-Webhook-Timestamp
@@ -58,6 +60,7 @@ type Sender struct {
 	client          *http.Client
 	maxRetries      int
 	retryBackoff    time.Duration
+	metrics         *metrics.Metrics
 	userAgent       string
 	signatureHeader string
 	timestampHeader string
@@ -178,6 +181,7 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 		client:          client,
 		maxRetries:      cfg.MaxRetries,
 		retryBackoff:    cfg.RetryBackoff,
+		metrics:         cfg.Metrics,
 		userAgent:       cfg.UserAgent,
 		signatureHeader: cfg.SignatureHeader,
 		timestampHeader: cfg.TimestampHeader,
@@ -200,7 +204,9 @@ func (s *Sender) SendJSON(ctx context.Context, v any) (Delivery, error) {
 }
 
 // SendBytes 投递原始请求体。5xx/429/网络错误按指数退避重试，4xx 不重试。
-func (s *Sender) SendBytes(ctx context.Context, body []byte) (Delivery, error) {
+func (s *Sender) SendBytes(ctx context.Context, body []byte) (result Delivery, err error) {
+	started := time.Now()
+	defer func() { s.metrics.RecordWebhook(time.Since(started), result.Attempts, err) }()
 	if body == nil {
 		body = []byte{}
 	}

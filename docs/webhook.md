@@ -95,7 +95,28 @@ router.POST("/webhooks/orders", h.HandleOrder,
 )
 ```
 
-### SSRF 防护
+### 指标
+
+```go
+sender, _ := webhook.NewSender(webhook.SenderConfig{
+    URL:     endpoint,
+    Metrics: metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_webhook_deliveries_total{result="ok"} 100
+app_webhook_deliveries_total{result="error"} 2
+app_webhook_delivery_duration_seconds_count 102
+app_webhook_attempts_count 102
+```
+
+- 成功 2xx 记 `ok`，最终失败记 `error`；
+- 耗时包含全部重试与等待；
+- attempts 直方图记录实际尝试次数；
+- 仅记录目标为配置的 webhook，不包含 payload。
+
+## SSRF 防护
 
 如果 Webhook URL 可能由租户或用户配置，应启用：
 
