@@ -1,6 +1,6 @@
 # 内置 Redis 客户端（redisx）
 
-`redisx` 是框架自带的 RESP2 Redis 客户端，已替代 `go-redis`，覆盖框架所需命令。
+`redisx` 是框架自带的 RESP2 Redis 客户端，默认使用；可通过配置切回 `go-redis` 兼容模式。
 支持：
 
 - 连接池、密码、DB 选择、Dial/Read/Write 超时
@@ -44,12 +44,42 @@ store, err := quota.NewRedisStore(client)
 nonceStore := signature.NewRedisNonceStore(client, "sig:nonce:")
 ```
 
-这些构造函数已改为接受 `*redisx.Client`，不再接受 go-redis 客户端。
+这些构造函数统一接受 `*redisx.Client`；驱动由 `redisx.Options.Driver`/`redis.driver` 选择。
+
+## 驱动开关
+
+配置 `redis.driver`：
+
+```yaml
+redis:
+  enabled: true
+  driver: redisx        # 默认；框架内置 RESP2 实现
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+```
+
+也可在代码中选择：
+
+```go
+client := redisx.NewClient(redisx.Options{
+    Driver: redisx.DriverGoRedis, // 或 redisx.DriverNative
+    Addr:   os.Getenv("REDIS_ADDR"),
+})
+```
+
+- `redisx`：默认，连接池 + 内置 RESP2，支持 ZSet、事务、Streams；
+- `go-redis`：走 `github.com/redis/go-redis/v9`，用于兼容旧部署、Cluster/Sentinel 等
+  官方客户端高级能力；框架通过 `Do` 复用相同命令面，强制 RESP2 以确保返回结构与内置实现一致；
+- 非法 `redis.driver` 会在配置校验阶段报错；
+- 两套驱动共用 `*redisx.Client` 公共 API，业务模块无需改代码。
+
+`cache.Open` 会读取 `config.Redis.Driver`；`auth`/`mq` 等接收 `*redisx.Client` 的构造器
+按传入客户端实际使用的驱动运行。
 
 ## 完整迁移
 
-`auth` 与 `mq` 已完成迁移，`go-redis` 依赖已从根模块和 demo 模块移除。框架内所有
-Redis 访问统一使用 `redisx`。
+`auth` 与 `mq` 已完成迁移，默认使用内置 `redisx`；`go-redis` 仅作为可选驱动保留。
 
 ## 边界
 

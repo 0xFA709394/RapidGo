@@ -99,8 +99,15 @@ func (c *Config) Validate(strict bool) error {
 		}
 	}
 
-	if c.Redis.Enabled && c.Redis.Addr == "" {
-		add("redis.addr 不能为空")
+	if c.Redis.Enabled {
+		if c.Redis.Addr == "" {
+			add("redis.addr 不能为空")
+		}
+		switch c.Redis.Driver {
+		case "", "redisx", "go-redis":
+		default:
+			add("redis.driver %q 不合法（redisx|go-redis）", c.Redis.Driver)
+		}
 	}
 
 	if c.MQ.Driver == "kafka" && len(c.MQ.Brokers) == 0 {
@@ -205,6 +212,7 @@ type DB struct {
 
 type Redis struct {
 	Enabled  bool   `yaml:"enabled"`
+	Driver   string `yaml:"driver"` // redisx（默认）| go-redis
 	Addr     string `yaml:"addr"`
 	Password string `yaml:"password"`
 	DB       int    `yaml:"db"`
@@ -270,7 +278,7 @@ func Default() *Config {
 			AutoMigrate:        true,
 			SlowQueryThreshold: 200 * time.Millisecond,
 		},
-		Redis: Redis{Enabled: false, Addr: "127.0.0.1:6379"},
+		Redis: Redis{Enabled: false, Driver: "redisx", Addr: "127.0.0.1:6379"},
 		Cron:  Cron{Enabled: false},
 		JWT:   JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
 		MQ:    MQ{Driver: "memory"},

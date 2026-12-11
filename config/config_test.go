@@ -106,3 +106,31 @@ func TestLoadMissingFile(t *testing.T) {
 		t.Fatal("expected error for missing file")
 	}
 }
+
+func TestRedisDriverSwitch(t *testing.T) {
+	if cfg := Default(); cfg.Redis.Driver != "redisx" {
+		t.Fatalf("default redis driver = %q", cfg.Redis.Driver)
+	}
+	path := filepath.Join(t.TempDir(), "redis.yaml")
+	if err := os.WriteFile(path, []byte("redis:\n  enabled: true\n  driver: go-redis\n  addr: 127.0.0.1:6380\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Redis.Driver != "go-redis" || cfg.Redis.Addr != "127.0.0.1:6380" {
+		t.Fatalf("redis = %+v", cfg.Redis)
+	}
+	t.Setenv("RAPIDGO_REDIS_DRIVER", "redisx")
+	cfg, err = Load("")
+	if err != nil || cfg.Redis.Driver != "redisx" {
+		t.Fatalf("env redis driver = %+v %v", cfg.Redis, err)
+	}
+	bad := Default()
+	bad.Redis.Enabled = true
+	bad.Redis.Driver = "unknown"
+	if err := bad.Validate(false); err == nil {
+		t.Fatal("invalid redis driver should fail validation")
+	}
+}

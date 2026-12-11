@@ -173,3 +173,36 @@ func TestRedisBusValidation(t *testing.T) {
 		t.Fatal("nil handler should fail")
 	}
 }
+
+func TestRedisGoRedisDriver(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr(), Driver: redisx.DriverGoRedis})
+	t.Cleanup(func() { _ = rdb.Close() })
+	bus, err := NewRedisBus(rdb, RedisBusOptions{Block: 20 * time.Millisecond}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = bus.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan Message, 1)
+	stop, err := bus.Subscribe(ctx, SubscribeOptions{Topic: "go-redis", Group: "g"}, func(_ context.Context, msg Message) error {
+		got <- msg
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := bus.Publish(context.Background(), Message{Topic: "go-redis", Value: []byte("hello")}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-got:
+		if string(msg.Value) != "hello" {
+			t.Fatalf("message = %+v", msg)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for go-redis message")
+	}
+}

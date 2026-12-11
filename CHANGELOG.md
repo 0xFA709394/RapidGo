@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Redis 驱动开关**：`redis.driver` 支持 `redisx`（默认）与 `go-redis`；
+  `redisx.Client` 统一两套后端，`cache.Open` 自动读取配置，模块无需改代码。
 - **依赖内化清单**：新增 `docs/dependencies.md`，记录已内化模块、保留的基础设施
   依赖及验证基线。
 - **YAML 解析内化**：`internal/yaml` 内化 go-yaml v3（保留 MIT/Apache 许可），

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	goredis "github.com/redis/go-redis/v9"
 )
 
 // Nil 表示 key 不存在。
@@ -24,17 +26,26 @@ type Options struct {
 	Addr         string
 	Password     string
 	DB           int
+	Driver       string // redisx（默认）| go-redis
 	DialTimeout  time.Duration
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
 	PoolSize     int
 }
 
+const (
+	// DriverNative 使用框架内置 RESP2 实现。
+	DriverNative = "redisx"
+	// DriverGoRedis 使用 go-redis 实现（兼容旧部署/高级特性）。
+	DriverGoRedis = "go-redis"
+)
+
 // Client 是并发安全的 Redis 客户端。
 type Client struct {
-	opts Options
-	mu   sync.Mutex
-	pool chan *connection
+	opts    Options
+	mu      sync.Mutex
+	pool    chan *connection
+	goRedis *goredis.Client
 }
 
 type connection struct {
@@ -59,13 +70,27 @@ func NewClient(opts Options) *Client {
 	if opts.PoolSize <= 0 {
 		opts.PoolSize = 10
 	}
-	return &Client{opts: opts, pool: make(chan *connection, opts.PoolSize)}
+	if opts.Driver == "" || opts.Driver == "native" {
+		opts.Driver = DriverNative
+	}
+	client := &Client{opts: opts, pool: make(chan *connection, opts.PoolSize)}
+	if opts.Driver == DriverGoRedis {
+		client.goRedis = goredis.NewClient(&goredis.Options{
+			Addr: opts.Addr, Password: opts.Password, DB: opts.DB,
+			DialTimeout: opts.DialTimeout, ReadTimeout: opts.ReadTimeout,
+			WriteTimeout: opts.WriteTimeout, PoolSize: opts.PoolSize, Protocol: 2,
+		})
+	}
+	return client
 }
 
 // Close 关闭全部连接。
 func (c *Client) Close() error {
 	if c == nil {
 		return nil
+	}
+	if c.goRedis != nil {
+		return c.goRedis.Close()
 	}
 	for {
 		select {
@@ -144,6 +169,14 @@ func (c *Client) Addr() string {
 		return ""
 	}
 	return c.opts.Addr
+}
+
+// Driver 返回实际使用的驱动。
+func (c *Client) Driver() string {
+	if c == nil {
+		return ""
+	}
+	return c.opts.Driver
 }
 
 // GetDel 读取并删除。
@@ -349,6 +382,17 @@ func (c *Client) do(ctx context.Context, args ...any) *commandResult {
 	if len(args) == 0 {
 		return &commandResult{err: errors.New("redisx: empty command")}
 	}
+	if c.goRedis != nil {
+		value, err := c.goRedis.Do(ctx, args...).Result()
+		if errors.Is(err, goredis.Nil) {
+			err = Nil
+		}
+		return &commandResult{value: value, err: err}
+	}
+	return c.doNative(ctx, args...)
+}
+
+func (c *Client) doNative(ctx context.Context, args ...any) *commandResult {
 	conn, err := c.acquire(ctx)
 	if err != nil {
 		return &commandResult{err: err}
@@ -659,8 +703,9 @@ var TxFailedErr = errors.New("redisx: transaction failed")
 // Tx 是 WATCH 事务句柄。
 type Tx struct {
 	client   *Client
-	conn     *connection
+	exec     func(context.Context, ...any) (any, error)
 	executed bool
+	broken   bool
 }
 
 // Watch 监视 keys，并在 fn 内提供事务句柄。
@@ -668,36 +713,81 @@ func (c *Client) Watch(ctx context.Context, fn func(*Tx) error, keys ...string) 
 	if c == nil || fn == nil {
 		return errors.New("redisx: client and watch function required")
 	}
+	if c.goRedis != nil {
+		conn := c.goRedis.Conn()
+		if conn == nil {
+			return errors.New("redisx: go-redis connection unavailable")
+		}
+		defer conn.Close()
+		tx := &Tx{client: c, exec: func(ctx context.Context, args ...any) (any, error) {
+			value, err := conn.Do(ctx, args...).Result()
+			if errors.Is(err, goredis.Nil) {
+				err = Nil
+			}
+			return value, err
+		}}
+		return c.watchTx(ctx, tx, fn, keys)
+	}
 	conn, err := c.acquire(ctx)
 	if err != nil {
 		return err
 	}
 	reusable := true
 	defer func() { c.release(conn, reusable) }()
-	tx := &Tx{client: c, conn: conn}
+	tx := &Tx{client: c, exec: func(ctx context.Context, args ...any) (any, error) {
+		return connCommand(ctx, conn, args...)
+	}}
+	if err := c.watchTx(ctx, tx, fn, keys); err != nil {
+		if tx.broken {
+			reusable = false
+		}
+		return err
+	}
+	if tx.broken {
+		reusable = false
+	}
+	return nil
+}
+
+func (c *Client) watchTx(ctx context.Context, tx *Tx, fn func(*Tx) error, keys []string) error {
 	if len(keys) > 0 {
 		args := []any{"WATCH"}
 		for _, key := range keys {
 			args = append(args, key)
 		}
 		if _, err := tx.command(ctx, args...); err != nil {
-			reusable = false
+			tx.broken = true
 			return err
 		}
 	}
 	if err := fn(tx); err != nil {
 		if !tx.executed {
-			_, _ = tx.command(ctx, "UNWATCH")
+			if _, unwatchErr := tx.command(ctx, "UNWATCH"); unwatchErr != nil {
+				tx.broken = true
+			}
 		}
 		return err
 	}
 	if !tx.executed {
 		if _, err := tx.command(ctx, "UNWATCH"); err != nil {
-			reusable = false
+			tx.broken = true
 			return err
 		}
 	}
 	return nil
+}
+
+func connCommand(ctx context.Context, conn *connection, args ...any) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := writeCommand(conn.rw.Writer, args); err != nil {
+		return nil, err
+	}
+	if err := conn.rw.Writer.Flush(); err != nil {
+		return nil, err
+	}
+	return readReply(conn.rw.Reader)
 }
 
 // ZRangeByScoreWithScores 在事务连接上执行。
@@ -710,7 +800,7 @@ func (t *Tx) ZRangeByScoreWithScores(ctx context.Context, key string, by *ZRange
 
 // Pipelined 在 MULTI/EXEC 中执行队列命令。
 func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, error) {
-	if t == nil || t.conn == nil || fn == nil {
+	if t == nil || t.exec == nil || fn == nil {
 		return nil, errors.New("redisx: transaction and function required")
 	}
 	pipeline := &Pipeline{}
@@ -718,10 +808,12 @@ func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, er
 		return nil, err
 	}
 	if _, err := t.command(ctx, "MULTI"); err != nil {
+		t.broken = true
 		return nil, err
 	}
 	for _, command := range pipeline.commands {
 		if _, err := t.command(ctx, command...); err != nil {
+			t.broken = true
 			return nil, err
 		}
 	}
@@ -731,6 +823,7 @@ func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, er
 		if errors.Is(err, Nil) {
 			return nil, TxFailedErr
 		}
+		t.broken = true
 		return nil, err
 	}
 	if value == nil {
@@ -738,6 +831,7 @@ func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, er
 	}
 	items, ok := value.([]any)
 	if !ok {
+		t.broken = true
 		return nil, fmt.Errorf("redisx: invalid EXEC response %T", value)
 	}
 	for _, item := range items {
@@ -749,16 +843,10 @@ func (t *Tx) Pipelined(ctx context.Context, fn func(*Pipeline) error) ([]any, er
 }
 
 func (t *Tx) command(ctx context.Context, args ...any) (any, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	if t == nil || t.exec == nil {
+		return nil, errors.New("redisx: transaction not initialized")
 	}
-	if err := writeCommand(t.conn.rw.Writer, args); err != nil {
-		return nil, err
-	}
-	if err := t.conn.rw.Writer.Flush(); err != nil {
-		return nil, err
-	}
-	return readReply(t.conn.rw.Reader)
+	return t.exec(ctx, args...)
 }
 
 // Pipeline 在事务内排队命令。

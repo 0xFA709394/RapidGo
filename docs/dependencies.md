@@ -16,7 +16,7 @@
 | `google/uuid` | `uuid` | v4/v3、Parse、Text/SQL 接口 |
 | `prometheus/client_golang` | `metrics` | Prometheus text 0.0.4、Counter/Gauge/Histogram |
 | `natefinch/lumberjack` | `logx` | 按大小轮转、备份数/保留天数/gzip |
-| `redis/go-redis/v9` | `redisx` | RESP2、连接池、ZSet、WATCH/MULTI、Streams |
+| `redis/go-redis/v9` | `redisx` | RESP2、连接池、ZSet、WATCH/MULTI、Streams；默认驱动，go-redis 可选 |
 | `golang.org/x/crypto`（bcrypt/HKDF） | `internal/bcrypt`、`internal/blowfish`、`internal/hkdf` | 保留 BSD 许可证；密码哈希与 Web Push 兼容 |
 | `gopkg.in/yaml.v3` | `internal/yaml` | 完整 YAML 解析，保留 MIT/Apache 许可证 |
 | `golang.org/x/image`（sfnt） | `pdf/ttf.go` | TrueType 表解析；CFF/OTTO 不支持 |
@@ -30,6 +30,7 @@
 | `go.opentelemetry.io/otel` 等 | 链路追踪/OTLP | OpenTelemetry 协议与生态兼容性要求高 |
 | `google.golang.org/grpc` / `protobuf` | RPC 与序列化 | 线协议、HTTP/2、代码生成生态；框架只做拦截器/封装 |
 | `alicebob/miniredis` | 测试内嵌 Redis | 仅测试依赖，不进入生产二进制 |
+| `redis/go-redis/v9`（可选） | `redis.driver=go-redis` | 通过 `redisx` 统一 API 兼容旧部署；默认不使用 |
 
 ## 原则
 

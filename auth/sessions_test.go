@@ -107,3 +107,31 @@ func TestSessionRegistryExpiresOldSessions(t *testing.T) {
 		t.Fatalf("expired sessions = %#v, %v", sessions, err)
 	}
 }
+
+func TestSessionRegistryGoRedisDriver(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr(), Driver: redisx.DriverGoRedis})
+	t.Cleanup(func() { _ = client.Close() })
+	revoker, err := auth.NewRedisTokenRevoker(client, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := auth.NewSessionRegistry(client, revoker, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := registry.Register(ctx, "user-1", "jti-1", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := registry.Sessions(ctx, "user-1")
+	if err != nil || len(sessions) != 1 || sessions[0].JTI != "jti-1" {
+		t.Fatalf("sessions = %+v %v", sessions, err)
+	}
+	if err := registry.RevokeAll(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if revoked, _ := revoker.Revoked(ctx, "jti-1"); !revoked {
+		t.Fatal("go-redis revoke all did not revoke")
+	}
+}

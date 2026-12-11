@@ -10,6 +10,7 @@ import (
 	"github.com/rapidgo/rapidgo/cache"
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 func newTestCache(t *testing.T) *cache.Client {
@@ -74,5 +75,28 @@ func TestJSONOps(t *testing.T) {
 	}
 	if err := c.JSONGet(ctx, "missing", &out); err != cache.ErrNotFound {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestOpenGoRedisBackend(t *testing.T) {
+	mr := miniredis.RunT(t)
+	c, err := cache.Open(config.Redis{Enabled: true, Driver: "go-redis", Addr: mr.Addr()},
+		logx.New(logx.Options{Level: "error"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := c.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop(ctx)
+	if c.Raw().Driver() != redisx.DriverGoRedis {
+		t.Fatalf("driver = %q", c.Raw().Driver())
+	}
+	if err := c.Set(ctx, "k", "v", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := c.Get(ctx, "k"); err != nil || value != "v" {
+		t.Fatalf("get = %q %v", value, err)
 	}
 }

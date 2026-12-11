@@ -24,7 +24,7 @@
 │  audit             GORM 审计存储 / 异步批量 Sink / 条件查询                        │
 │  quota             小时/天/月用量配额：Redis 原子扣减 / 内存 / HTTP 中间件           │
 │  ratelimit         内置令牌桶：HTTP / gRPC / IM 限流                                │
-│  redisx            内置 RESP2 Redis 客户端（ZSet/事务/Streams，已替代 go-redis）      │
+│  redisx            内置 RESP2 Redis 客户端（ZSet/事务/Streams；默认，go-redis 可选）      │
 │  internal/crypto   内置 bcrypt/Blowfish 与 HKDF（已替代 x/crypto 直接依赖）           │
 │  internal/yaml     内置 YAML 解析（已替代 gopkg.in/yaml.v3）                         │
 │  logx              slog：console/json、文件轮转、组件级、请求上下文、字段脱敏      │
