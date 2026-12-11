@@ -543,6 +543,22 @@ app_auth_events_total{event="succeeded"} 100
 app_auth_events_total{event="error"} 0
 ```
 
+### TOTP 重放保护
+
+`VerifyTOTP` 本身只校验时间窗。生产登录建议使用 Redis 守卫，确保同一时间步只能成功一次：
+
+```go
+guard, _ := auth.NewTOTPGuard(redisClient.Raw(), "")
+if err := guard.Verify(ctx, userID, secret, code, time.Now(), auth.TOTPOptions{}); err != nil {
+    if errors.Is(err, auth.ErrTOTPReplay) {
+        securityEvent("totp_replay")
+    }
+    return err
+}
+```
+
+key 由用户 ID 摘要 + 时间步组成，TTL 覆盖前后 Skew 窗口；Redis 故障返回错误（fail-closed）。
+
 ## 多租户身份
 
 标准 Claims 和 Principal 支持可选 `tenant_id`，单租户请求为空，不影响原有 API：

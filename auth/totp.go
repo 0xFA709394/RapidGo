@@ -1,22 +1,30 @@
 package auth
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // ErrInvalidTOTP 表示动态验证码不匹配。
 var ErrInvalidTOTP = errors.New("auth: invalid TOTP code")
+
+// ErrTOTPReplay 表示同一时间窗口的动态码已被使用。
+var ErrTOTPReplay = errors.New("auth: TOTP code already used")
 
 // TOTPOptions 配置动态码、时间窗和 provisioning URL。默认 6 位、30 秒、前后 1 个周期。
 type TOTPOptions struct {
@@ -48,15 +56,20 @@ func GenerateTOTP(secret string, at time.Time, opts TOTPOptions) (string, error)
 
 // VerifyTOTP 常量时间校验当前及前后 Skew 个周期的动态码。
 func VerifyTOTP(secret, code string, at time.Time, opts TOTPOptions) error {
+	_, err := verifyTOTPCounter(secret, code, at, opts)
+	return err
+}
+
+func verifyTOTPCounter(secret, code string, at time.Time, opts TOTPOptions) (int64, error) {
 	opts = normalizeTOTPOptions(opts)
 	if len(code) != opts.Digits {
-		return ErrInvalidTOTP
+		return 0, ErrInvalidTOTP
 	}
 	if opts.Digits != 6 && opts.Digits != 8 {
-		return errors.New("auth: TOTP digits must be 6 or 8")
+		return 0, errors.New("auth: TOTP digits must be 6 or 8")
 	}
 	counter := at.Unix() / int64(opts.Period/time.Second)
-	matched := false
+	matchedCounter := int64(-1)
 	for offset := -opts.Skew; offset <= opts.Skew; offset++ {
 		candidateCounter := counter + int64(offset)
 		if candidateCounter < 0 {
@@ -64,16 +77,59 @@ func VerifyTOTP(secret, code string, at time.Time, opts TOTPOptions) error {
 		}
 		expected, err := generateTOTPCounter(secret, uint64(candidateCounter), opts.Digits)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		if subtle.ConstantTimeCompare([]byte(expected), []byte(code)) == 1 {
-			matched = true
+		if subtle.ConstantTimeCompare([]byte(expected), []byte(code)) == 1 && matchedCounter < 0 {
+			matchedCounter = candidateCounter
 		}
 	}
-	if !matched {
-		return ErrInvalidTOTP
+	if matchedCounter < 0 {
+		return 0, ErrInvalidTOTP
+	}
+	return matchedCounter, nil
+}
+
+// TOTPGuard 使用 Redis 防止同一时间窗口的动态码重放。
+type TOTPGuard struct {
+	client *redisx.Client
+	prefix string
+}
+
+// NewTOTPGuard 创建 TOTP 重放守卫，默认前缀 rapidgo:totp:used:。
+func NewTOTPGuard(client *redisx.Client, prefix string) (*TOTPGuard, error) {
+	if client == nil {
+		return nil, errors.New("auth: nil TOTP guard client")
+	}
+	if prefix == "" {
+		prefix = "rapidgo:totp:used:"
+	}
+	return &TOTPGuard{client: client, prefix: prefix}, nil
+}
+
+// Verify 校验动态码并标记已使用；同一用户/时间步再次使用返回 ErrTOTPReplay。
+func (g *TOTPGuard) Verify(ctx context.Context, userID, secret, code string, at time.Time, opts TOTPOptions) error {
+	if userID == "" {
+		return errors.New("auth: user ID required")
+	}
+	opts = normalizeTOTPOptions(opts)
+	counter, err := verifyTOTPCounter(secret, code, at, opts)
+	if err != nil {
+		return err
+	}
+	ttl := opts.Period * time.Duration(2*opts.Skew+2)
+	ok, err := g.client.SetNX(ctx, g.key(userID, counter), "1", ttl).Result()
+	if err != nil {
+		return fmt.Errorf("auth: record TOTP use: %w", err)
+	}
+	if !ok {
+		return ErrTOTPReplay
 	}
 	return nil
+}
+
+func (g *TOTPGuard) key(userID string, counter int64) string {
+	digest := sha256.Sum256([]byte(userID))
+	return g.prefix + hex.EncodeToString(digest[:]) + ":" + strconv.FormatInt(counter, 10)
 }
 
 // TOTPProvisioningURL 生成可被主流认证器识别的 otpauth URI。
