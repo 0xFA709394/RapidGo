@@ -34,6 +34,7 @@ type Registry struct {
 	metrics       *metrics.Metrics
 	cacheTTL      time.Duration
 	maxConcurrent int
+	timeout       time.Duration
 
 	cacheMu      sync.Mutex
 	cacheUntil   time.Time
@@ -53,6 +54,15 @@ func (r *Registry) WithCache(ttl time.Duration) *Registry {
 		ttl = 0
 	}
 	r.cacheTTL = ttl
+	return r
+}
+
+// WithTimeout 设置单次 Check 的总超时；d<=0 使用默认 5s。
+func (r *Registry) WithTimeout(d time.Duration) *Registry {
+	if d < 0 {
+		d = 0
+	}
+	r.timeout = d
 	return r
 }
 
@@ -102,7 +112,11 @@ func (r *Registry) Check(ctx context.Context) map[string]error {
 		}
 		r.cacheMu.Unlock()
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	timeout := r.timeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	r.mu.RLock()

@@ -76,6 +76,14 @@ healthReg := health.New().WithConcurrency(8)
 
 默认不限制；超时/取消的等待项按失败返回。
 
+单次探活总超时可配置：
+
+```go
+healthReg := health.New().WithTimeout(3 * time.Second)
+```
+
+默认 5s；Checker 应尊重 Context。
+
 ## 健康探针
 
 | 端点 | 语义 | 判定 |

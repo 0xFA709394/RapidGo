@@ -76,3 +76,15 @@ func TestHealthCheckConcurrencyLimit(t *testing.T) {
 		t.Fatalf("peak concurrency = %d", peak.Load())
 	}
 }
+
+func TestHealthCheckTimeout(t *testing.T) {
+	h := health.New().WithTimeout(20 * time.Millisecond)
+	h.Register("slow", health.CheckerFunc(func(ctx context.Context) error {
+		time.Sleep(100 * time.Millisecond)
+		return nil
+	}))
+	results := h.Check(context.Background())
+	if results["slow"] == nil {
+		t.Fatal("slow check should time out")
+	}
+}
