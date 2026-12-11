@@ -154,6 +154,10 @@ func (c *Config) Validate(strict bool) error {
 	if c.MQ.MaxMessageBytes < 0 {
 		add("mq.max_message_bytes 不能为负数")
 	}
+	if c.MQ.ConsumerConcurrency < 0 || c.MQ.RetryMaxAttempts < 0 ||
+		c.MQ.RetryInitialBackoff < 0 || c.MQ.RetryMaxBackoff < 0 {
+		add("mq consumer_concurrency/retry 配置不能为负数")
+	}
 
 	if c.IM.Enabled {
 		switch c.IM.AuthMode {
@@ -294,6 +298,12 @@ type MQ struct {
 	Driver          string   `yaml:"driver"` // memory|kafka
 	Brokers         []string `yaml:"brokers"`
 	MaxMessageBytes int64    `yaml:"max_message_bytes"` // 单条消息上限，默认 1 MiB；0=不限制
+
+	ConsumerConcurrency int           `yaml:"consumer_concurrency"` // 默认 1
+	RetryMaxAttempts    int           `yaml:"retry_max_attempts"`   // 默认 5
+	RetryInitialBackoff time.Duration `yaml:"retry_initial_backoff"`
+	RetryMaxBackoff     time.Duration `yaml:"retry_max_backoff"`
+	DeadLetterTopic     string        `yaml:"dead_letter_topic"`
 }
 
 type IM struct {
@@ -346,9 +356,10 @@ func Default() *Config {
 		},
 		Redis: Redis{Enabled: false, Driver: "redisx", Addr: "127.0.0.1:6379", PoolSize: 10,
 			DialTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleCheckInterval: 30 * time.Second},
-		Cron:  Cron{Enabled: false},
-		JWT:   JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
-		MQ:    MQ{Driver: "memory", MaxMessageBytes: 1 << 20},
+		Cron: Cron{Enabled: false},
+		JWT:  JWT{Secret: "", TTL: 24 * time.Hour, Issuer: "rapidgo"},
+		MQ: MQ{Driver: "memory", MaxMessageBytes: 1 << 20, ConsumerConcurrency: 1,
+			RetryMaxAttempts: 5, RetryInitialBackoff: 100 * time.Millisecond, RetryMaxBackoff: 5 * time.Second},
 		IM:    IM{Enabled: false, Path: "/im/ws", History: true, MaxHistoryPerRoom: 200, AuthMode: "query", MsgRate: 10},
 		Trace: Trace{SampleRatio: 1.0, Insecure: true},
 	}

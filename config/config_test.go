@@ -159,3 +159,11 @@ func TestMQMessageLimitDefault(t *testing.T) {
 		t.Fatalf("mq max message bytes = %d", cfg.MQ.MaxMessageBytes)
 	}
 }
+
+func TestMQConsumerDefaults(t *testing.T) {
+	cfg := Default().MQ
+	if cfg.ConsumerConcurrency != 1 || cfg.RetryMaxAttempts != 5 ||
+		cfg.RetryInitialBackoff != 100*time.Millisecond || cfg.RetryMaxBackoff != 5*time.Second {
+		t.Fatalf("mq defaults = %+v", cfg)
+	}
+}

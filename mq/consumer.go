@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
 )
 
@@ -47,6 +48,11 @@ func NewConsumer(bus Bus, name string, opts SubscribeOptions, handler Handler, l
 		log:     logx.Component(log, "consumer-"+name),
 		errCh:   make(chan error, 1),
 	}
+}
+
+// NewConsumerWithConfig 使用全局 MQ 配置创建消费者（并发度、默认消费组）。
+func NewConsumerWithConfig(bus Bus, cfg config.MQ, name, topic string, handler Handler, log *slog.Logger) *Consumer {
+	return NewConsumer(bus, name, SubscribeOptionsFromConfig(cfg, topic, name), handler, log)
 }
 
 // Name 组件名。

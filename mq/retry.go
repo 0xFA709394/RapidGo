@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strconv"
 	"time"
+
+	"github.com/rapidgo/rapidgo/config"
 )
 
 const (
@@ -54,6 +56,23 @@ type RetryOptions struct {
 	DeadLetterTopic string
 	Publisher       Bus
 	Logger          *slog.Logger
+}
+
+// RetryOptionsFromConfig 从全局 MQ 配置构造重试选项；publisher 仅在使用死信时需要。
+func RetryOptionsFromConfig(cfg config.MQ, publisher Bus, log *slog.Logger) RetryOptions {
+	return RetryOptions{
+		MaxAttempts:     cfg.RetryMaxAttempts,
+		InitialBackoff:  cfg.RetryInitialBackoff,
+		MaxBackoff:      cfg.RetryMaxBackoff,
+		DeadLetterTopic: cfg.DeadLetterTopic,
+		Publisher:       publisher,
+		Logger:          log,
+	}
+}
+
+// SubscribeOptionsFromConfig 从全局 MQ 配置构造订阅参数，name 作为默认消费组。
+func SubscribeOptionsFromConfig(cfg config.MQ, topic, name string) SubscribeOptions {
+	return SubscribeOptions{Topic: topic, Group: name, Concurrency: cfg.ConsumerConcurrency}
 }
 
 // NewRetryHandler 包装消费者处理器：临时错误按指数退避重试，达到 MaxAttempts

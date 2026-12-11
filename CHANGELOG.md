@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **MQ 消费/重试统一配置**：新增 `consumer_concurrency`、`retry_max_attempts`、
+  `retry_initial_backoff`、`retry_max_backoff`、`dead_letter_topic` 及
+  `NewConsumerWithConfig`/`RetryOptionsFromConfig`。
 - **MQ 消息大小上限**：新增 `mq.max_message_bytes`（默认 1 MiB），`mq.NewBus`
   在发布前统一校验并返回 `ErrMessageTooLarge`。
 - **Redis 空闲连接健康检查**：新增 `redis.idle_check_interval`（默认 30s），

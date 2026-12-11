@@ -71,6 +71,11 @@ jwt:
 mq:
   driver: memory
   max_message_bytes: 1048576 # 单条消息上限；0=不限制
+  consumer_concurrency: 1
+  retry_max_attempts: 5
+  retry_initial_backoff: 100ms
+  retry_max_backoff: 5s
+  # dead_letter_topic: orders.dead
   # brokers:
   #   - "127.0.0.1:9092"
 

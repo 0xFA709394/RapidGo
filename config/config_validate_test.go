@@ -166,3 +166,13 @@ func TestValidateMQMessageLimit(t *testing.T) {
 		t.Fatalf("negative mq message limit error = %v", err)
 	}
 }
+
+func TestValidateMQConsumerConfig(t *testing.T) {
+	cfg := devConfig()
+	cfg.MQ.ConsumerConcurrency = -1
+	cfg.MQ.RetryMaxAttempts = -1
+	err := cfg.Validate(false)
+	if err == nil || !strings.Contains(err.Error(), "consumer_concurrency") {
+		t.Fatalf("negative mq consumer config error = %v", err)
+	}
+}

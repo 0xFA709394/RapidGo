@@ -202,3 +202,31 @@ mq:
 - 大小按 topic、key、value 和 headers 字节数合计；
 - `0` 表示不限制；直接调用 `NewMemoryBus`/`NewKafkaBus`/`NewRedisBus` 不套用该限制；
 - Kafka 自身的 `max.request.size`/broker 限制仍需配置，二者应保持兼容。
+
+## 统一消费与重试配置
+
+`config.MQ` 提供消费者并发和重试默认值，避免每个消费者各写一套：
+
+```yaml
+mq:
+  consumer_concurrency: 4
+  retry_max_attempts: 5
+  retry_initial_backoff: 100ms
+  retry_max_backoff: 5s
+  dead_letter_topic: orders.dead
+```
+
+```go
+handler, err := mq.NewRetryHandler(businessHandler, mq.RetryOptionsFromConfig(cfg.MQ, bus, log))
+if err != nil {
+    return err
+}
+consumer := mq.NewConsumerWithConfig(bus, cfg.MQ, "order-worker", "orders", handler, log)
+app.Register(consumer)
+```
+
+- `NewConsumerWithConfig` 使用 `consumer_concurrency` 和 name 作为默认消费组；
+- `RetryOptionsFromConfig` 映射最大尝试次数、退避与死信 topic；
+- 配置死信 topic 时必须传入可发布的 `Bus`，否则 `NewRetryHandler` 返回错误；
+- 零值仍由现有默认值兜底；负数配置在 `config.Validate` 阶段拒绝；
+- 这些是进程内默认值，具体订阅仍可按 topic 覆盖 `SubscribeOptions`。
