@@ -114,3 +114,26 @@ records, total, err := store.List(ctx, audit.Filter{
 - 审计记录应防篡改（只追加、独立账号、WORM/对象存储归档），不能只依赖应用数据库；
 - 高可靠场景可用 Outbox 投递到专用审计系统；Sink 的队列丢弃策略适合“审计失败不能
   阻塞业务”的取舍，若合规要求零丢失，应改用同步/Outbox 并接受延迟。
+
+## 保留与清理
+
+`GormStore.PurgeBefore` 分批删除过期审计记录，避免一次大事务锁表：
+
+```go
+cutoff := time.Now().Add(-90 * 24 * time.Hour)
+for {
+    deleted, err := store.PurgeBefore(ctx, cutoff, 1000)
+    if err != nil {
+        return err
+    }
+    if deleted == 0 {
+        break
+    }
+}
+```
+
+- `limit<=0` 使用 1000，最大 10000；
+- 按 `created_at < cutoff` 和主键升序分批；
+- 返回本次删除行数，循环到 0 即清理完成；
+- 可由 cronx 定时执行，建议在低峰期运行；
+- 审计保留周期应满足合规要求，清理前做好归档/备份。

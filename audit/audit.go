@@ -162,6 +162,37 @@ func (s *GormStore) List(ctx context.Context, filter Filter) ([]Record, int64, e
 	return records, total, nil
 }
 
+// PurgeBefore 分批删除 created_at 早于 cutoff 的审计记录，返回本次删除数量。
+// limit<=0 使用 1000，最大 10000；调用方可周期调用直到返回 0。
+func (s *GormStore) PurgeBefore(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, errors.New("audit: gorm store required")
+	}
+	if cutoff.IsZero() {
+		return 0, errors.New("audit: cutoff required")
+	}
+	if limit <= 0 {
+		limit = 1000
+	}
+	if limit > 10000 {
+		limit = 10000
+	}
+	var ids []uint64
+	if err := s.db.WithContext(ctx).Model(&Record{}).
+		Where("created_at < ?", cutoff.UTC()).
+		Order("id ASC").Limit(limit).Pluck("id", &ids).Error; err != nil {
+		return 0, fmt.Errorf("audit: select expired records: %w", err)
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	result := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&Record{})
+	if result.Error != nil {
+		return 0, fmt.Errorf("audit: purge expired records: %w", result.Error)
+	}
+	return result.RowsAffected, nil
+}
+
 func escapeLike(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
 }

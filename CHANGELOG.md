@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **审计保留清理**：`audit.GormStore.PurgeBefore` 按时间分批删除过期记录，
+  避免大事务锁表，可接入 cron。
 - **出站域名白名单**：`httpx/client`、Webhook、通知渠道、短信网关和 Web Push
   支持 `AllowedHosts`（精确/通配域名），限制下游目标。
 - **MQ 消费指标**：新增 `mq_messages_total{result,topic}` 与

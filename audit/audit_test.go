@@ -199,3 +199,44 @@ func TestGormStoreValidation(t *testing.T) {
 		t.Fatal("nil store should fail")
 	}
 }
+
+func TestGormStorePurgeBefore(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "audit.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for i := 0; i < 3; i++ {
+		if err := db.Create(&Record{CreatedAt: now.Add(-48 * time.Hour), Method: "POST", Path: "/old", Status: 200}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := db.Create(&Record{CreatedAt: now.Add(-time.Hour), Method: "POST", Path: "/new", Status: 200}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	cutoff := now.Add(-24 * time.Hour)
+	deleted, err := store.PurgeBefore(context.Background(), cutoff, 2)
+	if err != nil || deleted != 2 {
+		t.Fatalf("first purge = %d %v", deleted, err)
+	}
+	deleted, err = store.PurgeBefore(context.Background(), cutoff, 2)
+	if err != nil || deleted != 1 {
+		t.Fatalf("second purge = %d %v", deleted, err)
+	}
+	var remaining int64
+	if err := db.Model(&Record{}).Count(&remaining).Error; err != nil || remaining != 2 {
+		t.Fatalf("remaining = %d %v", remaining, err)
+	}
+	if _, err := store.PurgeBefore(context.Background(), time.Time{}, 10); err == nil {
+		t.Fatal("zero cutoff should fail")
+	}
+}
