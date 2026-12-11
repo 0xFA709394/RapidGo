@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Stripe 支付**：`stripe` 提供 PaymentIntent 创建/查询/确认/捕获/取消、退款、
+  Webhook 签名验证、幂等键与可选 429/5xx 重试。
 - **腾讯云短信**：`sms.TencentSender` 实现 TC3-HMAC-SHA256 签名、模板参数有序发送、
   SessionContext、ProviderError 与可选 5xx/限流重试。
 - **微信小程序**：`wechat` 提供 code2Session、用户数据 AES-CBC 解密与 watermark 校验、

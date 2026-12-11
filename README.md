@@ -57,6 +57,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   [docs/webpush.md](docs/webpush.md)。
 - **微信小程序**：code2Session 登录、用户数据解密、access_token 缓存、订阅消息、
   手机号获取与 token 失效重试。详见 [docs/wechat-miniprogram.md](docs/wechat-miniprogram.md)。
+- **Stripe 支付**：PaymentIntent 创建/查询/确认/捕获/取消、退款、Webhook 签名验证、
+  幂等键与可选重试。详见 [docs/stripe.md](docs/stripe.md)。
 - **支付宝开放平台**：RSA2 请求/响应/通知验签，电脑网站/APP/当面付下单、
   查询、关闭、退款。详见 [docs/alipay.md](docs/alipay.md)。
 - **微信支付 API v3**：商户请求签名、JSAPI/Native 下单、查询/关闭订单、
@@ -216,6 +218,7 @@ webpush/              Web Push：VAPID / RFC 8291 加密 / 浏览器通知
 wechat/               微信小程序登录/解密/订阅消息/手机号
 wechatpay/            微信支付 API v3 签名/下单/查询/退款/通知验签
 alipay/               支付宝 RSA2 签名/下单/查询/退款/通知验签
+stripe/               Stripe PaymentIntent / 退款 / Webhook 验签
 webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
