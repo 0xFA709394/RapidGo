@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -369,6 +370,23 @@ func csvSafe(value string) string {
 	}
 }
 
+func trendBucketCount(since, until time.Time, step time.Duration) (int, error) {
+	if step <= 0 {
+		return 0, errors.New("securityevents: trend step must be positive")
+	}
+	if since.IsZero() || until.IsZero() || !since.Before(until) {
+		return 0, errors.New("securityevents: invalid trend range")
+	}
+	buckets := int(until.Sub(since) / step)
+	if since.Add(time.Duration(buckets) * step).Before(until) {
+		buckets++
+	}
+	if buckets <= 0 || buckets > 10000 {
+		return 0, errors.New("securityevents: trend range too large")
+	}
+	return buckets, nil
+}
+
 func (s *GormStore) filtered(ctx context.Context, filter Filter) *gorm.DB {
 	query := s.db.WithContext(ctx).Model(&Record{})
 	if filter.Reason != "" {
@@ -517,23 +535,74 @@ type TrendPoint struct {
 	Count int64     `json:"count"`
 }
 
+// TrendSeries 是某个分组值的时间序列。
+type TrendSeries struct {
+	Value  string       `json:"value"`
+	Points []TrendPoint `json:"points"`
+}
+
+// TrendBy 按白名单字段分组的连续时间桶统计。
+func (s *GormStore) TrendBy(ctx context.Context, field string, since, until time.Time, step time.Duration) ([]TrendSeries, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("securityevents: gorm store required")
+	}
+	switch field {
+	case "reason", "status", "tenant_id", "client_ip", "method":
+	default:
+		return nil, fmt.Errorf("securityevents: unsupported group field %q", field)
+	}
+	buckets, err := trendBucketCount(since, until, step)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		CreatedAt time.Time
+		Value     string
+	}
+	if err := s.db.WithContext(ctx).Model(&Record{}).
+		Select("created_at, "+field+" AS value").
+		Where("created_at >= ? AND created_at < ?", since.UTC(), until.UTC()).
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("securityevents: trend by %s: %w", field, err)
+	}
+	series := map[string][]TrendPoint{}
+	for _, row := range rows {
+		points, ok := series[row.Value]
+		if !ok {
+			points = make([]TrendPoint, buckets)
+			for i := range points {
+				points[i].Start = since.UTC().Add(time.Duration(i) * step)
+			}
+			series[row.Value] = points
+		}
+		index := int(row.CreatedAt.UTC().Sub(since.UTC()) / step)
+		if index >= 0 && index < buckets {
+			points[index].Count++
+		}
+	}
+	values := make([]string, 0, len(series))
+	for value := range series {
+		values = append(values, value)
+	}
+	if len(values) > 1000 {
+		return nil, errors.New("securityevents: too many trend series")
+	}
+	sort.Strings(values)
+	out := make([]TrendSeries, 0, len(values))
+	for _, value := range values {
+		out = append(out, TrendSeries{Value: value, Points: series[value]})
+	}
+	return out, nil
+}
+
 // Trend 按 step 对齐的时间桶统计事件数；返回连续桶（含 0）。
 func (s *GormStore) Trend(ctx context.Context, since, until time.Time, step time.Duration) ([]TrendPoint, error) {
 	if s == nil || s.db == nil {
 		return nil, errors.New("securityevents: gorm store required")
 	}
-	if step <= 0 {
-		return nil, errors.New("securityevents: trend step must be positive")
-	}
-	if since.IsZero() || until.IsZero() || !since.Before(until) {
-		return nil, errors.New("securityevents: invalid trend range")
-	}
-	buckets := int(until.Sub(since) / step)
-	if since.Add(time.Duration(buckets) * step).Before(until) {
-		buckets++
-	}
-	if buckets <= 0 || buckets > 10000 {
-		return nil, errors.New("securityevents: trend range too large")
+	buckets, err := trendBucketCount(since, until, step)
+	if err != nil {
+		return nil, err
 	}
 	var times []time.Time
 	if err := s.db.WithContext(ctx).Model(&Record{}).

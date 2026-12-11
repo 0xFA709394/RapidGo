@@ -108,6 +108,8 @@ path 前缀/request_id/时间范围过滤。
 ```go
 points, err := store.Trend(ctx, since, until, time.Minute)
 // []TrendPoint{{Start, Count}, ...} 含 0 值桶，最多 10000 个
+series, err := store.TrendBy(ctx, "reason", since, until, time.Minute)
+// []TrendSeries{{Value:"forbidden", Points:...}, ...}
 ```
 
 单条查询与聚合：

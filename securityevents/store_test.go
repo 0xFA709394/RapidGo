@@ -427,3 +427,39 @@ func TestGormStoreTrend(t *testing.T) {
 		t.Fatal("zero step should fail")
 	}
 }
+
+func TestGormStoreTrendBy(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: since.Add(10 * time.Second), Reason: "forbidden", Status: 403},
+		{Time: since.Add(70 * time.Second), Reason: "forbidden", Status: 403},
+		{Time: since.Add(190 * time.Second), Reason: "rate_limited", Status: 429},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	series, err := store.TrendBy(context.Background(), "reason", since, since.Add(4*time.Minute), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 2 || series[0].Value != "forbidden" || series[1].Value != "rate_limited" {
+		t.Fatalf("series = %+v", series)
+	}
+	if len(series[0].Points) != 4 || series[0].Points[0].Count != 1 || series[0].Points[1].Count != 1 ||
+		series[0].Points[2].Count != 0 || series[1].Points[3].Count != 1 {
+		t.Fatalf("points = %+v", series)
+	}
+	if _, err := store.TrendBy(context.Background(), "password", since, since.Add(time.Minute), time.Minute); err == nil {
+		t.Fatal("unsupported field should fail")
+	}
+}
