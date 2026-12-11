@@ -25,6 +25,7 @@
 - TOTP/密码安全事件
 - 导出观察者超时
 - Outbox 租约续期
+- Outbox 状态
 - Worker 活跃/队列
 - 上传分片与会话生命周期
 - Build Info
