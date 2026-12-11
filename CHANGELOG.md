@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **生产检查清单加入 doctor 步骤**。
 - **doctor 拒绝常见弱 JWT secret**。
 - **doctor 提示生产 gRPC reflection**。
 - **doctor 检查 max_conns 与日志目录**。
