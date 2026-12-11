@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **开放 API 请求签名**：`signature` 实现 HMAC-SHA256 请求签名、时间戳窗口、
+  nonce 一次性防重放、静态密钥热轮换、内存/Redis nonce 存储、服务端验证中间件
+  与客户端 Signer，支持自定义签名头。
 - **大文件分片上传**：`uploads` 提供会话创建、乱序/并发分片、断点续传查询、SHA256
   校验、合并落库、取消与过期清理；最终写入 `storage.Store`，HTTP 端点可直接挂载。
 - **API 弃用策略**：`middleware.Deprecated` 发送 Deprecation/Sunset/Link/X-API-Version

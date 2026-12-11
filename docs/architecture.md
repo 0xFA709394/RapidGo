@@ -48,6 +48,7 @@
 │  idempotency       HTTP 幂等：原子领取 / 并发合并 / 响应重放 / memory·Redis       │
 │  storage           对象存储接口 / 本地原子写入 / 安全 key / 流式读取               │
 │  uploads           分片上传 / 断点续传 / 校验合并 / 过期清理                        │
+│  signature         开放 API HMAC 请求签名 / 时间戳 / nonce 防重放                  │
 │  storage/s3        S3·MinIO·OSS 兼容驱动 / SigV4 / 预签名 URL / 列表               │
 │  xlsx              Excel 读写：Workbook/Sheet / 样式 / 共享字符串 / 资源限制         │
 │  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │

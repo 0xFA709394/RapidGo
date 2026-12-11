@@ -22,6 +22,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **Excel 读写**：零第三方依赖的 XLSX 构建与读取，支持多工作表、表头加粗/冻结、
   列宽、日期/布尔/数字、内联与共享字符串、富文本、稀疏单元格，以及解压/行列/单元格
   上限防护。详见 [docs/xlsx.md](docs/xlsx.md)。
+- **开放 API 请求签名**：HMAC-SHA256 请求签名、时间戳窗口、nonce 防重放、
+  静态密钥轮换与 Redis nonce 存储，提供验证中间件与客户端 Signer。
+  详见 [docs/signature.md](docs/signature.md)。
 - **大文件分片上传**：创建会话、乱序/并发分片、断点续传查询、SHA256 校验、
   合并落库、取消与过期清理，最终写入 `storage.Store`。详见 [docs/uploads.md](docs/uploads.md)。
 - **对象存储**：统一 Store 接口与安全本地驱动，支持流式读写、原子覆盖、大小校验、
@@ -206,6 +209,7 @@ cache/                Redis 组件（KV/JSON、Cache-Aside、分布式锁）
 idempotency/          HTTP 幂等存储（memory / Redis）
 storage/              对象存储接口与安全本地驱动
 uploads/              大文件分片上传 / 断点续传 / 合并落库
+signature/            开放 API HMAC 请求签名 / 防重放
 storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表）
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
