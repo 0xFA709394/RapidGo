@@ -67,6 +67,7 @@ func main() {
 
 	// 指标与探活注册
 	m := metrics.New(cfg.App.Name)
+	m.SetBuildInfo(rapidgo.Version, rapidgo.GitCommit)
 	healthReg := health.New()
 
 	// 消息总线

@@ -77,6 +77,7 @@ type Metrics struct {
 	WebhookAttempts      *HistogramVec
 	NotifyDeliveries     *CounterVec
 	NotifyDuration       *HistogramVec
+	BuildInfo            *GaugeVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -155,6 +156,7 @@ func New(namespace string) *Metrics {
 	m.WebhookAttempts = NewHistogramVec(namespace+"_webhook_attempts", "Webhook delivery attempts.", []float64{1, 2, 3, 5})
 	m.NotifyDeliveries = NewCounterVec(namespace+"_notify_deliveries_total", "Notify channel deliveries by provider and result.", "provider", "result")
 	m.NotifyDuration = NewHistogramVec(namespace+"_notify_duration_seconds", "Notify channel delivery latency by provider.", DefBuckets, "provider")
+	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
 	return m
 }
 
@@ -286,6 +288,14 @@ func (m *Metrics) RecordOutboxLeaseConflict() {
 	if m != nil && m.OutboxLeaseConflicts != nil {
 		m.OutboxLeaseConflicts.Inc()
 	}
+}
+
+// SetBuildInfo 设置 build_info 指标（值为 1）。
+func (m *Metrics) SetBuildInfo(version, commit string) {
+	if m == nil || m.BuildInfo == nil {
+		return
+	}
+	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
 }
 
 // RecordNotify 记录一次通知渠道投递结果与耗时。
@@ -557,6 +567,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.WebhookAttempts.write(buf)
 	m.NotifyDeliveries.write(buf)
 	m.NotifyDuration.write(buf)
+	m.BuildInfo.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

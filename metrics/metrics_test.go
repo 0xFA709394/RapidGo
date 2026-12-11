@@ -82,3 +82,14 @@ func TestRecordGRPCAndWS(t *testing.T) {
 		t.Fatalf("ws gauge missing:\n%s", body)
 	}
 }
+
+func TestBuildInfo(t *testing.T) {
+	m := metrics.New("test")
+	m.SetBuildInfo("1.2.3", "abc123")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_build_info{commit="abc123",go_version="`) {
+		t.Fatalf("build info metric missing:\n%s", body)
+	}
+}

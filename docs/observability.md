@@ -31,6 +31,19 @@ Stream 同步通过 `grpcx.WithStreamInterceptor(grpcx.NewStreamMetrics(m))` 记
 
 IM 在线连接数：`im.WithMetrics(m)` 上报 `demo_ws_connections`。
 
+### 构建信息
+
+```go
+m := metrics.New(cfg.App.Name)
+m.SetBuildInfo(rapidgo.Version, rapidgo.GitCommit)
+```
+
+```text
+app_build_info{commit="abc123",go_version="go1.27.4",version="0.2.0"} 1
+```
+
+用于确认线上运行版本、对比发布记录、在 Grafana 中按版本过滤。
+
 ## 健康探针
 
 | 端点 | 语义 | 判定 |
