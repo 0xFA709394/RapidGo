@@ -3,6 +3,7 @@ package metrics_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -100,5 +101,24 @@ func TestNamespaceSanitized(t *testing.T) {
 	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if !strings.Contains(rec.Body.String(), "my_app_v1_http_requests_total") {
 		t.Fatalf("namespace not sanitized:\n%s", rec.Body.String())
+	}
+}
+
+func TestExpositionMetricNames(t *testing.T) {
+	m := metrics.New("my-app")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	nameRE := regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name := strings.Fields(line)[0]
+		if i := strings.IndexAny(name, "{"); i >= 0 {
+			name = name[:i]
+		}
+		if !nameRE.MatchString(name) {
+			t.Fatalf("invalid metric name %q", name)
+		}
 	}
 }
