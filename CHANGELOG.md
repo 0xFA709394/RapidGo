@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **多租户数据隔离**：`tenancy` 提供租户 context、HTTP 中间件与 GORM 插件；
+  注册表自动追加查询/更新/删除租户条件、创建写入租户、更新禁止迁移租户，
+  缺租户上下文直接报错，系统上下文可显式跨租户。
 - **图片处理**：`imagex` 提供带像素/边长上限的安全解码（JPEG/PNG/GIF）、
   contain/cover/exact 双线性缩放、缩略图、裁剪与编码，所有操作保留透明通道。
 - **搜索抽象与内存索引**：`search` 定义后端无关 `Index` 接口与 `MemoryIndex`，

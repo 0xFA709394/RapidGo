@@ -41,6 +41,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/oauth2.md](docs/oauth2.md)。
 - **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
   百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
+- **多租户隔离**：租户上下文 + GORM 插件，自动为注册表追加查询/更新/删除条件、
+  创建时写入租户并禁止搬迁；无租户上下文直接报错，支持系统上下文与 HTTP 中间件。
+  详见 [docs/tenancy.md](docs/tenancy.md)。
 - **敏感字段加密**：AES-256-GCM 认证加密、AAD 字段/租户绑定、版本化密文与
   多密钥平滑轮换，适合手机号/证件号等落库加密。详见 [docs/cryptox.md](docs/cryptox.md)。
 - **图片处理**：安全解码（像素/边长上限）、双线性缩放（contain/cover/exact）、
@@ -166,6 +169,7 @@ idgen/                Snowflake / ULID / 随机短 ID
 search/               搜索抽象与内存倒排索引（分词/BM25/过滤/分页）
 imagex/               图片解码限制 / 缩放 / 缩略图 / 裁剪 / 编码
 cryptox/              AES-256-GCM 敏感字段加密与密钥轮换
+tenancy/              多租户上下文与 GORM 自动隔离插件
 webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
