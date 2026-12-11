@@ -161,3 +161,18 @@ func TestExpositionTypesPresent(t *testing.T) {
 		}
 	}
 }
+
+func TestExpositionHelpNonEmpty(t *testing.T) {
+	m := metrics.New("app")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if !strings.HasPrefix(line, "# HELP ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			t.Fatalf("empty HELP: %q", line)
+		}
+	}
+}
