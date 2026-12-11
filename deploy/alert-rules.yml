@@ -312,3 +312,13 @@ groups:
           severity: warning
         annotations:
           summary: "Security event export observer timed out"
+
+  - name: rapidgo-redis-slowlog
+    rules:
+      - alert: RapidGoRedisSlowLogDrops
+        expr: increase(rapidgo_redis_slow_logs_dropped_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis slow-command logs are being rate-limited"
