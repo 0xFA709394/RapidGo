@@ -127,6 +127,7 @@ app_redis_pool_wait_duration_seconds_total 0
 app_redis_commands_total{command="GET",result="ok"} 42
 app_redis_commands_total{command="GET",result="error"} 1
 app_redis_command_duration_seconds_count{command="GET"} 43
+app_redis_slow_logs_dropped_total 5
 ```
 
 内置 redisx 与 go-redis 驱动均支持；`wait` 指标为增量累计。`Stop` 停止采集。

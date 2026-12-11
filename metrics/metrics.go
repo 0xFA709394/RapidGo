@@ -57,6 +57,7 @@ type Metrics struct {
 	RedisPoolInUse       *Gauge
 	RedisWaitCount       *Counter
 	RedisWaitDuration    *Counter
+	RedisSlowLogDrops    *Counter
 	RedisCommands        *CounterVec
 	RedisDuration        *HistogramVec
 	OutboxEvents         *GaugeVec
@@ -134,6 +135,7 @@ func New(namespace string) *Metrics {
 	m.RedisPoolInUse = NewGauge(namespace+"_redis_pool_in_use_connections", "Current Redis in-use connections.")
 	m.RedisWaitCount = NewCounter(namespace+"_redis_pool_wait_count_total", "Total Redis pool waits.")
 	m.RedisWaitDuration = NewCounter(namespace+"_redis_pool_wait_duration_seconds_total", "Total time waiting for Redis connections.")
+	m.RedisSlowLogDrops = NewCounter(namespace+"_redis_slow_logs_dropped_total", "Redis slow command logs dropped by rate limiting.")
 	m.RedisCommands = NewCounterVec(namespace+"_redis_commands_total",
 		"Redis commands by command and result.", "command", "result")
 	m.RedisDuration = NewHistogramVec(namespace+"_redis_command_duration_seconds",
@@ -239,6 +241,13 @@ func (m *Metrics) RecordDBStats(stats sql.DBStats) {
 	}
 	if m.DBWaitDuration != nil && stats.WaitDuration > 0 {
 		m.DBWaitDuration.Add(uint64(stats.WaitDuration / time.Second))
+	}
+}
+
+// RecordRedisSlowLogDrop 记录一次被限流丢弃的慢命令日志。
+func (m *Metrics) RecordRedisSlowLogDrop() {
+	if m != nil && m.RedisSlowLogDrops != nil {
+		m.RedisSlowLogDrops.Inc()
 	}
 }
 
@@ -547,6 +556,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.RedisPoolInUse.write(buf)
 	m.RedisWaitCount.write(buf)
 	m.RedisWaitDuration.write(buf)
+	m.RedisSlowLogDrops.write(buf)
 	m.RedisCommands.write(buf)
 	m.RedisDuration.write(buf)
 	m.OutboxEvents.write(buf)

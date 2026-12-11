@@ -127,6 +127,9 @@ func (c *Client) allowSlowLog() bool {
 		c.slowCount = 0
 	}
 	if c.slowCount >= limit {
+		if c.metrics != nil {
+			c.metrics.RecordRedisSlowLogDrop()
+		}
 		return false
 	}
 	c.slowCount++
