@@ -152,6 +152,15 @@ func (f *fakeWeChat) handle(w http.ResponseWriter, r *http.Request) {
 		f.write(w, http.StatusOK, `{"appid":"`+testAppID+`","mchid":"`+testMchID+`","out_trade_no":"order-1","transaction_id":"tx-1","trade_state":"SUCCESS","amount":{"total":100,"currency":"CNY","payer_total":100},"payer":{"openid":"openid-1"}}`)
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/close"):
 		f.write(w, http.StatusNoContent, "")
+	case r.Method == http.MethodPost && r.URL.Path == "/v3/refund/domestic/refunds":
+		var payload map[string]any
+		_ = json.Unmarshal(body, &payload)
+		if payload["out_trade_no"] != "order-1" || payload["out_refund_no"] != "refund-1" {
+			f.t.Errorf("refund body = %v", payload)
+		}
+		f.write(w, http.StatusOK, `{"refund_id":"rf-1","out_refund_no":"refund-1","transaction_id":"tx-1","out_trade_no":"order-1","status":"PROCESSING","amount":{"total":100,"refund":40,"currency":"CNY"}}`)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v3/refund/domestic/refunds/"):
+		f.write(w, http.StatusOK, `{"refund_id":"rf-1","out_refund_no":"refund-1","transaction_id":"tx-1","out_trade_no":"order-1","status":"SUCCESS","amount":{"total":100,"refund":40,"payer_total":100,"payer_refund":40,"settlement_total":100,"settlement_refund":40,"currency":"CNY"}}`)
 	case strings.Contains(r.URL.Path, "bad"):
 		f.write(w, http.StatusBadRequest, `{"code":"PARAM_ERROR","message":"bad order"}`)
 	default:

@@ -5,11 +5,12 @@
 - 商户请求签名（`WECHATPAY2-SHA256-RSA2048`）
 - JSAPI/小程序下单、Native 扫码下单
 - 查询订单、关闭订单
+- 申请退款、查询退款
 - JSAPI 前端调起支付参数签名
 - 支付结果通知验签 + `AEAD_AES_256_GCM` 解密
 - 微信支付平台证书响应/通知验签
 
-当前覆盖支付主链路；退款、分账、账单下载等可按同一签名机制扩展。
+当前覆盖支付主链路与退款；分账、账单下载等可按同一签名机制扩展。
 
 ## 初始化
 
@@ -103,6 +104,31 @@ func (h *PayHandler) Notify(c *httpx.Ctx) error {
 - 处理失败返回 5xx，微信会按策略重试；永久格式错误返回 4xx；
 - 通知金额、商户号、AppID 应与本地订单核对，防止伪造/串单；
 - 通知成功后仍建议主动查询一次最终状态或依赖对账。
+
+## 退款
+
+```go
+refund, err := client.CreateRefund(ctx, wechatpay.RefundRequest{
+    OutTradeNo:  "order-1",
+    OutRefundNo: "refund-1", // 商户退款单号，重试必须复用
+    Reason:      "商品质量问题",
+    NotifyURL:   "https://example.com/wechat/refund-notify",
+    Amount: wechatpay.RefundAmount{
+        Total:  100, // 原订单金额（分）
+        Refund: 40,  // 本次退款金额（分）
+    },
+})
+// refund.Status: PROCESSING / SUCCESS / CLOSED / ABNORMAL
+
+query, err := client.QueryRefund(ctx, "refund-1")
+```
+
+- `out_refund_no` 是幂等键：网络超时后用同一退款单号重试，不要生成新单号；
+- `Refund` 必须大于 0 且不超过 `Total`；金额单位为分；
+- `FundsAccount` 可选 `AVAILABLE`（可用余额）/`UNSETTLED`（未结算资金）；
+- `NotifyURL` 可选；退款通知同样需验签/解密，并核对 `out_refund_no`、金额；
+- 收到 `PROCESSING` 时应查询或等待通知，不要仅凭申请响应判断退款成功；
+- 退款成功后原订单不可再关闭，业务状态机应记录退款单与金额。
 
 ## 错误处理
 

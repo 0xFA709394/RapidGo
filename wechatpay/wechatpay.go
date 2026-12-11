@@ -1,5 +1,5 @@
-// Package wechatpay 实现微信支付 API v3 的服务端签名、下单、查询、关闭订单
-// 与支付结果通知验签/解密。
+// Package wechatpay 实现微信支付 API v3 的服务端签名、下单、查询、关闭订单、
+// 退款/退款查询与支付结果通知验签/解密。
 package wechatpay
 
 import (

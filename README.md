@@ -56,7 +56,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **支付宝开放平台**：RSA2 请求/响应/通知验签，电脑网站/APP/当面付下单、
   查询、关闭、退款。详见 [docs/alipay.md](docs/alipay.md)。
 - **微信支付 API v3**：商户请求签名、JSAPI/Native 下单、查询/关闭订单、
-  JSAPI 调起参数、通知验签与 AES-256-GCM 解密。详见 [docs/wechatpay.md](docs/wechatpay.md)。
+  退款/退款查询、JSAPI 调起参数、通知验签与 AES-256-GCM 解密。
+  详见 [docs/wechatpay.md](docs/wechatpay.md)。
 - **多租户隔离**：租户上下文 + GORM 插件，自动为注册表追加查询/更新/删除条件、
   创建时写入租户并禁止搬迁；无租户上下文直接报错，支持系统上下文与 HTTP 中间件。
   详见 [docs/tenancy.md](docs/tenancy.md)。
@@ -198,7 +199,7 @@ cryptox/              AES-256-GCM 敏感字段加密与密钥轮换
 tenancy/              多租户上下文与 GORM 自动隔离插件
 push/                 推送抽象与 FCM HTTP v1 实现
 webpush/              Web Push：VAPID / RFC 8291 加密 / 浏览器通知
-wechatpay/            微信支付 API v3 签名/下单/查询/通知验签
+wechatpay/            微信支付 API v3 签名/下单/查询/退款/通知验签
 alipay/               支付宝 RSA2 签名/下单/查询/退款/通知验签
 webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单

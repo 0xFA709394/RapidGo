@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **微信支付退款**：`wechatpay.CreateRefund` / `QueryRefund` 支持退款申请、幂等退款单号、
+  金额校验、退款查询与资金账户选择。
 - **HTTP 邮件服务商**：`mailer.SendGridSender` 与 `mailer.MailgunSender` 支持文本/HTML、
   抄送/密送、Reply-To、自定义 Header、附件、429/5xx 重试与 `HTTPError`。
 - **上传会话 Redis 存储与清理任务**：`uploads.RedisSessionStore` 共享上传会话元数据，
