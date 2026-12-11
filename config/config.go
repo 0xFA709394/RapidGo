@@ -149,7 +149,7 @@ func (c *Config) Validate(strict bool) error {
 		default:
 			add("redis.driver %q 不合法（redisx|go-redis）", c.Redis.Driver)
 		}
-		if c.Redis.PoolSize < 0 || c.Redis.DialTimeout < 0 || c.Redis.ReadTimeout < 0 || c.Redis.WriteTimeout < 0 || c.Redis.IdleCheckInterval < 0 || c.Redis.SlowQueryThreshold < 0 {
+		if c.Redis.PoolSize < 0 || c.Redis.DialTimeout < 0 || c.Redis.ReadTimeout < 0 || c.Redis.WriteTimeout < 0 || c.Redis.IdleCheckInterval < 0 || c.Redis.SlowQueryThreshold < 0 || c.Redis.SlowLogMaxPerSecond < 0 {
 			add("redis pool_size/timeout 不能为负数")
 		}
 		if (c.Redis.TLS.CertFile == "") != (c.Redis.TLS.KeyFile == "") {
@@ -303,18 +303,19 @@ type DB struct {
 }
 
 type Redis struct {
-	Enabled            bool          `yaml:"enabled"`
-	Driver             string        `yaml:"driver"` // redisx（默认）| go-redis
-	Addr               string        `yaml:"addr"`
-	Password           string        `yaml:"password"`
-	DB                 int           `yaml:"db"`
-	PoolSize           int           `yaml:"pool_size"`           // 最多活跃连接数，默认 10
-	DialTimeout        time.Duration `yaml:"dial_timeout"`        // 默认 5s
-	ReadTimeout        time.Duration `yaml:"read_timeout"`        // 默认 5s
-	WriteTimeout       time.Duration `yaml:"write_timeout"`       // 默认 5s
-	IdleCheckInterval  time.Duration `yaml:"idle_check_interval"` // 空闲连接复用前 PING，默认 30s；0=关闭
-	TLS                RedisTLS      `yaml:"tls"`
-	SlowQueryThreshold time.Duration `yaml:"slow_query_threshold"` // 慢命令阈值；0=关闭
+	Enabled             bool          `yaml:"enabled"`
+	Driver              string        `yaml:"driver"` // redisx（默认）| go-redis
+	Addr                string        `yaml:"addr"`
+	Password            string        `yaml:"password"`
+	DB                  int           `yaml:"db"`
+	PoolSize            int           `yaml:"pool_size"`           // 最多活跃连接数，默认 10
+	DialTimeout         time.Duration `yaml:"dial_timeout"`        // 默认 5s
+	ReadTimeout         time.Duration `yaml:"read_timeout"`        // 默认 5s
+	WriteTimeout        time.Duration `yaml:"write_timeout"`       // 默认 5s
+	IdleCheckInterval   time.Duration `yaml:"idle_check_interval"` // 空闲连接复用前 PING，默认 30s；0=关闭
+	TLS                 RedisTLS      `yaml:"tls"`
+	SlowQueryThreshold  time.Duration `yaml:"slow_query_threshold"`    // 慢命令阈值；0=关闭
+	SlowLogMaxPerSecond int           `yaml:"slow_log_max_per_second"` // 每秒慢日志上限；0=不限制
 }
 
 // RedisTLS 配置 Redis 客户端 TLS。

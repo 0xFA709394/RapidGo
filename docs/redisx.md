@@ -87,6 +87,7 @@ client := redisx.NewClient(redisx.Options{
 ```yaml
 redis:
   slow_query_threshold: 100ms # 0=关闭
+  slow_log_max_per_second: 10  # 每秒最多日志条数；0=不限制
 ```
 
 `cache` 会在命令耗时超过阈值时输出 WARN：

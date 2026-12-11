@@ -27,18 +27,19 @@ var Nil = errors.New("redisx: nil")
 
 // Options 配置客户端。
 type Options struct {
-	Addr               string
-	Password           string
-	DB                 int
-	Driver             string // redisx（默认）| go-redis
-	DialTimeout        time.Duration
-	ReadTimeout        time.Duration
-	WriteTimeout       time.Duration
-	PoolSize           int
-	IdleCheckInterval  time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
-	TLSConfig          *tls.Config   // 非空时启用 TLS（含证书/最低版本）
-	SlowQueryThreshold time.Duration // 超过该耗时的命令回调 SlowLog；0=关闭
-	SlowLog            func(command string, duration time.Duration)
+	Addr                string
+	Password            string
+	DB                  int
+	Driver              string // redisx（默认）| go-redis
+	DialTimeout         time.Duration
+	ReadTimeout         time.Duration
+	WriteTimeout        time.Duration
+	PoolSize            int
+	IdleCheckInterval   time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
+	TLSConfig           *tls.Config   // 非空时启用 TLS（含证书/最低版本）
+	SlowQueryThreshold  time.Duration // 超过该耗时的命令回调 SlowLog；0=关闭
+	SlowLog             func(command string, duration time.Duration)
+	SlowLogMaxPerSecond int // 慢命令日志每秒上限；0=不限制
 }
 
 const (
@@ -60,6 +61,10 @@ type Client struct {
 	waitCount    atomic.Int64
 	waitDuration atomic.Int64
 	metrics      *metrics.Metrics
+
+	slowMu     sync.Mutex
+	slowWindow time.Time
+	slowCount  int
 }
 
 type connection struct {
@@ -107,6 +112,25 @@ type PoolStats struct {
 	InUse        int
 	WaitCount    int64
 	WaitDuration time.Duration
+}
+
+func (c *Client) allowSlowLog() bool {
+	limit := c.opts.SlowLogMaxPerSecond
+	if limit <= 0 {
+		return true
+	}
+	now := time.Now()
+	c.slowMu.Lock()
+	defer c.slowMu.Unlock()
+	if now.Sub(c.slowWindow) >= time.Second {
+		c.slowWindow = now
+		c.slowCount = 0
+	}
+	if c.slowCount >= limit {
+		return false
+	}
+	c.slowCount++
+	return true
 }
 
 // WithMetrics 绑定命令指标。
@@ -438,7 +462,7 @@ func (c *Client) do(ctx context.Context, args ...any) (result *commandResult) {
 		if c != nil && c.metrics != nil && command != "" {
 			c.metrics.RecordRedisCommand(command, elapsed, result.err)
 		}
-		if c != nil && c.opts.SlowQueryThreshold > 0 && elapsed >= c.opts.SlowQueryThreshold && c.opts.SlowLog != nil {
+		if c != nil && c.opts.SlowQueryThreshold > 0 && elapsed >= c.opts.SlowQueryThreshold && c.opts.SlowLog != nil && c.allowSlowLog() {
 			c.opts.SlowLog(command, elapsed)
 		}
 	}()

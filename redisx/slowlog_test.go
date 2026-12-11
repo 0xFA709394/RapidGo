@@ -36,3 +36,21 @@ func TestSlowCommandCallback(t *testing.T) {
 		t.Fatal("slow command callback not invoked")
 	}
 }
+
+func TestSlowCommandRateLimit(t *testing.T) {
+	mr := miniredis.RunT(t)
+	var count int
+	client := NewClient(Options{
+		Addr: mr.Addr(), SlowQueryThreshold: time.Nanosecond, SlowLogMaxPerSecond: 1,
+		SlowLog: func(string, time.Duration) { count++ },
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	for i := 0; i < 3; i++ {
+		if err := client.Ping(context.Background()).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("slow log count = %d, want 1", count)
+	}
+}
