@@ -18,6 +18,8 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Nil 表示 key 不存在。
@@ -55,6 +57,7 @@ type Client struct {
 	active       atomic.Int64
 	waitCount    atomic.Int64
 	waitDuration atomic.Int64
+	metrics      *metrics.Metrics
 }
 
 type connection struct {
@@ -102,6 +105,12 @@ type PoolStats struct {
 	InUse        int
 	WaitCount    int64
 	WaitDuration time.Duration
+}
+
+// WithMetrics 绑定命令指标。
+func (c *Client) WithMetrics(m *metrics.Metrics) *Client {
+	c.metrics = m
+	return c
 }
 
 // PoolStats 返回连接池快照。
@@ -416,7 +425,13 @@ func (r *commandResult) result() (any, error) { return r.value, r.err }
 
 // ---- protocol ----
 
-func (c *Client) do(ctx context.Context, args ...any) *commandResult {
+func (c *Client) do(ctx context.Context, args ...any) (result *commandResult) {
+	started := time.Now()
+	defer func() {
+		if c != nil && c.metrics != nil && len(args) > 0 {
+			c.metrics.RecordRedisCommand(strings.ToUpper(fmt.Sprint(args[0])), time.Since(started), result.err)
+		}
+	}()
 	if c == nil {
 		return &commandResult{err: errors.New("redisx: nil client")}
 	}

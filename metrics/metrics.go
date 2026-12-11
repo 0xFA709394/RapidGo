@@ -55,6 +55,8 @@ type Metrics struct {
 	RedisPoolInUse     *Gauge
 	RedisWaitCount     *Counter
 	RedisWaitDuration  *Counter
+	RedisCommands      *CounterVec
+	RedisDuration      *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -109,6 +111,10 @@ func New(namespace string) *Metrics {
 	m.RedisPoolInUse = NewGauge(namespace+"_redis_pool_in_use_connections", "Current Redis in-use connections.")
 	m.RedisWaitCount = NewCounter(namespace+"_redis_pool_wait_count_total", "Total Redis pool waits.")
 	m.RedisWaitDuration = NewCounter(namespace+"_redis_pool_wait_duration_seconds_total", "Total time waiting for Redis connections.")
+	m.RedisCommands = NewCounterVec(namespace+"_redis_commands_total",
+		"Redis commands by command and result.", "command", "result")
+	m.RedisDuration = NewHistogramVec(namespace+"_redis_command_duration_seconds",
+		"Redis command latency by command.", DefBuckets, "command")
 	return m
 }
 
@@ -163,6 +169,23 @@ func (m *Metrics) RecordDBStats(stats sql.DBStats) {
 	}
 	if m.DBWaitDuration != nil && stats.WaitDuration > 0 {
 		m.DBWaitDuration.Add(uint64(stats.WaitDuration / time.Second))
+	}
+}
+
+// RecordRedisCommand 记录一次 Redis 命令结果与耗时。
+func (m *Metrics) RecordRedisCommand(command string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.RedisCommands != nil {
+		m.RedisCommands.WithLabelValues(command, result).Inc()
+	}
+	if m.RedisDuration != nil {
+		m.RedisDuration.WithLabelValues(command).Observe(d.Seconds())
 	}
 }
 
@@ -317,6 +340,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.RedisPoolInUse.write(buf)
 	m.RedisWaitCount.write(buf)
 	m.RedisWaitDuration.write(buf)
+	m.RedisCommands.write(buf)
+	m.RedisDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

@@ -42,4 +42,10 @@ func TestRedisPoolMetrics(t *testing.T) {
 			t.Fatalf("%s missing:\n%s", name, body)
 		}
 	}
+	if !strings.Contains(body, `test_redis_commands_total{command="SET",result="ok"} 1`) {
+		t.Fatalf("redis command metric missing:\n%s", body)
+	}
+	if !strings.Contains(body, `test_redis_command_duration_seconds_count{command="SET"} 1`) {
+		t.Fatalf("redis duration metric missing:\n%s", body)
+	}
 }

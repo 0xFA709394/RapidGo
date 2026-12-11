@@ -115,6 +115,7 @@ func redisTLSConfig(cfg config.RedisTLS) (*tls.Config, error) {
 // WithMetrics 绑定 Redis 连接池指标。
 func (c *Client) WithMetrics(m *metrics.Metrics) *Client {
 	c.metrics = m
+	c.rdb.WithMetrics(m)
 	return c
 }
 
