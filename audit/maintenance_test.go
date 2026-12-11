@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -113,5 +115,45 @@ func TestMaintenanceLifecycle(t *testing.T) {
 	}
 	if _, err := NewMaintenance(MaintenanceOptions{}); err == nil {
 		t.Fatal("empty options should fail")
+	}
+}
+
+func TestMaintenanceConcurrentRun(t *testing.T) {
+	store, target, db := maintenanceStore(t)
+	now := time.Now().UTC()
+	for i := 0; i < 2; i++ {
+		if err := db.Create(&Record{CreatedAt: now.Add(-48 * time.Hour), Method: "POST", Path: "/old", Status: 200}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := NewMaintenance(MaintenanceOptions{
+		Store: store, Target: target, Retention: 24 * time.Hour,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var total atomic.Int64
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			count, err := m.Run(context.Background())
+			if err != nil {
+				errs <- err
+				return
+			}
+			total.Add(count)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if total.Load() != 2 {
+		t.Fatalf("archived total = %d", total.Load())
 	}
 }

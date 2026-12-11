@@ -154,6 +154,7 @@ app.Register(maintenance)
 ```
 
 Start 立即归档一次，之后按 Interval 运行；归档失败保留源记录并记录 ERROR。
+`Run` 并发调用会串行化，避免重复归档同一批记录。
 传入 `Metrics` 后输出 `archive_runs_total{kind="security_events"}`、
 `archived_records_total`、`archived_objects_total` 与最后成功时间。
 可使用 `securityevents.VerifyArchive` / `VerifyArchives` 或通用

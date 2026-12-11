@@ -155,7 +155,7 @@ app.Register(maintenance) // Start 立即执行一次，之后按 Interval 运�
 
 - 每次按 `Retention` 计算 cutoff，调用 `Archive`；
 - 归档写入失败会记录 ERROR 并保留源记录，下一轮重试；
-- `Run(ctx)` 可手动触发；
+- `Run(ctx)` 可手动触发；并发调用会串行化，避免同一批记录重复归档；
 - 适合审计合规保留 + 对象存储归档的常规运维；
 - 传入 `Metrics` 后输出：
   ```text

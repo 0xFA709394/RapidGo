@@ -36,6 +36,7 @@ type Maintenance struct {
 	log       *slog.Logger
 	metrics   *metrics.Metrics
 
+	runMu  sync.Mutex
 	mu     sync.Mutex
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -73,6 +74,8 @@ func (m *Maintenance) Name() string { return "security-events-maintenance" }
 
 // Run 执行一次归档，返回归档记录数。
 func (m *Maintenance) Run(ctx context.Context) (int64, error) {
+	m.runMu.Lock()
+	defer m.runMu.Unlock()
 	cutoff := time.Now().Add(-m.retention)
 	archived, err := m.store.Archive(ctx, m.target, m.prefix, cutoff, m.batch)
 	m.metrics.RecordArchive("security_events", archived, err)
