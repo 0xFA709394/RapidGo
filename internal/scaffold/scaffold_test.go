@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rapidgo/rapidgo/config"
 )
 
 func TestParseFields(t *testing.T) {
@@ -101,7 +103,14 @@ func TestCreateProject(t *testing.T) {
 		t.Fatalf("generated server should set build info: %s", mainSource)
 	}
 
-	// config.yaml 渲染了项目名
+	// config.yaml 渲染并可通过框架校验
+	loaded, err := config.Load(filepath.Join(dir, "configs/config.yaml"))
+	if err != nil {
+		t.Fatalf("generated config should load: %v", err)
+	}
+	if loaded.App.Name != "myapp" {
+		t.Fatalf("generated app name = %q", loaded.App.Name)
+	}
 	cfg, _ := os.ReadFile(filepath.Join(dir, "configs/config.yaml"))
 	if !strings.Contains(string(cfg), "name: myapp") {
 		t.Fatalf("app name not rendered: %s", string(cfg))

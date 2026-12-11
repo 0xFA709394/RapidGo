@@ -42,4 +42,5 @@ cmd.Flags().Uint64Var(&count, "count", 1, "次数")
 - 只实现长选项，不支持 `-n` 短选项、选项缩写、持久化/全局选项；
 - 不包含 Cobra 的自动补全、Man 页、shell completion、Viper 配置绑定；
 - 帮助输出为简洁文本；
-- 复杂 CLI 仍可在业务项目中使用 Cobra；框架脚手架只依赖标准库与内部命令框架。
+- 复杂 CLI 仍可在业务项目中使用 Cobra；框架脚手架只依赖标准库与内部命令框架；
+- `rapidgo new` 生成的 `configs/config.yaml` 会通过框架 `config.Load` 校验。
