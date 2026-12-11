@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **搜索抽象与内存索引**：`search` 定义后端无关 `Index` 接口与 `MemoryIndex`，
+  支持中英文分词（CJK 单字+二元组）、BM25 排序、eq/ne/in/比较/prefix/exists 过滤、
+  多字段排序、分页与并发读写，可替换为外部搜索引擎实现。
 - **敏感字段加密**：`cryptox` 提供 AES-256-GCM 认证加密、AAD 上下文绑定、版本化密文、
   key ID 密钥环与平滑轮换、base64/hex 密钥解析及 JSON/字符串助手。
 - **分布式 ID**：`idgen` 提供 Snowflake（节点/序列/时钟回拨保护/时间戳耗尽检测）、
