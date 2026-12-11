@@ -109,6 +109,9 @@ path 前缀/request_id/时间范围过滤。
 record, err := store.Get(ctx, id) // 不存在返回 ErrNotFound
 counts, err := store.CountByReason(ctx, &since, &until)
 // []ReasonCount{{Reason:"forbidden",Count:12}, ...}
+
+byTenant, err := store.CountBy(ctx, "tenant_id", &since, &until)
+// 支持 reason/status/tenant_id/client_ip/method
 ```
 
 导出为 NDJSON（适合事件响应取证/离线分析）：

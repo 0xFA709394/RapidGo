@@ -277,3 +277,36 @@ func TestGormStoreGetAndCountByReason(t *testing.T) {
 		t.Fatalf("all counts = %+v %v", counts, err)
 	}
 }
+
+func TestGormStoreCountBy(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: now.Add(-2 * time.Minute), Reason: "forbidden", TenantID: "t1", Status: 403},
+		{Time: now.Add(-time.Minute), Reason: "forbidden", TenantID: "t1", Status: 403},
+		{Time: now, Reason: "rate_limited", TenantID: "t2", Status: 429},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tenants, err := store.CountBy(context.Background(), "tenant_id", nil, nil)
+	if err != nil || len(tenants) != 2 || tenants[0].Value != "t1" || tenants[0].Count != 2 {
+		t.Fatalf("tenants = %+v %v", tenants, err)
+	}
+	statuses, err := store.CountBy(context.Background(), "status", nil, nil)
+	if err != nil || len(statuses) != 2 {
+		t.Fatalf("statuses = %+v %v", statuses, err)
+	}
+	if _, err := store.CountBy(context.Background(), "password", nil, nil); err == nil {
+		t.Fatal("unsupported field should fail")
+	}
+}

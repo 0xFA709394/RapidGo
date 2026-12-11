@@ -105,6 +105,37 @@ func (s *GormStore) Get(ctx context.Context, id uint64) (Record, error) {
 	return record, nil
 }
 
+// GroupCount 是按指定字段聚合的事件数。
+type GroupCount struct {
+	Value string `json:"value"`
+	Count int64  `json:"count"`
+}
+
+// CountBy 按白名单字段（reason/status/tenant_id/client_ip/method）聚合事件。
+func (s *GormStore) CountBy(ctx context.Context, field string, since, until *time.Time) ([]GroupCount, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("securityevents: gorm store required")
+	}
+	switch field {
+	case "reason", "status", "tenant_id", "client_ip", "method":
+	default:
+		return nil, fmt.Errorf("securityevents: unsupported group field %q", field)
+	}
+	query := s.db.WithContext(ctx).Model(&Record{})
+	if since != nil {
+		query = query.Where("created_at >= ?", *since)
+	}
+	if until != nil {
+		query = query.Where("created_at < ?", *until)
+	}
+	var counts []GroupCount
+	if err := query.Select(field + " AS value, COUNT(*) AS count").Group(field).
+		Order("count DESC, value ASC").Scan(&counts).Error; err != nil {
+		return nil, fmt.Errorf("securityevents: count by %s: %w", field, err)
+	}
+	return counts, nil
+}
+
 // ReasonCount 是按 reason 聚合的事件数。
 type ReasonCount struct {
 	Reason string `json:"reason"`
@@ -116,17 +147,13 @@ func (s *GormStore) CountByReason(ctx context.Context, since, until *time.Time) 
 	if s == nil || s.db == nil {
 		return nil, errors.New("securityevents: gorm store required")
 	}
-	query := s.db.WithContext(ctx).Model(&Record{})
-	if since != nil {
-		query = query.Where("created_at >= ?", *since)
+	groups, err := s.CountBy(ctx, "reason", since, until)
+	if err != nil {
+		return nil, err
 	}
-	if until != nil {
-		query = query.Where("created_at < ?", *until)
-	}
-	var counts []ReasonCount
-	if err := query.Select("reason, COUNT(*) AS count").Group("reason").
-		Order("count DESC, reason ASC").Scan(&counts).Error; err != nil {
-		return nil, fmt.Errorf("securityevents: count by reason: %w", err)
+	counts := make([]ReasonCount, 0, len(groups))
+	for _, group := range groups {
+		counts = append(counts, ReasonCount{Reason: group.Value, Count: group.Count})
 	}
 	return counts, nil
 }
