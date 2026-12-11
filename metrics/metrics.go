@@ -92,6 +92,7 @@ type Metrics struct {
 	BuildInfo               *GaugeVec
 	SMSDeliveries           *CounterVec
 	SMSDuration             *HistogramVec
+	SMSErrors               *CounterVec
 	MailDeliveries          *CounterVec
 	MailDuration            *HistogramVec
 	CronRuns                *CounterVec
@@ -198,6 +199,7 @@ func New(namespace string) *Metrics {
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
 	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
+	m.SMSErrors = NewCounterVec(namespace+"_sms_errors_total", "SMS errors by provider and reason.", "provider", "reason")
 	m.MailDeliveries = NewCounterVec(namespace+"_mail_deliveries_total", "Mail deliveries by provider and result.", "provider", "result")
 	m.MailDuration = NewHistogramVec(namespace+"_mail_duration_seconds", "Mail delivery latency by provider.", DefBuckets, "provider")
 	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
@@ -449,6 +451,13 @@ func (m *Metrics) RecordMail(provider string, d time.Duration, err error) {
 	}
 	if m.MailDuration != nil {
 		m.MailDuration.WithLabelValues(provider).Observe(d.Seconds())
+	}
+}
+
+// RecordSMSError 记录短信失败原因。
+func (m *Metrics) RecordSMSError(provider, reason string) {
+	if m != nil && m.SMSErrors != nil && reason != "" {
+		m.SMSErrors.WithLabelValues(provider, reason).Inc()
 	}
 }
 
@@ -800,6 +809,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.BuildInfo.write(buf)
 	m.SMSDeliveries.write(buf)
 	m.SMSDuration.write(buf)
+	m.SMSErrors.write(buf)
 	m.MailDeliveries.write(buf)
 	m.MailDuration.write(buf)
 	m.CronRuns.write(buf)

@@ -96,7 +96,10 @@ sender, _ := sms.NewWebhookSender(sms.WebhookConfig{
 app_sms_deliveries_total{provider="webhook",result="ok"} 100
 app_sms_deliveries_total{provider="webhook",result="error"} 1
 app_sms_duration_seconds_count{provider="webhook"} 101
+app_sms_errors_total{provider="webhook",reason="http_5xx"} 1
 ```
+
+原因：`http_4xx`、`http_5xx`、`rate_limited`、`timeout`、`canceled`、`transport`。
 
 ## 网关 URL SSRF 防护
 

@@ -424,3 +424,23 @@ func TestSMSMetrics(t *testing.T) {
 		t.Fatalf("sms metrics missing:\n%s", body)
 	}
 }
+
+func TestSMSErrorReasonMetric(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewWebhookSender(WebhookConfig{URL: srv.URL, Metrics: registry, MaxRetries: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.Send(context.Background(), Message{To: "+8613800138000", Content: "hi"}); err == nil {
+		t.Fatal("expected failure")
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_sms_errors_total{provider="webhook",reason="http_5xx"} 1`) {
+		t.Fatalf("error reason metric missing:\n%s", rec.Body.String())
+	}
+}

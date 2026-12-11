@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/rapidgo/rapidgo/metrics"
 	"io"
@@ -130,7 +131,29 @@ func NewWebhookSender(cfg WebhookConfig) (*WebhookSender, error) {
 // Send 发送短信；5xx、429 与网络错误按指数退避重试。
 func (s *WebhookSender) Send(ctx context.Context, msg Message) (result Result, err error) {
 	started := time.Now()
-	defer func() { s.metrics.RecordSMS("webhook", time.Since(started), err) }()
+	defer func() {
+		s.metrics.RecordSMS("webhook", time.Since(started), err)
+		if err != nil {
+			reason := "transport"
+			var providerErr *ProviderError
+			switch {
+			case errors.Is(err, context.Canceled):
+				reason = "canceled"
+			case errors.Is(err, context.DeadlineExceeded):
+				reason = "timeout"
+			case errors.As(err, &providerErr):
+				switch {
+				case providerErr.Status == http.StatusTooManyRequests:
+					reason = "rate_limited"
+				case providerErr.Status >= 500:
+					reason = "http_5xx"
+				case providerErr.Status >= 400:
+					reason = "http_4xx"
+				}
+			}
+			s.metrics.RecordSMSError("webhook", reason)
+		}
+	}()
 	prepared, err := prepareMessage(msg, "", "")
 	if err != nil {
 		return Result{}, err
