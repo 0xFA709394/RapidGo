@@ -25,6 +25,7 @@
 │  auth              JWT·JTI 撤销 / API Key / RBAC / bcrypt / 安全令牌              │
 │  oauth2            OAuth 2.0 授权码 + PKCE / state / token 刷新 / userinfo          │
 │  captcha           图形验证码：PNG 渲染 / 一次性校验 / memory·Redis 存储           │
+│  featureflag       特性开关 / 百分比灰度 / 白黑名单 / 文件热加载                    │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
 │  openapi           OpenAPI 3.0 文档生成 / Swagger UI                              │
 │  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │

@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **特性开关与灰度**：`featureflag` 包支持全局启停、用户/租户白名单与黑名单、
+  按用户或租户稳定哈希的百分比灰度、评估原因、context 主体传递，以及 YAML/JSON
+  配置文件校验、原子替换与 `FileSource` 热加载组件。
 - **S3 兼容对象存储**：`storage/s3` 实现 `storage.Store`/`Lister`，兼容 Amazon S3、
   MinIO、OSS（S3 模式）；支持 SigV4 请求签名、预签名下载 URL、ListObjectsV2、
   HeadBucket 健康检查、STS SessionToken、5xx/429 重试与 PathStyle/虚拟主机两种寻址；

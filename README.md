@@ -39,6 +39,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **OAuth2 登录**：授权码 + PKCE + 一次性 state，内置 GitHub / Google 预设，
   支持 token 交换、刷新与 userinfo 标准化，自定义 mapper 适配非标准提供商。
   详见 [docs/oauth2.md](docs/oauth2.md)。
+- **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
+  百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
 - **图形验证码**：服务端生成随机字符 PNG，答案仅存服务端并一次性消费；大小写/空白宽容、
   过期与错误区分、内存/Redis 存储、可配置尺寸/字符集/干扰强度，适合登录与敏感操作。
   详见 [docs/captcha.md](docs/captcha.md)。
@@ -148,6 +150,7 @@ errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验
+featureflag/          特性开关、用户/租户灰度与配置热加载
 webhook/              Webhook HMAC 验签与 HTTP 中间件
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
