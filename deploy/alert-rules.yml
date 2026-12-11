@@ -367,3 +367,13 @@ groups:
           severity: warning
         annotations:
           summary: "Frequent weak-password rejections"
+
+  - name: rapidgo-outbox-lease
+    rules:
+      - alert: RapidGoOutboxLeaseRenewFailures
+        expr: increase(rapidgo_outbox_lease_renew_failures_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox lease renewal failures"

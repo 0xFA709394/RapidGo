@@ -1565,6 +1565,47 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbox lease renewals",
+      "description": "Successful and failed outbox lease renewals.",
+      "gridPos": {
+        "x": 12,
+        "y": 166,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(${namespace}_outbox_lease_renewals_total[$__rate_interval])",
+          "legendFormat": "renewals/s",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(${namespace}_outbox_lease_renew_failures_total[$__rate_interval])",
+          "legendFormat": "failures/s",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }
