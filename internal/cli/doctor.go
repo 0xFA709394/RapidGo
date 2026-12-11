@@ -165,6 +165,12 @@ func Doctor(cfg *config.Config) []Finding {
 	if prod && !cfg.HTTP.MetricsEnabled {
 		add("warn", "生产未启用 /metrics")
 	}
+	if cfg.HTTP.Enabled && cfg.HTTP.Addr == "" {
+		add("error", "http.addr 为空")
+	}
+	if cfg.GRPC.Enabled && cfg.GRPC.Addr == "" {
+		add("error", "grpc.addr 为空")
+	}
 	if cfg.HTTP.Enabled && cfg.HTTP.ReadHeaderTimeout == 0 {
 		add("warn", "read_header_timeout 为 0，使用默认 10s；建议显式配置")
 	}

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 检查 HTTP/gRPC 监听地址**。
 - **doctor 检查 Cron 时区**。
 - **doctor 提示 insecure_skip_verify**：生产 Redis/Kafka TLS 中间人风险。
 - **Dashboard 结构测试**：面板标题唯一、targets/gridPos/datasource 完整。

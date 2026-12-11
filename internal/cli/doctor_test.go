@@ -373,3 +373,23 @@ func TestDoctorRejectsInvalidTimezone(t *testing.T) {
 		t.Fatalf("expected timezone error: %+v", findings)
 	}
 }
+
+func TestDoctorRequiresListenAddr(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.Addr = ""
+	cfg.GRPC.Enabled = true
+	cfg.GRPC.Addr = ""
+	findings := Doctor(cfg)
+	var httpErr, grpcErr bool
+	for _, finding := range findings {
+		if finding.Level == "error" && strings.Contains(finding.Message, "http.addr") {
+			httpErr = true
+		}
+		if finding.Level == "error" && strings.Contains(finding.Message, "grpc.addr") {
+			grpcErr = true
+		}
+	}
+	if !httpErr || !grpcErr {
+		t.Fatalf("expected addr errors: %+v", findings)
+	}
+}
