@@ -218,7 +218,23 @@ err = sender.Send(ctx, mailer.Message{
 SendGrid 默认端点 `https://api.sendgrid.com/v3/mail/send`，Mailgun 默认
 `https://api.mailgun.net`，可通过 `Endpoint` 指向代理或测试服务。
 
-### 端点 SSRF 防护
+### 指标
+
+```go
+sender, _ := mailer.NewSendGrid(mailer.SendGridConfig{
+    APIKey:  key,
+    From:    from,
+    Metrics: metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_mail_deliveries_total{provider="sendgrid",result="ok"} 100
+app_mail_deliveries_total{provider="mailgun",result="error"} 1
+app_mail_duration_seconds_count{provider="sendgrid"} 101
+```
+
+## 端点 SSRF 防护
 
 `SendGridConfig` / `MailgunConfig` 支持：
 

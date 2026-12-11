@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func httpMessage() Message {
@@ -281,5 +283,28 @@ func TestMailerBlockedCallback(t *testing.T) {
 	}
 	if host != "127.0.0.1" || reason != "private_address" {
 		t.Fatalf("callback = %q/%q", host, reason)
+	}
+}
+
+func TestMailerMetrics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com", Metrics: registry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), httpMessage()); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_mail_deliveries_total{provider="sendgrid",result="ok"} 1`) {
+		t.Fatalf("mail metrics missing:\n%s", body)
 	}
 }

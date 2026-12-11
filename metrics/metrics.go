@@ -81,6 +81,8 @@ type Metrics struct {
 	BuildInfo            *GaugeVec
 	SMSDeliveries        *CounterVec
 	SMSDuration          *HistogramVec
+	MailDeliveries       *CounterVec
+	MailDuration         *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -163,6 +165,8 @@ func New(namespace string) *Metrics {
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
 	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
+	m.MailDeliveries = NewCounterVec(namespace+"_mail_deliveries_total", "Mail deliveries by provider and result.", "provider", "result")
+	m.MailDuration = NewHistogramVec(namespace+"_mail_duration_seconds", "Mail delivery latency by provider.", DefBuckets, "provider")
 	return m
 }
 
@@ -309,6 +313,23 @@ func (m *Metrics) SetBuildInfo(version, commit string) {
 		return
 	}
 	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
+}
+
+// RecordMail 记录一次邮件投递结果与耗时。
+func (m *Metrics) RecordMail(provider string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.MailDeliveries != nil {
+		m.MailDeliveries.WithLabelValues(provider, result).Inc()
+	}
+	if m.MailDuration != nil {
+		m.MailDuration.WithLabelValues(provider).Observe(d.Seconds())
+	}
 }
 
 // RecordSMS 记录一次短信投递结果与耗时。
@@ -601,6 +622,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.BuildInfo.write(buf)
 	m.SMSDeliveries.write(buf)
 	m.SMSDuration.write(buf)
+	m.MailDeliveries.write(buf)
+	m.MailDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

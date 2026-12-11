@@ -17,6 +17,7 @@ import (
 	"time"
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // HTTPError 是 HTTP 邮件服务商返回的错误。
@@ -43,6 +44,7 @@ type SendGridConfig struct {
 	BlockPrivateNetworks bool
 	AllowedHosts         []string
 	OnBlocked            func(host, reason string)
+	Metrics              *metrics.Metrics
 	Timeout              time.Duration
 	MaxRetries           int
 	RetryBackoff         time.Duration
@@ -56,6 +58,7 @@ type SendGridSender struct {
 	client   *http.Client
 	retries  int
 	backoff  time.Duration
+	metrics  *metrics.Metrics
 }
 
 var _ Sender = (*SendGridSender)(nil)
@@ -88,7 +91,7 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 	}
 	return &SendGridSender{
 		apiKey: cfg.APIKey, from: cfg.From, endpoint: endpoint,
-		client: client, retries: cfg.MaxRetries, backoff: cfg.RetryBackoff,
+		client: client, retries: cfg.MaxRetries, backoff: cfg.RetryBackoff, metrics: cfg.Metrics,
 	}, nil
 }
 
@@ -116,7 +119,9 @@ func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivat
 }
 
 // Send 发送邮件。
-func (s *SendGridSender) Send(ctx context.Context, message Message) error {
+func (s *SendGridSender) Send(ctx context.Context, message Message) (err error) {
+	started := time.Now()
+	defer func() { s.metrics.RecordMail("sendgrid", time.Since(started), err) }()
 	preparedFrom, err := validateHTTPMessage(message, s.from)
 	if err != nil {
 		return err
@@ -264,6 +269,7 @@ type MailgunConfig struct {
 	BlockPrivateNetworks bool
 	AllowedHosts         []string
 	OnBlocked            func(host, reason string)
+	Metrics              *metrics.Metrics
 	Timeout              time.Duration
 	MaxRetries           int
 	RetryBackoff         time.Duration
@@ -278,6 +284,7 @@ type MailgunSender struct {
 	client   *http.Client
 	retries  int
 	backoff  time.Duration
+	metrics  *metrics.Metrics
 }
 
 var _ Sender = (*MailgunSender)(nil)
@@ -314,12 +321,14 @@ func NewMailgun(cfg MailgunConfig) (*MailgunSender, error) {
 	return &MailgunSender{
 		domain: cfg.Domain, apiKey: cfg.APIKey, from: cfg.From,
 		endpoint: strings.TrimRight(endpoint, "/"),
-		client:   client, retries: cfg.MaxRetries, backoff: cfg.RetryBackoff,
+		client:   client, retries: cfg.MaxRetries, backoff: cfg.RetryBackoff, metrics: cfg.Metrics,
 	}, nil
 }
 
 // Send 发送邮件。
-func (s *MailgunSender) Send(ctx context.Context, message Message) error {
+func (s *MailgunSender) Send(ctx context.Context, message Message) (err error) {
+	started := time.Now()
+	defer func() { s.metrics.RecordMail("mailgun", time.Since(started), err) }()
 	from, err := validateHTTPMessage(message, s.from)
 	if err != nil {
 		return err
