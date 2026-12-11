@@ -32,6 +32,7 @@ type Metrics struct {
 	GRPCRequests       *CounterVec
 	GRPCDuration       *HistogramVec
 	GRPCActiveStreams  *Gauge
+	GRPCActiveUnary    *Gauge
 	WSConns            *Gauge
 	SecurityEvents     *CounterVec
 	MQMessages         *CounterVec
@@ -76,6 +77,7 @@ func New(namespace string) *Metrics {
 	m.GRPCDuration = NewHistogramVec(namespace+"_grpc_request_duration_seconds",
 		"gRPC request latency by method.", DefBuckets, "method")
 	m.GRPCActiveStreams = NewGauge(namespace+"_grpc_streams_active", "Current active gRPC server streams.")
+	m.GRPCActiveUnary = NewGauge(namespace+"_grpc_unary_active", "Current active gRPC unary requests.")
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
 		"Security rejections by protocol and reason.", "protocol", "reason")
@@ -147,6 +149,20 @@ func (m *Metrics) HTTPInflightDec() {
 func (m *Metrics) RecordGRPC(method, code string, d time.Duration) {
 	m.GRPCRequests.WithLabelValues(method, code).Inc()
 	m.GRPCDuration.WithLabelValues(method).Observe(d.Seconds())
+}
+
+// UnaryStarted 增加一个活跃 gRPC unary 请求。
+func (m *Metrics) UnaryStarted() {
+	if m != nil && m.GRPCActiveUnary != nil {
+		m.GRPCActiveUnary.Inc()
+	}
+}
+
+// UnaryFinished 减少一个活跃 gRPC unary 请求。
+func (m *Metrics) UnaryFinished() {
+	if m != nil && m.GRPCActiveUnary != nil {
+		m.GRPCActiveUnary.Dec()
+	}
 }
 
 // StreamOpened 增加一个活跃 gRPC 服务端流。
@@ -333,6 +349,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCRequests.write(buf)
 	m.GRPCDuration.write(buf)
 	m.GRPCActiveStreams.write(buf)
+	m.GRPCActiveUnary.write(buf)
 	m.WSConns.write(buf)
 	m.SecurityEvents.write(buf)
 	m.MQMessages.write(buf)

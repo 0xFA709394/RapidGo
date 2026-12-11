@@ -15,6 +15,8 @@ import (
 func NewUnaryMetrics(m *metrics.Metrics) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
+		m.UnaryStarted()
+		defer m.UnaryFinished()
 		resp, err := handler(ctx, req)
 		m.RecordGRPC(info.FullMethod, status.Code(err).String(), time.Since(start))
 		return resp, err
