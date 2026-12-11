@@ -58,6 +58,7 @@ type Metrics struct {
 	HTTPClientResponseBytes *HistogramVec
 	MQKafkaBacklog          *GaugeVec
 	MQDeadLetters           *CounterVec
+	MQBacklog               *GaugeVec
 	DBOpen                  *Gauge
 	DBInUse                 *Gauge
 	DBIdle                  *Gauge
@@ -177,6 +178,7 @@ func New(namespace string) *Metrics {
 		"Kafka consumer group lag or topic message count by topic/group.", "topic", "group")
 	m.MQDeadLetters = NewCounterVec(namespace+"_mq_dead_letters_total",
 		"Messages moved to dead letter by original topic.", "topic")
+	m.MQBacklog = NewGaugeVec(namespace+"_mq_backlog", "MQ backlog from health checks by topic/group.", "topic", "group")
 	m.DBOpen = NewGauge(namespace+"_db_open_connections", "Current open database connections.")
 	m.DBInUse = NewGauge(namespace+"_db_in_use_connections", "Current in-use database connections.")
 	m.DBIdle = NewGauge(namespace+"_db_idle_connections", "Current idle database connections.")
@@ -327,6 +329,13 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordMQBacklog 记录一次积压检查结果。
+func (m *Metrics) RecordMQBacklog(topic, group string, value int64) {
+	if m != nil && m.MQBacklog != nil {
+		m.MQBacklog.WithLabelValues(topic, group).Set(float64(value))
+	}
+}
 
 // RecordMQDeadLetter 记录一次死信投递。
 func (m *Metrics) RecordMQDeadLetter(topic string) {
@@ -905,6 +914,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HTTPClientResponseBytes.write(buf)
 	m.MQKafkaBacklog.write(buf)
 	m.MQDeadLetters.write(buf)
+	m.MQBacklog.write(buf)
 	m.DBOpen.write(buf)
 	m.DBInUse.write(buf)
 	m.DBIdle.write(buf)

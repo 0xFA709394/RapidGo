@@ -299,6 +299,7 @@ busComponent := mq.NewBusComponent(bus).
 - `max<0` 关闭；`max=0` 只允许空积压
 - 超过上限 readiness 失败
 - 适合死信 topic 积压检查
+- 每次检查写入 `mq_backlog{topic,group}` 指标，可接入面板/告警
 
 ## 死信指标
 

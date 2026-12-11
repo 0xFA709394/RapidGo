@@ -24,6 +24,7 @@
 - 数据库超时/取消、错误率、慢查询
 - Redis 连接等待/命令错误
 - Kafka consumer lag
+- MQ 积压检查阈值
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -59,6 +60,7 @@
 | `*_redis_pool_wait_count_total` | Redis 等待 |
 | `*_redis_commands_total{result}` | Redis 命令 |
 | `*_mq_kafka_backlog` | Kafka 积压 |
+| `*_mq_backlog{topic,group}` | MQ 健康检查积压 |
 
 ## Alertmanager 路由建议
 

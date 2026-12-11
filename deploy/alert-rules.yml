@@ -291,3 +291,14 @@ groups:
         annotations:
           summary: "Kafka consumer lag above 10000"
           description: "topic={{ $labels.topic }} group={{ $labels.group }}"
+
+  - name: rapidgo-mq-backlog
+    rules:
+      - alert: RapidGoMQBacklog
+        expr: rapidgo_mq_backlog > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MQ backlog above 1000"
+          description: "topic={{ $labels.topic }} group={{ $labels.group }}"

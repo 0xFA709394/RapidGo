@@ -29,6 +29,7 @@ func (c *BusComponent) HealthCheck(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("mq: backlog %s: %w", check.topic, err)
 		}
+		c.metrics.RecordMQBacklog(check.topic, check.group, lag)
 		if lag > check.max {
 			return fmt.Errorf("mq: backlog %d exceeds limit %d for %s", lag, check.max, check.topic)
 		}
