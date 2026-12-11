@@ -28,10 +28,14 @@ func CORSWithOptions(opts CORSOptions) httpx.Middleware {
 		opts.AllowHeaders = []string{"Authorization", "Content-Type", "X-Request-ID"}
 	}
 	origins := make(map[string]bool, len(opts.AllowOrigins))
+	allowAll := len(opts.AllowOrigins) == 0
 	for _, origin := range opts.AllowOrigins {
+		if origin == "*" {
+			allowAll = true
+			continue
+		}
 		origins[origin] = true
 	}
-	allowAll := len(opts.AllowOrigins) == 0
 	methods := map[string]bool{}
 	for _, method := range opts.AllowMethods {
 		methods[strings.ToUpper(method)] = true

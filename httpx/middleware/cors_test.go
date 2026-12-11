@@ -68,3 +68,18 @@ func TestCORSActualRequestCredentialsOptional(t *testing.T) {
 		t.Fatalf("actual response = %#v", response.Header())
 	}
 }
+
+func TestCORSWildcardReflectsOriginWithCredentials(t *testing.T) {
+	handler := middleware.CORSWithOptions(middleware.CORSOptions{
+		AllowOrigins:     []string{"*"},
+		AllowCredentials: true,
+	})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	request := httptest.NewRequest(http.MethodGet, "/orders", nil)
+	request.Header.Set("Origin", "https://app.example.com")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Header().Get("Access-Control-Allow-Origin") != "https://app.example.com" ||
+		response.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatalf("wildcard response = %#v", response.Header())
+	}
+}

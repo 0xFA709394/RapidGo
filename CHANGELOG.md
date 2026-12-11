@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **CORS 通配符修复**：`AllowOrigins: ["*"]` 正确反射 Origin。
 - **TLS 热更新回调测试**：验证证书过期时间随热更新刷新。
 - **TLS 证书热更新**：HTTP/gRPC 通过内部 `tlsutil` 在证书/私钥 mtime 变化后
   新握手自动加载，失败保留旧证书，支持零停机轮换。
