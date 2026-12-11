@@ -7,6 +7,8 @@ orders := m.RegisterCounter("orders_total", "Orders created.")
 orders.Add(1)
 m.RegisterGauge("queue_depth", "Queue depth.").Set(7)
 m.RegisterHistogram("order_latency", "Order latency.", 0.1, 0.5, 1).WithLabelValues().Observe(0.2)
+m.RegisterHistogramVec("payment_latency", "Payment latency.", []float64{0.1, 1}, "provider").
+    WithLabelValues("stripe").Observe(0.3)
 ```
 
 - 自动加应用 namespace

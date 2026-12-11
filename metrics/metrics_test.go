@@ -248,11 +248,13 @@ func TestCustomMetrics(t *testing.T) {
 	orders.Add(3)
 	m.RegisterGauge("queue_depth", "Queue depth.").Set(7)
 	m.RegisterHistogram("order_latency", "Order latency.", 0.1, 0.5, 1).WithLabelValues().Observe(0.2)
+	m.RegisterHistogramVec("payment_latency", "Payment latency.", []float64{0.1, 1}, "provider").WithLabelValues("stripe").Observe(0.3)
 	rec := httptest.NewRecorder()
 	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, "app_orders_total 3") || !strings.Contains(body, "app_queue_depth 7") ||
-		!strings.Contains(body, "app_order_latency_bucket") {
+		!strings.Contains(body, "app_order_latency_bucket") ||
+		!strings.Contains(body, `app_payment_latency_bucket{provider="stripe"`) {
 		t.Fatalf("custom metrics missing:\n%s", body)
 	}
 }
