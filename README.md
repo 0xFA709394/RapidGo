@@ -93,9 +93,10 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限、消息大小限制、同源 Origin 防护）+ 完整 IM 服务层
   （协议、鉴权器接口、用户级上行限流、消息落库与历史同步、Redis/内存在线状态、
   ping 心跳续期、基于 MQ 的跨节点扇出，可横向扩容）。详见 [docs/im.md](docs/im.md)。
-- **消息总线**：统一 `Bus` 接口，memory（默认，广播）与 kafka（消费组、writer
-  连接复用）两种实现，消费者即组件；支持指数退避重试、永久错误、死信投递与
-  事件 ID 幂等去重与活跃 handler 优雅停机，详见 [docs/mq.md](docs/mq.md)。
+- **消息总线**：统一 `Bus` 接口，memory（默认，广播）、kafka（消费组、writer
+  连接复用）与 Redis Streams（消费组、pending 重投、MAXLEN）三种实现，消费者即组件；
+  支持指数退避重试、永久错误、死信投递、事件 ID 幂等去重与活跃 handler 优雅停机，
+  详见 [docs/mq.md](docs/mq.md)。
 - **事务型 Outbox**：业务数据与消息同事务提交，后台 Relay 至少一次投递、指数退避
   重试、多实例租约、状态统计、人工重试与历史清理，稳定事件 ID 方便消费者幂等。详见
   [docs/outbox.md](docs/outbox.md)。
@@ -217,7 +218,7 @@ cronx/                定时任务组件
 worker/               有界后台任务池（背压、重试、优雅停机）
 grpcx/                gRPC 组件（health/reflection/拦截器）
 wsx/                  WebSocket 连接中心（房间/心跳/广播）
-mq/                   消息总线（memory / kafka）+ Consumer 组件
+mq/                   消息总线（memory / kafka / Redis Streams）+ Consumer 组件
 outbox/               事务型发件箱（可靠事件、重试、多实例租约）
 inbox/                事务型收件箱（数据库唯一消费去重）
 im/                   IM 服务层（协议/历史消息/在线状态/跨节点广播）

@@ -146,3 +146,41 @@ healthReg.Register("mq", busComponent)
 MemoryBus 在 Close 后探活失败；KafkaBus 通过 Metadata 请求验证至少一个 broker 可正常
 响应，超时 3 秒并继承调用方 Context。探活失败会让 readiness 返回 503，避免新流量进入
 无法发布或消费消息的实例。自定义 Bus 只要实现同名 `HealthCheck(ctx)` 也会被组件转发。
+
+## Redis Streams 驱动
+
+`mq.NewRedisBus` 使用 Redis Streams，适合已有 Redis、希望轻量持久化消息队列的部署：
+
+```go
+bus, err := mq.NewRedisBus(redisClient, mq.RedisBusOptions{
+    StartFromNewest: false,             // 首次从历史开始；true 从 $ 开始
+    ClaimIdle:       30 * time.Second,  // pending 消息重新领取阈值
+    Block:           2 * time.Second,
+    MaxLen:          100000,            // 可选：XADD MAXLEN ~（近似裁剪）
+    ConsumerPrefix:  "order-worker",
+}, log)
+if err != nil {
+    return err
+}
+app.Register(mq.NewBusComponent(bus))
+```
+
+### 语义
+
+| 配置 | 语义 |
+|---|---|
+| `Group == ""` | 广播：每个订阅者独立游标，从 `StartFromNewest` 指定位置读取，不确认 |
+| `Group != ""` | 消费组：同 group 多实例分摊消息，成功后才 `XACK` |
+| 处理失败 | 不 ACK，消息留在 pending；空闲超过 `ClaimIdle` 后由 `XAUTOCLAIM` 重新投递 |
+| 多副本 | 每个订阅者生成唯一 consumer 名，group 内自动负载均衡 |
+| 消息 ID | `msg.ID` 为 Redis Stream ID（如 `1700000000000-0`） |
+
+- `StartFromNewest` 只影响**首次创建 group** 的起点；group 已存在时由 Redis 位点决定；
+- 广播模式 `Concurrency` 不生效（多个 reader 会重复消费），需要并发请使用 group；
+- 处理成功但 `XACK` 失败会重试投递，消费者必须幂等；
+- 处理失败会无限重试（没有自动死信），建议用 `mq.NewRetryHandler` 限制次数并投递死信，
+  或在业务侧记录失败次数；
+- `MaxLen` 近似裁剪会删除旧消息，未消费的历史可能丢失；关键场景请设置足够容量或关闭；
+- `Close` 取消订阅并等待活跃 handler 退出；handler 应尊重 `ctx`；
+- Redis 需 6.2+（`XAUTOCLAIM`），并妥善配置持久化/内存上限；
+- `NewRedisBus` 使用调用方提供的 Redis 客户端，不会关闭该客户端。

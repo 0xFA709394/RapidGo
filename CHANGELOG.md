@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Redis Streams 消息总线**：`mq.NewRedisBus` 支持广播/消费组、并发消费、XACK、
+  pending 消息 XAUTOCLAIM 重投、MAXLEN 近似裁剪、消息 ID 与健康检查，复用现有 Redis 客户端。
 - **开放 API 请求签名**：`signature` 实现 HMAC-SHA256 请求签名、时间戳窗口、
   nonce 一次性防重放、静态密钥热轮换、内存/Redis nonce 存储、服务端验证中间件
   与客户端 Signer，支持自定义签名头。

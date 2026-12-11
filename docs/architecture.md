@@ -58,7 +58,7 @@
 │  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │
 │  grpcx             gRPC Server/Client：TLS/mTLS·health·auth·metrics·重试·OTel    │
 │  wsx               WebSocket：连接注册 / 房间 / 心跳 / 广播 / 连接上限            │
-│  mq                Bus：memory / kafka / 重试 / 死信 / 事件 ID 消费幂等            │
+│  mq                Bus：memory / kafka / Redis Streams / 重试 / 死信 / 幂等      │
 │  outbox            事务型发件箱：同事务写入 / 租约领取 / 重试 / 至少一次投递       │
 │  inbox             事务型收件箱：唯一事件记录 / 业务与去重同事务提交               │
 │  im                IM：协议 / 私聊 / 历史 / presence / 跨节点扇出 / 管理端点      │

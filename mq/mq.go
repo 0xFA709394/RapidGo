@@ -1,5 +1,5 @@
-// Package mq 消息总线抽象：Publish/Subscribe 接口 + memory（进程内，默认）
-// 与 kafka（segmentio/kafka-go）两种实现。
+// Package mq 消息总线抽象：Publish/Subscribe 接口 + memory（进程内，默认）、
+// kafka（segmentio/kafka-go）与 Redis Streams 三种实现。
 //
 // 语义差异说明：
 //   - memory：广播语义，每个 Subscribe 调用都会收到消息副本（适合开发/单机）
@@ -22,8 +22,9 @@ import (
 
 // Message 消息体。
 type Message struct {
+	ID      string // 消费位点/消息 ID（kafka offset、redis stream id 等，生产者可为空）
 	Topic   string
-	Key     []byte // 分区键（kafka 用）
+	Key     []byte // 分区键（kafka/redis 用）
 	Value   []byte
 	Headers map[string]string
 }
@@ -264,7 +265,7 @@ func (b *KafkaBus) Subscribe(ctx context.Context, opts SubscribeOptions, handler
 				if err != nil {
 					return // ctx 取消或致命错误
 				}
-				hmsg := Message{Topic: m.Topic, Key: m.Key, Value: m.Value}
+				hmsg := Message{ID: fmt.Sprintf("%s:%d:%d", m.Topic, m.Partition, m.Offset), Topic: m.Topic, Key: m.Key, Value: m.Value}
 				for _, h := range m.Headers {
 					if hmsg.Headers == nil {
 						hmsg.Headers = map[string]string{}
