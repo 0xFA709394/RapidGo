@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -268,71 +267,12 @@ func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix st
 
 // VerifyArchives 校验 prefix 下全部 NDJSON 归档及其 sidecar，返回校验对象数。
 func VerifyArchives(ctx context.Context, target storage.Store, prefix string) (int, error) {
-	lister, ok := target.(storage.Lister)
-	if !ok {
-		return 0, errors.New("audit: archive target does not support listing")
-	}
-	if prefix == "" {
-		prefix = "audit/"
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
-	after := ""
-	verified := 0
-	for {
-		objects, err := lister.List(ctx, storage.ListOptions{Prefix: prefix, After: after, Limit: 1000})
-		if err != nil {
-			return verified, fmt.Errorf("audit: list archives: %w", err)
-		}
-		if len(objects) == 0 {
-			return verified, nil
-		}
-		for _, object := range objects {
-			after = object.Key
-			if strings.HasSuffix(object.Key, ".sha256") {
-				continue
-			}
-			if err := VerifyArchive(ctx, target, object.Key); err != nil {
-				return verified, err
-			}
-			verified++
-		}
-	}
+	return storage.VerifyChecksums(ctx, target, prefix)
 }
 
 // VerifyArchive 校验归档对象与其 .sha256 sidecar 是否一致。
 func VerifyArchive(ctx context.Context, target storage.Store, key string) error {
-	if target == nil {
-		return errors.New("audit: archive target required")
-	}
-	if key == "" {
-		return errors.New("audit: archive key required")
-	}
-	source, _, err := target.Get(ctx, key)
-	if err != nil {
-		return fmt.Errorf("audit: open archive: %w", err)
-	}
-	hash := sha256.New()
-
-	_, err = io.Copy(hash, source)
-	_ = source.Close()
-	if err != nil {
-		return fmt.Errorf("audit: read archive: %w", err)
-	}
-	checksum, _, err := target.Get(ctx, key+".sha256")
-	if err != nil {
-		return fmt.Errorf("audit: open archive checksum: %w", err)
-	}
-	data, readErr := io.ReadAll(io.LimitReader(checksum, 256))
-	_ = checksum.Close()
-	if readErr != nil {
-		return fmt.Errorf("audit: read archive checksum: %w", readErr)
-	}
-	if !strings.EqualFold(strings.TrimSpace(string(data)), hex.EncodeToString(hash.Sum(nil))) {
-		return errors.New("audit: archive checksum mismatch")
-	}
-	return nil
+	return storage.VerifyChecksum(ctx, target, key)
 }
 
 func escapeLike(value string) string {

@@ -152,6 +152,16 @@ func (s *GormStore) Archive(ctx context.Context, target storage.Store, prefix st
 	}
 }
 
+// VerifyArchive 校验安全事件归档与 `.sha256` sidecar。
+func VerifyArchive(ctx context.Context, target storage.Store, key string) error {
+	return storage.VerifyChecksum(ctx, target, key)
+}
+
+// VerifyArchives 校验 prefix 下全部安全事件归档。
+func VerifyArchives(ctx context.Context, target storage.Store, prefix string) (int, error) {
+	return storage.VerifyChecksums(ctx, target, prefix)
+}
+
 // Write 批量写入安全事件。
 func (s *GormStore) Write(ctx context.Context, events []middleware.SecurityEvent) error {
 	if s == nil || s.db == nil {

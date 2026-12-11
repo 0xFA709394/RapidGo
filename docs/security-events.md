@@ -105,6 +105,8 @@ archived, err := store.Archive(ctx, objects, "security-events/", cutoff, 1000)
 ```
 
 每批写 NDJSON + `.sha256` sidecar，全部成功后才删除源记录，语义与审计归档一致。
+可使用 `securityevents.VerifyArchive` / `VerifyArchives` 或通用
+`storage.VerifyChecksum` / `VerifyChecksums` 校验。
 
 ## 异步批量写入
 
