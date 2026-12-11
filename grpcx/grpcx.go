@@ -6,11 +6,9 @@ import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"log/slog"
 	"net"
-	"os"
 	"strings"
 	"time"
 
@@ -117,18 +115,8 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		tlsConfig := reloader.TLSConfig()
 		if s.cfg.TLS.ClientCAFile != "" {
-			pem, err := os.ReadFile(s.cfg.TLS.ClientCAFile)
-			if err != nil {
-				return fmt.Errorf("grpcx: read client CA: %w", err)
-			}
-			pool := x509.NewCertPool()
-			if !pool.AppendCertsFromPEM(pem) {
-				return fmt.Errorf("grpcx: client CA %s contains no valid certificate", s.cfg.TLS.ClientCAFile)
-			}
-			tlsConfig.ClientCAs = pool
-			tlsConfig.ClientAuth = tls.VerifyClientCertIfGiven
-			if s.cfg.TLS.RequireClientCert {
-				tlsConfig.ClientAuth = tls.RequireAndVerifyClientCert
+			if err := tlsutil.ApplyClientCA(tlsConfig, s.cfg.TLS.ClientCAFile, s.cfg.TLS.RequireClientCert); err != nil {
+				return fmt.Errorf("grpcx: configure client CA: %w", err)
 			}
 		}
 		transportCredentials = credentials.NewTLS(tlsConfig)

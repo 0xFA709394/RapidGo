@@ -64,7 +64,7 @@ http:
 - `cert_file` 与 `key_file` 必须同时配置；
 - 配置 `client_ca_file` 后启用客户端证书校验；`require_client_cert: true`
   要求所有 TLS 连接提供由该 CA 签发的客户端证书（mTLS）；
-- 客户端 CA 在启动时加载，变更需重启；
+- 客户端 CA 文件按 mtime 热加载，轮换 CA 后新握手自动使用新证书池；
 - `min_version` 仅支持 `1.2`（默认）或 `1.3`；
 - 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
 
