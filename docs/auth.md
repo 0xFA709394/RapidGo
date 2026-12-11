@@ -189,6 +189,8 @@ _ = history.Add(ctx, userID, newHash)
 ```
 
 历史只保存慢哈希结果，按用户摘要分 key，默认保留 5 条/365 天；Redis 故障应 fail-closed。
+配置 `Metrics` 后输出 `auth_events_total{event="password_reused"}` 与
+`auth_events_total{event="password_changed"}`。
 
 旧系统可提高哈希成本，并在登录成功后透明升级：
 

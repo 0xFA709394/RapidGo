@@ -3,11 +3,15 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
 
 	"github.com/rapidgo/rapidgo/auth"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/redisx"
 )
 
@@ -15,7 +19,8 @@ func TestPasswordHistory(t *testing.T) {
 	mr := miniredis.RunT(t)
 	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
-	history, err := auth.NewPasswordHistory(client, auth.PasswordHistoryOptions{Limit: 2})
+	registry := metrics.New("test")
+	history, err := auth.NewPasswordHistory(client, auth.PasswordHistoryOptions{Limit: 2, Metrics: registry})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,5 +46,12 @@ func TestPasswordHistory(t *testing.T) {
 	}
 	if err := history.Check(ctx, "user-1", "hash-new"); !errors.Is(err, auth.ErrPasswordReused) {
 		t.Fatalf("trimmed check = %v", err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_auth_events_total{event="password_reused"} 2`) ||
+		!strings.Contains(body, `test_auth_events_total{event="password_changed"} 3`) {
+		t.Fatalf("password history metrics missing:\n%s", body)
 	}
 }

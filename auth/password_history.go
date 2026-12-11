@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/redisx"
 )
 
@@ -15,18 +16,20 @@ var ErrPasswordReused = errors.New("auth: password reused")
 
 // PasswordHistoryOptions 配置密码历史长度与保留时间。
 type PasswordHistoryOptions struct {
-	Limit  int
-	TTL    time.Duration
-	Prefix string
+	Limit   int
+	TTL     time.Duration
+	Prefix  string
+	Metrics *metrics.Metrics
 }
 
 // PasswordHistory 使用 Redis 保存用户最近使用过的密码哈希。
 // 哈希必须是 bcrypt/argon2 等慢哈希结果，不能保存明文。
 type PasswordHistory struct {
-	client *redisx.Client
-	limit  int
-	ttl    time.Duration
-	prefix string
+	client  *redisx.Client
+	limit   int
+	ttl     time.Duration
+	prefix  string
+	metrics *metrics.Metrics
 }
 
 // NewPasswordHistory 创建密码历史存储。默认保留 5 条、365 天。
@@ -46,7 +49,7 @@ func NewPasswordHistory(client *redisx.Client, opts PasswordHistoryOptions) (*Pa
 	if opts.Prefix == "" {
 		opts.Prefix = "rapidgo:password-history:"
 	}
-	return &PasswordHistory{client: client, limit: opts.Limit, ttl: opts.TTL, prefix: opts.Prefix}, nil
+	return &PasswordHistory{client: client, limit: opts.Limit, ttl: opts.TTL, prefix: opts.Prefix, metrics: opts.Metrics}, nil
 }
 
 // Check 检查新密码哈希是否已在历史中；命中返回 ErrPasswordReused。
@@ -66,6 +69,7 @@ func (h *PasswordHistory) Check(ctx context.Context, userID, passwordHash string
 	for _, item := range values {
 		value, _ := item.(string)
 		if subtle.ConstantTimeCompare([]byte(value), []byte(passwordHash)) == 1 {
+			h.metrics.RecordAuthEvent("password_reused")
 			return ErrPasswordReused
 		}
 	}
@@ -92,6 +96,7 @@ return 1`
 	if _, err := h.client.Eval(ctx, script, []string{h.key(userID)}, passwordHash, h.limit, ttlSeconds).Result(); err != nil {
 		return fmt.Errorf("auth: record password history: %w", err)
 	}
+	h.metrics.RecordAuthEvent("password_changed")
 	return nil
 }
 
