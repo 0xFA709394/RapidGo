@@ -17,11 +17,14 @@ import (
 
 // SlackConfig 配置 Slack Incoming Webhook。
 type SlackConfig struct {
-	WebhookURL   string
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	WebhookURL string
+	HTTPClient *http.Client
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址。
+	// 与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // SlackSender 发送 Slack 消息。
@@ -35,7 +38,7 @@ func NewSlack(cfg SlackConfig) (*SlackSender, error) {
 	if !validURL(cfg.WebhookURL) {
 		return nil, fmt.Errorf("notify: invalid slack webhook url")
 	}
-	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff)
+	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff, cfg.BlockPrivateNetworks)
 	if err != nil {
 		return nil, err
 	}
@@ -56,13 +59,16 @@ func (s *SlackSender) Send(ctx context.Context, message Message) error {
 
 // TelegramConfig 配置 Telegram Bot。
 type TelegramConfig struct {
-	BotToken     string
-	ChatID       string
-	Endpoint     string // 默认 https://api.telegram.org
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	BotToken   string
+	ChatID     string
+	Endpoint   string // 默认 https://api.telegram.org
+	HTTPClient *http.Client
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址。
+	// 与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // TelegramSender 通过 Bot API 发送消息。
@@ -89,7 +95,7 @@ func NewTelegram(cfg TelegramConfig) (*TelegramSender, error) {
 	if !validURL(endpoint) {
 		return nil, errors.New("notify: invalid telegram endpoint")
 	}
-	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff)
+	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff, cfg.BlockPrivateNetworks)
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +120,14 @@ func (s *TelegramSender) Send(ctx context.Context, message Message) error {
 
 // DiscordConfig 配置 Discord Webhook。
 type DiscordConfig struct {
-	WebhookURL   string
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	WebhookURL string
+	HTTPClient *http.Client
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址。
+	// 与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // DiscordSender 发送 Discord 消息。
@@ -132,7 +141,7 @@ func NewDiscord(cfg DiscordConfig) (*DiscordSender, error) {
 	if !validURL(cfg.WebhookURL) {
 		return nil, errors.New("notify: invalid discord webhook url")
 	}
-	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff)
+	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff, cfg.BlockPrivateNetworks)
 	if err != nil {
 		return nil, err
 	}
@@ -153,11 +162,14 @@ func (s *DiscordSender) Send(ctx context.Context, message Message) error {
 
 // WeComConfig 配置企业微信群机器人。
 type WeComConfig struct {
-	WebhookURL   string
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	WebhookURL string
+	HTTPClient *http.Client
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址。
+	// 与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // WeComSender 发送企业微信机器人消息。
@@ -171,7 +183,7 @@ func NewWeCom(cfg WeComConfig) (*WeComSender, error) {
 	if !validURL(cfg.WebhookURL) {
 		return nil, errors.New("notify: invalid wecom webhook url")
 	}
-	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff)
+	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff, cfg.BlockPrivateNetworks)
 	if err != nil {
 		return nil, err
 	}
@@ -198,13 +210,16 @@ func (s *WeComSender) Send(ctx context.Context, message Message) error {
 
 // DingTalkConfig 配置钉钉群机器人。
 type DingTalkConfig struct {
-	WebhookURL   string
-	Secret       string // 可选加签密钥
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
-	Now          func() time.Time
+	WebhookURL string
+	Secret     string // 可选加签密钥
+	HTTPClient *http.Client
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址。
+	// 与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
+	Now                  func() time.Time
 }
 
 // DingTalkSender 发送钉钉机器人消息。
@@ -220,7 +235,7 @@ func NewDingTalk(cfg DingTalkConfig) (*DingTalkSender, error) {
 	if !validURL(cfg.WebhookURL) {
 		return nil, errors.New("notify: invalid dingtalk webhook url")
 	}
-	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff)
+	opts, err := newHTTPOptions(cfg.HTTPClient, cfg.Timeout, cfg.MaxRetries, cfg.RetryBackoff, cfg.BlockPrivateNetworks)
 	if err != nil {
 		return nil, err
 	}

@@ -182,3 +182,26 @@ func TestNotifyErrorsAndValidation(t *testing.T) {
 		t.Fatal("negative retries should fail")
 	}
 }
+
+func TestNotifyBlocksPrivateNetworks(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	sender, err := NewSlack(SlackConfig{WebhookURL: srv.URL, BlockPrivateNetworks: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), Message{Text: "hello"}); err == nil {
+		t.Fatal("private notify endpoint should be blocked")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("blocked notification reached target")
+	}
+	if _, err := NewSlack(SlackConfig{WebhookURL: srv.URL, BlockPrivateNetworks: true,
+		HTTPClient: &http.Client{}}); err == nil {
+		t.Fatal("custom HTTPClient with SSRF blocking should be rejected")
+	}
+}

@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 )
 
 // Message 是通知内容。Markdown 非空时优先使用 Markdown（各渠道支持程度不同）。
@@ -61,7 +63,7 @@ type httpOptions struct {
 	backoff time.Duration
 }
 
-func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration) (httpOptions, error) {
+func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, backoff time.Duration, blockPrivateNetworks bool) (httpOptions, error) {
 	if retries < 0 {
 		return httpOptions{}, errors.New("notify: max retries must not be negative")
 	}
@@ -71,8 +73,15 @@ func newHTTPOptions(client *http.Client, timeout time.Duration, retries int, bac
 	if backoff <= 0 {
 		backoff = 200 * time.Millisecond
 	}
+	if blockPrivateNetworks && client != nil {
+		return httpOptions{}, errors.New("notify: BlockPrivateNetworks cannot be combined with a custom HTTPClient")
+	}
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		transport := http.DefaultTransport
+		if blockPrivateNetworks {
+			transport = httpclient.SafeTransport(timeout)
+		}
+		client = &http.Client{Timeout: timeout, Transport: transport}
 	}
 	return httpOptions{client: client, retries: retries, backoff: backoff}, nil
 }

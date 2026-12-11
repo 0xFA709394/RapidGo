@@ -83,6 +83,8 @@ sender.Send(ctx, notify.Message{Title: "告警", Markdown: "### CPU 95%\n请立�
 ## 重试与错误
 
 - 所有发送器支持 `Timeout`、`HTTPClient`、`MaxRetries`、`RetryBackoff`；
+- `BlockPrivateNetworks` 可禁止默认客户端访问回环/私网/链路本地/CGNAT 地址，
+  与自定义 `HTTPClient` 互斥；
 - 429/5xx/网络错误按指数退避重试，4xx 不重试；
 - HTTP 错误返回 `*notify.HTTPError`（Provider/Status/Body）；
 - 上下文取消立即停止等待。
@@ -93,6 +95,21 @@ if errors.As(err, &httpErr) {
     log.Warn("notify failed", "provider", httpErr.Provider, "status", httpErr.Status)
 }
 ```
+
+## SSRF 防护
+
+如果通知 URL（例如租户自定义 Slack/企业微信 webhook）可能来自用户输入：
+
+```go
+sender, err := notify.NewSlack(notify.SlackConfig{
+    WebhookURL:           userProvidedURL,
+    BlockPrivateNetworks: true,
+})
+```
+
+启用后默认 HTTP 客户端会拒绝回环、RFC1918、链路本地（含云元数据）、CGNAT、
+IPv6 ULA 和组播地址，并禁用环境代理。该选项不能与自定义 `HTTPClient` 同时使用；
+自定义 Transport 时必须自行实现同等拨号策略。
 
 ## 安全与使用建议
 

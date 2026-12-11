@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **通知渠道 SSRF 防护**：Slack/Telegram/Discord/企业微信/钉钉发送器新增
+  `BlockPrivateNetworks`，复用安全 Transport，禁止访问内网通知地址。
 - **Webhook SSRF 防护**：`webhook.SenderConfig.BlockPrivateNetworks` 复用安全
   Transport，禁止用户可控回调访问内网地址；与自定义 HTTPClient 互斥。
 - **下游 SSRF 防护**：`httpx/client` 新增 `BlockPrivateNetworks`，默认 Transport
