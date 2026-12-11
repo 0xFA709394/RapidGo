@@ -226,3 +226,12 @@ groups:
         annotations:
           summary: "Refresh token reuse detected"
           description: "A consumed refresh token was replayed; sessions were revoked."
+
+      - alert: RapidGoDeadLetters
+        expr: sum by (topic) (increase(rapidgo_mq_dead_letters_total[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messages moved to dead letter"
+          description: "topic={{ $labels.topic }}"

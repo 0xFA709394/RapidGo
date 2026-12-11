@@ -20,6 +20,7 @@
 - Cron 任务错过预期执行
 - 登录锁定激增 / 登录守卫存储错误
 - Refresh Token 重放（复用）
+- 消息进入死信 topic
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -45,6 +46,7 @@
 | `*_outbox_lease_conflicts_total` | Outbox 竞争 |
 | `*_cron_next_run_timestamp_seconds{job}` | 下次执行时间 |
 | `*_auth_events_total{event}` | 登录/刷新事件 |
+| `*_mq_dead_letters_total{topic}` | MQ 死信 |
 
 ## Alertmanager 路由建议
 
