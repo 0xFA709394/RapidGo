@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **图形验证码**：`captcha` 包提供 5x7 点阵 PNG 验证码，答案只存服务端并一次性消费；
+  支持大小写/空白宽容、过期与错误区分、内存/Redis 存储、可配置尺寸/字符集/干扰强度，
+  附带 `httpx` 生成端点与登录校验助手。
 - **OpenAPI 3.0 文档生成**：`openapi` 包从 `httpx.Router` 路由清单与 Go 类型生成规范，
   自动补齐路径参数、operationId、tag、默认响应与组件 Schema，内置 `/openapi.json` 与
   Swagger UI `/docs`；支持 `validate`/`doc`/`example` 标签映射、递归与内嵌结构体、

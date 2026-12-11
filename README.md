@@ -28,6 +28,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   [gzip 压缩](docs/compression.md)、[ETag/304](docs/etag.md)、业务[审计](docs/audit.md)。
 - **统一认证授权**：标准 JWT（Bearer/HttpOnly Cookie、kid 多密钥轮换及续期签名器）、Access/Refresh 原子轮换与支持过期、热轮换的服务间 API Key，HTTP 路由级与 gRPC 方法级 RBAC，
   支持自定义 Claims、组合策略、管理员通配符及摘要密钥索引。详见 [docs/auth.md](docs/auth.md)。
+- **图形验证码**：服务端生成随机字符 PNG，答案仅存服务端并一次性消费；大小写/空白宽容、
+  过期与错误区分、内存/Redis 存储、可配置尺寸/字符集/干扰强度，适合登录与敏感操作。
+  详见 [docs/captcha.md](docs/captcha.md)。
 - **HTTP/gRPC 幂等**：`Idempotency-Key` 防重复提交，支持并发请求合并、响应重放、
   请求指纹冲突检测、protobuf 响应及内存/Redis 存储。详见 [docs/idempotency.md](docs/idempotency.md)。
 - **多驱动 ORM**：GORM 封装，sqlite/mysql/postgres 一键切换，启动自动建表，
@@ -132,6 +135,7 @@ logx/                 slog 封装（console/json、组件级、请求上下文�
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
+captcha/              图形验证码生成、存储与一次性校验
 webhook/              Webhook HMAC 验签与 HTTP 中间件
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）

@@ -23,6 +23,7 @@
 │  i18n              YAML 文案 / Accept-Language / 回退 / 请求级翻译                 │
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
 │  auth              JWT·JTI 撤销 / API Key / RBAC / bcrypt / 安全令牌              │
+│  captcha           图形验证码：PNG 渲染 / 一次性校验 / memory·Redis 存储           │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
 │  openapi           OpenAPI 3.0 文档生成 / Swagger UI                              │
 │  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │
