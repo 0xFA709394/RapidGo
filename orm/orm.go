@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // DB GORM 数据库组件。内嵌 *gorm.DB，可直接作为业务层的查询入口。
@@ -25,6 +27,10 @@ type DB struct {
 	cfg    config.DB
 	log    *slog.Logger
 	models []any
+
+	metrics   *metrics.Metrics
+	statsStop chan struct{}
+	statsWG   sync.WaitGroup
 }
 
 // Open 打开数据库连接。
@@ -72,6 +78,12 @@ func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
 	return &DB{DB: g, cfg: cfg, log: logx.Component(log, "db")}, nil
 }
 
+// WithMetrics 绑定数据库连接池指标。
+func (d *DB) WithMetrics(m *metrics.Metrics) *DB {
+	d.metrics = m
+	return d
+}
+
 // AutoMigrate 登记模型，在组件 Start 时统一建表。
 func (d *DB) AutoMigrate(models ...any) *DB {
 	d.models = append(d.models, models...)
@@ -98,12 +110,46 @@ func (d *DB) Start(ctx context.Context) error {
 		}
 		d.log.Info("auto migrate done", "models", len(d.models))
 	}
+	if d.metrics != nil && d.statsStop == nil {
+		stop := make(chan struct{})
+		d.statsStop = stop
+		d.statsWG.Add(1)
+		go d.collectStats(stop)
+	}
 	d.log.Info("ready", "driver", d.cfg.Driver)
 	return nil
 }
 
+func (d *DB) collectStats(stop <-chan struct{}) {
+	defer d.statsWG.Done()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	d.recordStats()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			d.recordStats()
+		}
+	}
+}
+
+func (d *DB) recordStats() {
+	sqlDB, err := d.DB.DB()
+	if err != nil {
+		return
+	}
+	d.metrics.RecordDBStats(sqlDB.Stats())
+}
+
 // Stop 关闭连接池。
 func (d *DB) Stop(ctx context.Context) error {
+	if stop := d.statsStop; stop != nil {
+		close(stop)
+		d.statsStop = nil
+		d.statsWG.Wait()
+	}
 	sqlDB, err := d.DB.DB()
 	if err != nil {
 		return err

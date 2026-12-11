@@ -5,6 +5,7 @@ package metrics
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"math"
 	"net/http"
@@ -44,6 +45,11 @@ type Metrics struct {
 	HTTPClientConns    *CounterVec
 	HTTPClientPhases   *HistogramVec
 	MQKafkaBacklog     *GaugeVec
+	DBOpen             *Gauge
+	DBInUse            *Gauge
+	DBIdle             *Gauge
+	DBWaitCount        *Counter
+	DBWaitDuration     *Counter
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -88,6 +94,11 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP connection phase latency (dns/connect/tls).", DefBuckets, "client", "phase")
 	m.MQKafkaBacklog = NewGaugeVec(namespace+"_mq_kafka_backlog",
 		"Kafka consumer group lag or topic message count by topic/group.", "topic", "group")
+	m.DBOpen = NewGauge(namespace+"_db_open_connections", "Current open database connections.")
+	m.DBInUse = NewGauge(namespace+"_db_in_use_connections", "Current in-use database connections.")
+	m.DBIdle = NewGauge(namespace+"_db_idle_connections", "Current idle database connections.")
+	m.DBWaitCount = NewCounter(namespace+"_db_wait_count_total", "Total database connection waits.")
+	m.DBWaitDuration = NewCounter(namespace+"_db_wait_duration_seconds_total", "Total time waiting for database connections.")
 	return m
 }
 
@@ -121,6 +132,28 @@ func (m *Metrics) RecordMQKafkaBacklog(topic, group string, value int64) {
 		return
 	}
 	m.MQKafkaBacklog.WithLabelValues(topic, group).Set(float64(value))
+}
+
+// RecordDBStats 更新数据库连接池指标。
+func (m *Metrics) RecordDBStats(stats sql.DBStats) {
+	if m == nil {
+		return
+	}
+	if m.DBOpen != nil {
+		m.DBOpen.Set(float64(stats.OpenConnections))
+	}
+	if m.DBInUse != nil {
+		m.DBInUse.Set(float64(stats.InUse))
+	}
+	if m.DBIdle != nil {
+		m.DBIdle.Set(float64(stats.Idle))
+	}
+	if m.DBWaitCount != nil && stats.WaitCount > 0 {
+		m.DBWaitCount.Add(uint64(stats.WaitCount))
+	}
+	if m.DBWaitDuration != nil && stats.WaitDuration > 0 {
+		m.DBWaitDuration.Add(uint64(stats.WaitDuration / time.Second))
+	}
 }
 
 // RecordHTTPClientPhase 记录下游 DNS/连接/TLS 握手耗时。
@@ -242,6 +275,11 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HTTPClientConns.write(buf)
 	m.HTTPClientPhases.write(buf)
 	m.MQKafkaBacklog.write(buf)
+	m.DBOpen.write(buf)
+	m.DBInUse.write(buf)
+	m.DBIdle.write(buf)
+	m.DBWaitCount.write(buf)
+	m.DBWaitDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
@@ -256,12 +294,25 @@ func writeSimpleMetric(buf *bytes.Buffer, name, metricType, help string, value f
 
 // ---- Counter ----
 
-type counter struct{ value atomic.Uint64 }
+type counter struct {
+	name  string
+	help  string
+	value atomic.Uint64
+}
 
 func (c *counter) Inc() { c.value.Add(1) }
 
 // Add 增加指定数量。
 func (c *counter) Add(value uint64) { c.value.Add(value) }
+
+func (c *counter) write(buf *bytes.Buffer) {
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", c.name, c.help, c.name, c.name, c.value.Load())
+}
+
+// NewCounter 创建单值 counter。
+func NewCounter(name, help string) *Counter {
+	return &Counter{name: name, help: help}
+}
 
 // CounterVec 是带标签的计数器。
 type CounterVec struct {

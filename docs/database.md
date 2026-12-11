@@ -26,6 +26,26 @@ db:
 `orm.DB` 实现 `health.Checker`：`PingContext` 带 3s 超时，接入 `/readyz` 后数据库不可用
 会返回 503，配合 HTTP 负载均衡摘流。
 
+## 连接池指标
+
+```go
+db.WithMetrics(metrics.New(cfg.App.Name))
+```
+
+`Start` 后每 15 秒采集 `sql.DBStats`，输出：
+
+```text
+app_db_open_connections 10
+app_db_in_use_connections 3
+app_db_idle_connections 7
+app_db_wait_count_total 0
+app_db_wait_duration_seconds_total 0
+```
+
+- `wait_count` / `wait_duration` 是累计值；
+- 持续等待说明连接池过小或查询过慢；
+- 指标在 `Stop` 时停止采集。
+
 ## 建议
 
 - MySQL/Postgres 的 `max_open_conns` 应小于数据库 `max_connections` 按实例数分摊；
