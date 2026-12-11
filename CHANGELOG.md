@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 明文凭据告警**：Redis/Kafka SASL 未启用 TLS。
 - **doctor 检查 CA 有效期**：过期报错，30 天内过期告警。
 - **doctor 检查证书有效期**：过期/未生效报错，30 天内过期告警。
 - **doctor 解析 TLS 证书/CA**：提前发现无效 PEM/证书私钥不匹配。

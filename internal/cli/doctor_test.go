@@ -173,3 +173,27 @@ func TestDoctorRejectsExpiredCA(t *testing.T) {
 		t.Fatalf("expected expired CA error: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsPlaintextCredentials(t *testing.T) {
+	cfg := config.Default()
+	cfg.Redis.Enabled = true
+	cfg.Redis.Password = "secret"
+	cfg.MQ.Driver = "kafka"
+	cfg.MQ.Brokers = []string{"kafka:9092"}
+	cfg.MQ.Kafka.SASL.Mechanism = "plain"
+	cfg.MQ.Kafka.SASL.Username = "u"
+	cfg.MQ.Kafka.SASL.Password = "p"
+	findings := Doctor(cfg)
+	var redisWarn, kafkaWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "Redis 配置了密码但未启用 TLS") {
+			redisWarn = true
+		}
+		if strings.Contains(finding.Message, "Kafka SASL 凭据在未启用 TLS") {
+			kafkaWarn = true
+		}
+	}
+	if !redisWarn || !kafkaWarn {
+		t.Fatalf("expected plaintext credential warnings: %+v", findings)
+	}
+}
