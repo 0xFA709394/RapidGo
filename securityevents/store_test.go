@@ -310,3 +310,48 @@ func TestGormStoreCountBy(t *testing.T) {
 		t.Fatal("unsupported field should fail")
 	}
 }
+
+func TestGormStoreExportObserver(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{
+		{Time: time.Now().UTC(), Reason: "forbidden", Status: 403},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var calls []struct {
+		format string
+		rows   int64
+		err    error
+	}
+	store.SetExportObserver(func(format string, _ Filter, rows int64, err error) {
+		calls = append(calls, struct {
+			format string
+			rows   int64
+			err    error
+		}{format, rows, err})
+	})
+	var buf bytes.Buffer
+	if _, err := store.ExportNDJSON(context.Background(), Filter{}, &buf, 10); err != nil {
+		t.Fatal(err)
+	}
+	buf.Reset()
+	if _, err := store.ExportCSV(context.Background(), Filter{}, &buf, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || calls[0].format != "ndjson" || calls[1].format != "csv" || calls[0].rows != 1 || calls[1].rows != 1 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if calls[0].err != nil || calls[1].err != nil {
+		t.Fatalf("observer errors = %v/%v", calls[0].err, calls[1].err)
+	}
+}

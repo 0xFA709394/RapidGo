@@ -132,7 +132,17 @@ count, err := store.ExportCSV(ctx, securityevents.Filter{Status: &status}, file,
 ```
 
 CSV 列：id、created_at、reason、user_id、tenant_id、method、path、status、client_ip、
-request_id；时间使用 RFC3339Nano。生产环境应结合保留策略定期清理：
+request_id；时间使用 RFC3339Nano。
+
+导出审计：
+
+```go
+store.SetExportObserver(func(format string, filter securityevents.Filter, rows int64, err error) {
+    // 记录谁导出了多少条、是否失败；可写入审计/安全事件
+})
+```
+
+观察者在导出完成（含失败）时同步回调，应快速返回，避免阻塞导出。生产环境应结合保留策略定期清理：
 
 ```go
 for {

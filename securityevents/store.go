@@ -12,6 +12,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -37,8 +38,16 @@ type Record struct {
 // TableName 返回安全事件表名。
 func (Record) TableName() string { return "rapidgo_security_events" }
 
+// ExportObserver 在导出完成时回调，可用于审计/安全事件；应快速返回。
+type ExportObserver func(format string, filter Filter, rows int64, err error)
+
 // GormStore 使用 GORM 批量写入安全事件，可直接作为 Sink 的 Store。
-type GormStore struct{ db *gorm.DB }
+type GormStore struct {
+	db *gorm.DB
+
+	mu             sync.RWMutex
+	exportObserver ExportObserver
+}
 
 // NewGormStore 创建安全事件 GORM 存储。
 func NewGormStore(db *gorm.DB) (*GormStore, error) {
@@ -46,6 +55,22 @@ func NewGormStore(db *gorm.DB) (*GormStore, error) {
 		return nil, errors.New("securityevents: gorm db required")
 	}
 	return &GormStore{db: db}, nil
+}
+
+// SetExportObserver 设置导出观察者。
+func (s *GormStore) SetExportObserver(observer ExportObserver) {
+	s.mu.Lock()
+	s.exportObserver = observer
+	s.mu.Unlock()
+}
+
+func (s *GormStore) notifyExport(format string, filter Filter, rows int64, err error) {
+	s.mu.RLock()
+	observer := s.exportObserver
+	s.mu.RUnlock()
+	if observer != nil {
+		observer(format, filter, rows, err)
+	}
 }
 
 // AutoMigrate 创建/升级安全事件表。
@@ -203,7 +228,8 @@ func (s *GormStore) List(ctx context.Context, filter Filter) ([]Record, int64, e
 }
 
 // ExportNDJSON 按过滤条件分批导出安全事件为 NDJSON，返回导出条数。
-func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer, batchSize int) (int64, error) {
+func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer, batchSize int) (total int64, err error) {
+	defer func() { s.notifyExport("ndjson", filter, total, err) }()
 	if s == nil || s.db == nil {
 		return 0, errors.New("securityevents: gorm store required")
 	}
@@ -220,7 +246,6 @@ func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer
 	if maxRecords < 0 {
 		maxRecords = 0
 	}
-	var total int64
 	var afterID uint64
 	encoder := json.NewEncoder(w)
 	for {
@@ -259,7 +284,8 @@ func (s *GormStore) ExportNDJSON(ctx context.Context, filter Filter, w io.Writer
 }
 
 // ExportCSV 按过滤条件分批导出安全事件为 CSV，返回导出条数。
-func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, batchSize int) (int64, error) {
+func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, batchSize int) (total int64, err error) {
+	defer func() { s.notifyExport("csv", filter, total, err) }()
 	if s == nil || s.db == nil {
 		return 0, errors.New("securityevents: gorm store required")
 	}
@@ -281,7 +307,6 @@ func (s *GormStore) ExportCSV(ctx context.Context, filter Filter, w io.Writer, b
 	if maxRecords < 0 {
 		maxRecords = 0
 	}
-	var total int64
 	var afterID uint64
 	for {
 		if err := ctx.Err(); err != nil {
