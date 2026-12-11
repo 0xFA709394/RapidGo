@@ -177,6 +177,19 @@ min_length、upper、lower、digit、symbol、max_72_bytes。bcrypt 上限为 **
 72 个 Unicode 字符）。HashPassword 保持兼容，不自动强制策略；泄露口令检测仍应由业务
 或专用服务完成。生产环境不要记录明文密码，也不要将密码放入 URL 或日志。
 
+防止重复使用最近密码：
+
+```go
+history, _ := auth.NewPasswordHistory(redisClient.Raw(), auth.PasswordHistoryOptions{Limit: 5})
+if err := history.Check(ctx, userID, newHash); errors.Is(err, auth.ErrPasswordReused) {
+    return errorsx.New(errorsx.CodeValidation, "password reused")
+}
+// 修改成功后记录新哈希
+_ = history.Add(ctx, userID, newHash)
+```
+
+历史只保存慢哈希结果，按用户摘要分 key，默认保留 5 条/365 天；Redis 故障应 fail-closed。
+
 旧系统可提高哈希成本，并在登录成功后透明升级：
 
 ```go
