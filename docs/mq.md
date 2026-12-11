@@ -246,3 +246,23 @@ app.Register(consumer)
 ```
 
 这样消费者未启动或已停止时 `/readyz` 返回 503，负载均衡器不会继续向该实例转发流量。
+
+## 消费指标
+
+`mq.Consumer.WithMetrics(m)` 记录：
+
+```text
+app_mq_messages_total{result="ok",topic="orders"} 120
+app_mq_messages_total{result="error",topic="orders"} 3
+app_mq_handler_duration_seconds_count{topic="orders"} 123
+```
+
+```go
+consumer := mq.NewConsumerWithConfig(bus, cfg.MQ, "order-worker", "orders", handler, log).
+    WithMetrics(metrics.New(cfg.App.Name))
+```
+
+- `result=ok/error` 表示 handler 返回值；
+- 耗时只统计 handler 执行时间，不含 broker 拉取与重试退避；
+- 指标与 `/metrics` 共用内置 Prometheus 文本格式；
+- 消费失败明细仍需结合访问日志、安全事件/死信队列分析。

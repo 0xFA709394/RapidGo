@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **MQ 消费指标**：新增 `mq_messages_total{result,topic}` 与
+  `mq_handler_duration_seconds`，`Consumer.WithMetrics` 接入。
 - **MQ 消费者健康检查**：`mq.Consumer` 实现 `health.Checker`，未启动/已停止/停机中
   返回失败，并透传底层 Bus 探活，可接入 `/readyz`。
 - **安全事件指标**：`metrics.Metrics` 新增 `security_events_total{protocol,reason}`；

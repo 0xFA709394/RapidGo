@@ -32,6 +32,8 @@ type Metrics struct {
 	GRPCActiveStreams *Gauge
 	WSConns           *Gauge
 	SecurityEvents    *CounterVec
+	MQMessages        *CounterVec
+	MQDuration        *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -52,6 +54,10 @@ func New(namespace string) *Metrics {
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
 		"Security rejections by protocol and reason.", "protocol", "reason")
+	m.MQMessages = NewCounterVec(namespace+"_mq_messages_total",
+		"MQ messages handled by topic and result.", "topic", "result")
+	m.MQDuration = NewHistogramVec(namespace+"_mq_handler_duration_seconds",
+		"MQ handler latency by topic.", DefBuckets, "topic")
 	return m
 }
 
@@ -78,6 +84,19 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordMQMessage 记录一次 MQ 消费结果与耗时。
+func (m *Metrics) RecordMQMessage(topic, result string, d time.Duration) {
+	if m == nil {
+		return
+	}
+	if m.MQMessages != nil {
+		m.MQMessages.WithLabelValues(topic, result).Inc()
+	}
+	if m.MQDuration != nil {
+		m.MQDuration.WithLabelValues(topic).Observe(d.Seconds())
+	}
+}
 
 // RecordSecurityEvent 记录 HTTP/gRPC 安全拒绝事件。
 func (m *Metrics) RecordSecurityEvent(protocol, reason string) {
@@ -106,6 +125,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCActiveStreams.write(buf)
 	m.WSConns.write(buf)
 	m.SecurityEvents.write(buf)
+	m.MQMessages.write(buf)
+	m.MQDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Consumer 消费者组件：把某 topic 的消费包装为 rapidgo.Component，
@@ -23,6 +25,7 @@ type Consumer struct {
 	errCh chan error
 
 	stopOnce  sync.Once
+	metrics   *metrics.Metrics
 	handlerMu sync.Mutex
 	started   bool
 	stopping  bool
@@ -56,6 +59,12 @@ func NewConsumerWithConfig(bus Bus, cfg config.MQ, name, topic string, handler H
 	return NewConsumer(bus, name, SubscribeOptionsFromConfig(cfg, topic, name), handler, log)
 }
 
+// WithMetrics 设置消费指标（成功/失败计数与处理耗时）。
+func (c *Consumer) WithMetrics(m *metrics.Metrics) *Consumer {
+	c.metrics = m
+	return c
+}
+
 // Name 组件名。
 func (c *Consumer) Name() string { return "consumer-" + c.name }
 
@@ -81,7 +90,14 @@ func (c *Consumer) Start(ctx context.Context) error {
 		c.active.Add(1)
 		c.handlerMu.Unlock()
 		defer c.active.Done()
-		return c.handler(ctx, msg)
+		started := time.Now()
+		err := c.handler(ctx, msg)
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+		c.metrics.RecordMQMessage(msg.Topic, result, time.Since(started))
+		return err
 	}
 	stop, err := c.bus.Subscribe(ctx, c.opts, trackedHandler)
 	if err != nil {

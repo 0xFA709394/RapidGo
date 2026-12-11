@@ -3,10 +3,14 @@ package mq_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/mq"
 )
 
@@ -116,4 +120,33 @@ func TestConsumerHealthCheck(t *testing.T) {
 	if err := consumer.HealthCheck(context.Background()); err == nil {
 		t.Fatal("consumer should not be healthy after Stop")
 	}
+}
+
+func TestConsumerMetrics(t *testing.T) {
+	bus := mq.NewMemoryBus(nil)
+	done := make(chan struct{})
+	registry := metrics.New("test")
+	consumer := mq.NewConsumer(bus, "metrics", mq.SubscribeOptions{Topic: "orders"}, func(context.Context, mq.Message) error {
+		close(done)
+		return nil
+	}, nil).WithMetrics(registry)
+	if err := consumer.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.Publish(context.Background(), mq.Message{Topic: "orders", Value: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_mq_messages_total{result="ok",topic="orders"} 1`) {
+		t.Fatalf("metrics missing:\n%s", body)
+	}
+	if !strings.Contains(body, "test_mq_handler_duration_seconds_count") {
+		t.Fatalf("duration metric missing:\n%s", body)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_ = consumer.Stop(ctx)
 }
