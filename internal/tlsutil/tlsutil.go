@@ -3,6 +3,7 @@ package tlsutil
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"os"
 	"sync"
@@ -19,6 +20,8 @@ type Reloader struct {
 	cert    tls.Certificate
 	certMod time.Time
 	keyMod  time.Time
+
+	onReload func(time.Time)
 }
 
 // New 加载初始证书并返回 Reloader；证书非法时立即失败。
@@ -34,6 +37,17 @@ func New(certFile, keyFile string, minVersion uint16) (*Reloader, error) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// SetReloadObserver 在初始加载和热更新后回调证书过期时间。
+func (r *Reloader) SetReloadObserver(fn func(time.Time)) {
+	r.mu.Lock()
+	r.onReload = fn
+	cert := r.cert
+	r.mu.Unlock()
+	if fn != nil {
+		r.notify(cert, fn)
+	}
 }
 
 // TLSConfig 返回使用动态证书的配置。
@@ -64,6 +78,9 @@ func (r *Reloader) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error
 		r.cert = cert
 		r.certMod = certMod
 		r.keyMod = keyMod
+		if r.onReload != nil {
+			r.notify(cert, r.onReload)
+		}
 	}
 	cert := r.cert
 	return &cert, nil
@@ -83,8 +100,23 @@ func (r *Reloader) reload() error {
 	r.cert = cert
 	r.certMod = certMod
 	r.keyMod = keyMod
+	observer := r.onReload
 	r.mu.Unlock()
+	if observer != nil {
+		r.notify(cert, observer)
+	}
 	return nil
+}
+
+func (r *Reloader) notify(cert tls.Certificate, fn func(time.Time)) {
+	if len(cert.Certificate) == 0 {
+		return
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return
+	}
+	fn(leaf.NotAfter)
 }
 
 func (r *Reloader) modTimes() (time.Time, time.Time, error) {

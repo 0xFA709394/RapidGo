@@ -393,3 +393,23 @@ groups:
           severity: warning
         annotations:
           summary: "Outbox events failing"
+
+  - name: rapidgo-tls
+    rules:
+      - alert: RapidGoTLSCertExpiring
+        expr: rapidgo_tls_certificate_expiry_timestamp_seconds - time() < 30 * 24 * 3600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS certificate expires within 30 days"
+          description: "server={{ $labels.server }}"
+
+      - alert: RapidGoTLSCertExpiringSoon
+        expr: rapidgo_tls_certificate_expiry_timestamp_seconds - time() < 7 * 24 * 3600
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "TLS certificate expires within 7 days"
+          description: "server={{ $labels.server }}"

@@ -113,6 +113,7 @@ func (s *Server) Start(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("grpcx: load TLS certificate: %w", err)
 		}
+		reloader.SetReloadObserver(func(notAfter time.Time) { s.securityMetrics.SetTLSExpiry("grpc", notAfter) })
 		tlsConfig := reloader.TLSConfig()
 		if s.cfg.TLS.ClientCAFile != "" {
 			if err := tlsutil.ApplyClientCA(tlsConfig, s.cfg.TLS.ClientCAFile, s.cfg.TLS.RequireClientCert); err != nil {

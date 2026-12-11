@@ -1663,6 +1663,38 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "TLS certificate expiry",
+      "description": "Days until TLS certificate expiry.",
+      "gridPos": {
+        "x": 0,
+        "y": 182,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(${namespace}_tls_certificate_expiry_timestamp_seconds - time()) / 86400",
+          "legendFormat": "{{server}} days",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }

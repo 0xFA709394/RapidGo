@@ -104,6 +104,7 @@ type Metrics struct {
 	NotifyDuration           *HistogramVec
 	NotifyErrors             *CounterVec
 	BuildInfo                *GaugeVec
+	TLSExpiry                *GaugeVec
 	SMSDeliveries            *CounterVec
 	SMSDuration              *HistogramVec
 	SMSErrors                *CounterVec
@@ -120,6 +121,13 @@ type Metrics struct {
 	WebPushDeliveries        *CounterVec
 	WebPushDuration          *HistogramVec
 	WebPushErrors            *CounterVec
+}
+
+// SetTLSExpiry 更新 TLS 证书过期时间。
+func (m *Metrics) SetTLSExpiry(server string, notAfter time.Time) {
+	if m != nil && m.TLSExpiry != nil && !notAfter.IsZero() {
+		m.TLSExpiry.WithLabelValues(server).Set(float64(notAfter.Unix()))
+	}
 }
 
 // SanitizeNamespace 把应用名转换为合法的 Prometheus namespace。
@@ -251,6 +259,7 @@ func New(namespace string) *Metrics {
 	m.NotifyDuration = NewHistogramVec(namespace+"_notify_duration_seconds", "Notify channel delivery latency by provider.", DefBuckets, "provider")
 	m.NotifyErrors = NewCounterVec(namespace+"_notify_errors_total", "Notify channel errors by provider and reason.", "provider", "reason")
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
+	m.TLSExpiry = NewGaugeVec(namespace+"_tls_certificate_expiry_timestamp_seconds", "TLS certificate NotAfter by server.", "server")
 	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
 	m.SMSErrors = NewCounterVec(namespace+"_sms_errors_total", "SMS errors by provider and reason.", "provider", "reason")
@@ -1008,6 +1017,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.NotifyDuration.write(buf)
 	m.NotifyErrors.write(buf)
 	m.BuildInfo.write(buf)
+	m.TLSExpiry.write(buf)
 	m.SMSDeliveries.write(buf)
 	m.SMSDuration.write(buf)
 	m.SMSErrors.write(buf)

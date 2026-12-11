@@ -2,6 +2,7 @@ package scaffold
 
 import (
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -105,6 +106,15 @@ func TestGeneratedProjectServesTLS(t *testing.T) {
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
+				metricsResp, err := client.Get("https://" + addr + "/metrics")
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, _ := io.ReadAll(metricsResp.Body)
+				_ = metricsResp.Body.Close()
+				if !strings.Contains(string(body), `myapp_tls_certificate_expiry_timestamp_seconds{server="http"}`) {
+					t.Fatalf("TLS expiry metric missing:\n%s", body)
+				}
 				return
 			}
 		}

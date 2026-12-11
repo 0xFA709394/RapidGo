@@ -15,6 +15,7 @@ import (
 	"github.com/rapidgo/rapidgo/internal/netlimit"
 	"github.com/rapidgo/rapidgo/internal/tlsutil"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Server 实现 rapidgo.Component 的 HTTP 服务组件。
@@ -28,6 +29,7 @@ type Server struct {
 	lisMu            sync.Mutex
 	metricsConfig    bool
 	metricsHandler   http.Handler
+	metrics          *metrics.Metrics
 	healthRegistry   *health.Registry
 	externalListener net.Listener
 	serveErrCh       chan error
@@ -46,6 +48,12 @@ func NewServer(cfg config.HTTP, log *slog.Logger) *Server {
 		serveErrCh: make(chan error, 1),
 	}
 	s.router.SetLogger(log)
+	return s
+}
+
+// WithMetrics 绑定服务指标（TLS 证书过期等）。
+func (s *Server) WithMetrics(m *metrics.Metrics) *Server {
+	s.metrics = m
 	return s
 }
 
@@ -177,6 +185,7 @@ func (s *Server) buildTLSConfig() (*tls.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("httpx: load tls certificate: %w", err)
 	}
+	reloader.SetReloadObserver(func(notAfter time.Time) { s.metrics.SetTLSExpiry("http", notAfter) })
 	tlsConfig := reloader.TLSConfig()
 	if s.cfg.TLS.ClientCAFile != "" {
 		if err := tlsutil.ApplyClientCA(tlsConfig, s.cfg.TLS.ClientCAFile, s.cfg.TLS.RequireClientCert); err != nil {
