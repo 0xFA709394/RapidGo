@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **Dashboard 结构测试**：面板标题唯一、targets/gridPos/datasource 完整。
 - **告警规则结构测试**：分组/表达式/severity/annotations/括号平衡。
 - **脚手架可观测性一致性测试**：dashboard 面板数与告警规则结构。
 - **Markdown 链接测试**：校验 README/docs 内部相对链接。

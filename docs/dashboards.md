@@ -39,6 +39,8 @@
 
 ## 导入
 
+CI 会校验 dashboard JSON、面板标题唯一性、targets 与 gridPos。
+
 `rapidgo new` 生成的项目已包含 `deploy/grafana-dashboard.json`，覆盖 HTTP、Outbox、
 归档、DB、Redis、MQ 与 Worker，可直接导入后扩展。
 
