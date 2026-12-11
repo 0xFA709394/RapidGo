@@ -56,7 +56,7 @@
 │  webhook           Webhook：HMAC-SHA256 / 时间戳窗口 / Body 恢复 / 出站签名投递     │
 │  cronx             cron：recover / 防重入 / 任务超时 / 分布式锁                   │
 │  worker            本地后台任务：固定并发 / 有界背压 / 重试 / 停机排空             │
-│  grpcx             gRPC Server/Client：TLS/mTLS·health·auth·metrics·重试·OTel    │
+│  grpcx             gRPC Server/Client / HTTP→gRPC JSON Gateway                    │
 │  wsx               WebSocket：连接注册 / 房间 / 心跳 / 广播 / 连接上限            │
 │  mq                Bus：memory / kafka / Redis Streams / 重试 / 死信 / 幂等      │
 │  outbox            事务型发件箱：同事务写入 / 租约领取 / 重试 / 至少一次投递       │

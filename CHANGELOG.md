@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP → gRPC Gateway**：`grpcx.Gateway` 将 HTTP/JSON 映射到 unary gRPC 方法，
+  支持 protojson、路径/查询参数、Header 白名单、统一错误映射与可选 envelope。
 - **HTTP 远程配置**：`config.NewRemote` 轮询 YAML/JSON 配置端点，支持 ETag/Last-Modified
   条件请求、严格校验、原子替换、订阅回调、日志级别切换与超时/响应体上限。
 - **SQL 文件迁移**：`orm.LoadMigrationsFS` / `LoadMigrationsDir` 加载 `.up.sql`/`.down.sql`，

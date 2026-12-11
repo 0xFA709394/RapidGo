@@ -85,6 +85,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   软删除恢复、原子数值增减、非负库存扣减与单笔/批量受控 Upsert。
 - **缓存助手**：Redis KV/JSON、分布式锁、泛型 Cache-Aside `GetOrLoad`、进程内并发
   回源合并、空结果缓存与 TTL 抖动。详见 [docs/cache.md](docs/cache.md)。
+- **HTTP → gRPC Gateway**：显式路由映射 HTTP/JSON 到 unary gRPC 方法，支持
+  protojson、路径/查询参数、Header 白名单、统一错误映射与可选 envelope。
+  详见 [docs/grpc-gateway.md](docs/grpc-gateway.md)。
 - **gRPC 组件**：服务端 TLS/mTLS、unary 超时、统一业务错误映射、默认 health + reflection、停机 NOT_SERVING 摘流与可超时强制的优雅停机，recovery/访问日志/token 鉴权/
   Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
   客户端支持 TLS、Bearer/API Key、stream metadata、unary 总超时与按方法幂等重试，详见
@@ -220,7 +223,7 @@ xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入�
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
 cronx/                定时任务组件
 worker/               有界后台任务池（背压、重试、优雅停机）
-grpcx/                gRPC 组件（health/reflection/拦截器）
+grpcx/                gRPC 组件 + HTTP→gRPC JSON Gateway
 wsx/                  WebSocket 连接中心（房间/心跳/广播）
 mq/                   消息总线（memory / kafka / Redis Streams）+ Consumer 组件
 outbox/               事务型发件箱（可靠事件、重试、多实例租约）
