@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"strconv"
 	"strings"
@@ -621,4 +622,26 @@ func (s *GormStore) Trend(ctx context.Context, since, until time.Time, step time
 		}
 	}
 	return points, nil
+}
+
+// LogExportObserver 返回把导出结果写入结构化日志的观察者。
+func LogExportObserver(log *slog.Logger) ExportObserver {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(format string, filter Filter, rows int64, err error) {
+		attrs := []any{
+			"format", format, "rows", rows, "reason", filter.Reason,
+			"user_id", filter.UserID, "tenant_id", filter.TenantID,
+			"request_id", filter.RequestID, "max_records", filter.MaxRecords,
+		}
+		if filter.Status != nil {
+			attrs = append(attrs, "status", *filter.Status)
+		}
+		if err != nil {
+			log.Warn("security events export failed", append(attrs, "err", err)...)
+			return
+		}
+		log.Info("security events exported", attrs...)
+	}
 }

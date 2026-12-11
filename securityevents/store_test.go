@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -461,5 +462,23 @@ func TestGormStoreTrendBy(t *testing.T) {
 	}
 	if _, err := store.TrendBy(context.Background(), "password", since, since.Add(time.Minute), time.Minute); err == nil {
 		t.Fatal("unsupported field should fail")
+	}
+}
+
+func TestLogExportObserver(t *testing.T) {
+	var buf bytes.Buffer
+	observer := LogExportObserver(slog.New(slog.NewTextHandler(&buf, nil)))
+	status := 403
+	observer("csv", Filter{Reason: "forbidden", Status: &status, MaxRecords: 10}, 2, nil)
+	if !strings.Contains(buf.String(), "security events exported") ||
+		!strings.Contains(buf.String(), "format=csv") ||
+		!strings.Contains(buf.String(), "rows=2") {
+		t.Fatalf("log = %s", buf.String())
+	}
+	buf.Reset()
+	observer("ndjson", Filter{}, 0, errors.New("boom"))
+	if !strings.Contains(buf.String(), "security events export failed") ||
+		!strings.Contains(buf.String(), "err=boom") {
+		t.Fatalf("failure log = %s", buf.String())
 	}
 }

@@ -152,7 +152,16 @@ store.SetExportObserver(func(format string, filter securityevents.Filter, rows i
 })
 ```
 
-观察者在导出完成（含失败）时同步回调，应快速返回，避免阻塞导出。生产环境应结合保留策略定期清理：
+观察者在导出完成（含失败）时同步回调，应快速返回，避免阻塞导出。
+
+内置日志观察者：
+
+```go
+store.SetExportObserver(securityevents.LogExportObserver(log))
+```
+
+输出格式、条数、过滤条件（reason/user/tenant/request_id/status/max_records）
+与错误；不记录导出内容。生产环境应结合保留策略定期清理：
 
 ```go
 for {
