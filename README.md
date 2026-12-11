@@ -16,7 +16,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 make verify
 ```
 
-依次执行 build、vet、全量测试、race 测试与 demo 模块编译；也可单独运行 `make test`/`make race`。
+依次执行 build、vet、全量测试、race 测试与 demo 模块编译；也可单独运行 `make test`/`make race`。详见 [验证与质量门禁](docs/verification.md)。
 
 ## 特性
 
