@@ -109,7 +109,11 @@ sender, _ := webpush.New(webpush.Config{
 app_webpush_deliveries_total{result="ok"} 100
 app_webpush_deliveries_total{result="error"} 2
 app_webpush_duration_seconds_count 102
+app_webpush_errors_total{reason="subscription"} 1
+app_webpush_errors_total{reason="timeout"} 0
 ```
+
+失败原因：`subscription`（endpoint/密钥非法）、`canceled`、`timeout`、`error`。
 
 ## SSRF 防护
 

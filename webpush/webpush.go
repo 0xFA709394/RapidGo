@@ -247,7 +247,21 @@ func (s *Sender) SendNotification(ctx context.Context, subscription Subscription
 // Send 加密 payload 并投递到订阅端点。
 func (s *Sender) Send(ctx context.Context, subscription Subscription, payload []byte) (result Result, err error) {
 	started := time.Now()
-	defer func() { s.metrics.RecordWebPush(time.Since(started), err) }()
+	defer func() {
+		s.metrics.RecordWebPush(time.Since(started), err)
+		if err != nil {
+			reason := "error"
+			switch {
+			case errors.Is(err, ErrInvalidSubscription):
+				reason = "subscription"
+			case errors.Is(err, context.Canceled):
+				reason = "canceled"
+			case errors.Is(err, context.DeadlineExceeded):
+				reason = "timeout"
+			}
+			s.metrics.RecordWebPushError(reason)
+		}
+	}()
 	endpoint, err := url.Parse(strings.TrimSpace(subscription.Endpoint))
 	if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" {
 		return Result{}, fmt.Errorf("%w: endpoint must be https", ErrInvalidSubscription)

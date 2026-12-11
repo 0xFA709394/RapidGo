@@ -371,3 +371,26 @@ func TestWebPushMetrics(t *testing.T) {
 		t.Fatalf("webpush metrics missing:\n%s", body)
 	}
 }
+
+func TestWebPushErrorReasonMetric(t *testing.T) {
+	publicKey, privateKey, err := GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := metrics.New("test")
+	sender, err := New(Config{
+		VAPIDPublicKey: publicKey, VAPIDPrivateKey: privateKey,
+		Subject: "mailto:ops@example.com", Metrics: registry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.Send(context.Background(), Subscription{Endpoint: "http://insecure.example"}, []byte("x")); !errors.Is(err, ErrInvalidSubscription) {
+		t.Fatalf("error = %v", err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_webpush_errors_total{reason="subscription"} 1`) {
+		t.Fatalf("error reason metric missing:\n%s", rec.Body.String())
+	}
+}

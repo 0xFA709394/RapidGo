@@ -95,6 +95,7 @@ type Metrics struct {
 	CronDuration            *HistogramVec
 	WebPushDeliveries       *CounterVec
 	WebPushDuration         *HistogramVec
+	WebPushErrors           *CounterVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -195,6 +196,7 @@ func New(namespace string) *Metrics {
 	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
 	m.WebPushDeliveries = NewCounterVec(namespace+"_webpush_deliveries_total", "Web Push deliveries by result.", "result")
 	m.WebPushDuration = NewHistogramVec(namespace+"_webpush_duration_seconds", "Web Push delivery latency.", DefBuckets)
+	m.WebPushErrors = NewCounterVec(namespace+"_webpush_errors_total", "Web Push errors by reason.", "reason")
 	return m
 }
 
@@ -364,6 +366,13 @@ func (m *Metrics) SetBuildInfo(version, commit string) {
 		return
 	}
 	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
+}
+
+// RecordWebPushError 记录一次 Web Push 失败原因。
+func (m *Metrics) RecordWebPushError(reason string) {
+	if m != nil && m.WebPushErrors != nil && reason != "" {
+		m.WebPushErrors.WithLabelValues(reason).Inc()
+	}
 }
 
 // RecordWebPush 记录一次 Web Push 投递结果与耗时。
@@ -766,6 +775,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.CronDuration.write(buf)
 	m.WebPushDeliveries.write(buf)
 	m.WebPushDuration.write(buf)
+	m.WebPushErrors.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
