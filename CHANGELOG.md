@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **cron 内化**：`cronx` 用内置 5 字段 cron 解析/调度替换 `robfig/cron/v3`，支持
+  描述符、@every、月份/星期名称、DOM/DOW OR 语义、时区与 SkipIfStillRunning。
 - **S3 Multipart 上传**：`storage/s3` 支持创建/上传/列出/完成/取消分片，以及分片预签名
   PUT URL，适合大文件直传与断点重传。
 - **PDF 生成**：`pdf` 支持嵌入 TrueType 字体（含中文）、JPEG/PNG 图片（透明 SMask）、

@@ -3,8 +3,6 @@ package cronx
 import (
 	"context"
 	"time"
-
-	"github.com/robfig/cron/v3"
 )
 
 // Locker 分布式锁接口：多实例部署时保证任务只在单节点执行。
@@ -53,7 +51,7 @@ func (s *Server) Jobs() []JobInfo {
 			DistributedLock:   js.job.Locker != nil,
 		}
 		if s.running.Load() && s.c != nil && js.entryID != 0 {
-			info.NextRun = s.c.Entry(js.entryID).Next
+			info.NextRun = s.c.next(js.entryID)
 		}
 		infos = append(infos, info)
 	}
@@ -62,6 +60,7 @@ func (s *Server) Jobs() []JobInfo {
 
 // jobSpec 内部登记结构。
 type jobSpec struct {
-	job     Job
-	entryID cron.EntryID
+	job      Job
+	entryID  int
+	schedule cronSchedule
 }

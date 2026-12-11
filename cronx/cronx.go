@@ -1,6 +1,7 @@
-// Package cronx 基于 robfig/cron v3 的定时任务组件：
+// Package cronx 是内置 cron 解析与调度组件：
 // 按配置时区调度、任务级 recover、防重入（SkipIfStillRunning）、
 // 任务超时与可选分布式锁（多实例部署单节点执行）、结构化日志。
+// 支持标准 5 字段表达式、@every/@hourly 等描述符，不依赖第三方 cron 库。
 package cronx
 
 import (
@@ -11,8 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/robfig/cron/v3"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
@@ -32,7 +31,7 @@ type Server struct {
 	cfg     config.Cron
 	log     *slog.Logger
 	jobs    []jobSpec
-	c       *cron.Cron
+	c       *cronScheduler
 	ctx     context.Context
 	running atomic.Bool
 }
@@ -56,7 +55,8 @@ func (s *Server) AddJob(j Job) error {
 	if j.Name == "" || j.Spec == "" || j.Fn == nil || j.LockRenewInterval < 0 {
 		return fmt.Errorf("cronx: invalid job %q", j.Name)
 	}
-	if _, err := cron.ParseStandard(j.Spec); err != nil {
+	schedule, err := parseSchedule(j.Spec)
+	if err != nil {
 		return fmt.Errorf("cronx: invalid spec for %s: %w", j.Name, err)
 	}
 	for _, existing := range s.jobs {
@@ -64,7 +64,7 @@ func (s *Server) AddJob(j Job) error {
 			return fmt.Errorf("cronx: duplicate job name %q", j.Name)
 		}
 	}
-	s.jobs = append(s.jobs, jobSpec{job: j})
+	s.jobs = append(s.jobs, jobSpec{job: j, schedule: schedule})
 	return nil
 }
 
@@ -73,6 +73,12 @@ func (s *Server) Name() string { return "cron" }
 
 // Start 启动调度器并注册全部任务。
 func (s *Server) Start(ctx context.Context) error {
+	if s.running.Load() {
+		return fmt.Errorf("cronx: already started")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.ctx = ctx
 	loc := time.Local
 	if s.cfg.Timezone != "" {
@@ -82,26 +88,27 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		loc = l
 	}
-	s.c = cron.New(
-		cron.WithLocation(loc),
-		cron.WithChain(
-			cron.Recover(cron.PrintfLogger(slogWriter{s.log})),
-			cron.SkipIfStillRunning(cron.PrintfLogger(slogWriter{s.log})),
-		),
-	)
+	s.c = newScheduler(loc, s.log)
 	for i := range s.jobs {
 		j := s.jobs[i].job
-		entryID, err := s.c.AddFunc(j.Spec, func() { _ = s.runJob(s.ctx, j) })
-		if err != nil {
-			return fmt.Errorf("cronx: add job %s (%s): %w", j.Name, j.Spec, err)
-		}
-		s.jobs[i].entryID = entryID
+		id := 0
+		id = s.c.add(s.jobs[i].schedule, func() { s.runScheduled(id, j) })
+		s.jobs[i].entryID = id
 		s.log.Info("job registered", "job", j.Name, "spec", j.Spec,
 			"timeout", j.Timeout.String(), "locker", j.Locker != nil)
 	}
-	s.c.Start()
+	s.c.start()
 	s.running.Store(true)
 	return nil
+}
+
+func (s *Server) runScheduled(id int, j Job) {
+	if !s.c.tryStart(id) {
+		s.log.Info("job skipped: previous run still active", "job", j.Name)
+		return
+	}
+	defer s.c.finish(id)
+	_ = s.runJob(s.ctx, j)
 }
 
 // Run 按名称同步执行任务，复用任务超时和分布式锁，不改变原有调度计划。
@@ -207,18 +214,8 @@ func (s *Server) Stop(ctx context.Context) error {
 	if s.c == nil {
 		return nil
 	}
-	stopCtx := s.c.Stop()
-	select {
-	case <-stopCtx.Done():
-		return nil
-	case <-ctx.Done():
+	if err := s.c.stopAndWait(ctx); err != nil {
 		return fmt.Errorf("cronx: stop timed out with running jobs")
 	}
-}
-
-// slogWriter 适配 slog 给 cron 内置日志。
-type slogWriter struct{ l *slog.Logger }
-
-func (w slogWriter) Printf(format string, args ...any) {
-	w.l.Info(fmt.Sprintf(format, args...))
+	return nil
 }

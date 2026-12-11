@@ -16,7 +16,7 @@ func TestCronRunsJob(t *testing.T) {
 
 	var mu sync.Mutex
 	runs := 0
-	// robfig 调度粒度为秒，@every 1s 每秒触发一次
+	// @every 1s 每秒触发一次
 	if err := srv.Add("ticker", "@every 1s", func(ctx context.Context) error {
 		mu.Lock()
 		runs++

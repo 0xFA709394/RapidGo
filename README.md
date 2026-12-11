@@ -103,8 +103,9 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   Prometheus 指标/OTel 追踪拦截器；unary/stream 限流与[认证授权](docs/grpc-stream.md)同步覆盖；
   客户端支持 TLS、Bearer/API Key、stream metadata、unary 总超时与按方法幂等重试，详见
   [docs/grpc-client.md](docs/grpc-client.md)。
-- **定时任务**：robfig/cron 封装，任务级 recover、防重入、任务超时、任务状态查询、
-  按名称手动执行、Redis 分布式锁与自动续约（多实例单节点执行）。
+- **定时任务**：内置 5 字段 cron + @every 解析与调度，任务级 recover、防重入、
+  任务超时、任务状态查询、按名称手动执行、Redis 分布式锁与自动续约（多实例单节点执行）。
+  详见 [docs/cron.md](docs/cron.md)。
 - **后台 Worker Pool**：固定并发、有界队列背压、失败重试、最终失败回调、panic 恢复、
   停机排空和成功/失败/重试累计统计，适合轻量本地异步任务。详见 [docs/worker.md](docs/worker.md)。
 - **WebSocket / IM**：连接中心（房间、心跳、广播、连接上限、消息大小限制、同源 Origin 防护）+ 完整 IM 服务层
