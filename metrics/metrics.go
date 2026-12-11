@@ -74,6 +74,7 @@ type Metrics struct {
 	UploadChunks         *CounterVec
 	UploadBytes          *Counter
 	UploadCompleted      *Counter
+	UploadSessions       *CounterVec
 	WebhookDeliveries    *CounterVec
 	WebhookDuration      *HistogramVec
 	WebhookAttempts      *HistogramVec
@@ -161,6 +162,7 @@ func New(namespace string) *Metrics {
 	m.UploadChunks = NewCounterVec(namespace+"_upload_chunks_total", "Upload chunks by result.", "result")
 	m.UploadBytes = NewCounter(namespace+"_upload_bytes_total", "Uploaded chunk bytes.")
 	m.UploadCompleted = NewCounter(namespace+"_upload_completed_total", "Completed uploads.")
+	m.UploadSessions = NewCounterVec(namespace+"_upload_sessions_total", "Upload sessions by lifecycle result.", "result")
 	m.WebhookDeliveries = NewCounterVec(namespace+"_webhook_deliveries_total", "Webhook deliveries by result.", "result")
 	m.WebhookDuration = NewHistogramVec(namespace+"_webhook_delivery_duration_seconds", "Webhook delivery latency.", DefBuckets)
 	m.WebhookAttempts = NewHistogramVec(namespace+"_webhook_attempts", "Webhook delivery attempts.", []float64{1, 2, 3, 5})
@@ -416,6 +418,13 @@ func (m *Metrics) RecordWebhook(d time.Duration, attempts int, err error) {
 	}
 }
 
+// RecordUploadSession 记录上传会话生命周期事件。
+func (m *Metrics) RecordUploadSession(result string) {
+	if m != nil && m.UploadSessions != nil && result != "" {
+		m.UploadSessions.WithLabelValues(result).Inc()
+	}
+}
+
 // RecordUploadChunk 记录一次分片上传结果。
 func (m *Metrics) RecordUploadChunk(err error) {
 	if m == nil || m.UploadChunks == nil {
@@ -645,6 +654,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.UploadChunks.write(buf)
 	m.UploadBytes.write(buf)
 	m.UploadCompleted.write(buf)
+	m.UploadSessions.write(buf)
 	m.WebhookDeliveries.write(buf)
 	m.WebhookDuration.write(buf)
 	m.WebhookAttempts.write(buf)

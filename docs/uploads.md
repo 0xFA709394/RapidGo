@@ -109,6 +109,9 @@ app_upload_chunks_total{result="ok"} 120
 app_upload_chunks_total{result="error"} 1
 app_upload_bytes_total 5242880
 app_upload_completed_total 30
+app_upload_sessions_total{result="created"} 31
+app_upload_sessions_total{result="completed"} 30
+app_upload_sessions_total{result="aborted"} 1
 ```
 
 - 分片成功/失败计数；

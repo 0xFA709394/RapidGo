@@ -277,6 +277,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (View, error) {
 		_ = os.RemoveAll(m.sessionDir(id))
 		return View{}, fmt.Errorf("uploads: save session: %w", err)
 	}
+	m.metrics.RecordUploadSession("created")
 	return session.View(), nil
 }
 
@@ -340,6 +341,7 @@ func (m *Manager) Complete(ctx context.Context, id string) (object storage.Objec
 	defer func() {
 		if err == nil {
 			m.metrics.RecordUploadCompleted()
+			m.metrics.RecordUploadSession("completed")
 		}
 	}()
 	unlock := m.lock(id)
@@ -459,6 +461,7 @@ func (m *Manager) Abort(ctx context.Context, id string) error {
 		return err
 	}
 	m.cleanup(ctx, session)
+	m.metrics.RecordUploadSession("aborted")
 	return nil
 }
 

@@ -29,7 +29,9 @@ func TestUploadMetrics(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, `test_upload_chunks_total{result="ok"} 1`) ||
 		!strings.Contains(body, "test_upload_bytes_total 4") ||
-		!strings.Contains(body, "test_upload_completed_total 1") {
+		!strings.Contains(body, "test_upload_completed_total 1") ||
+		!strings.Contains(body, `test_upload_sessions_total{result="created"} 1`) ||
+		!strings.Contains(body, `test_upload_sessions_total{result="completed"} 1`) {
 		t.Fatalf("upload metrics missing:\n%s", body)
 	}
 }
