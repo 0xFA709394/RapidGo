@@ -954,6 +954,45 @@
           }
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Archive object growth",
+      "description": "Estimated archived objects/day by kind; multiply by object-storage unit price for cost.",
+      "gridPos": {
+        "x": 0,
+        "y": 94,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind) (rate(${namespace}_archived_objects_total[$__rate_interval])) * 86400",
+          "legendFormat": "{{kind}} objects/day",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (kind) (rate(${namespace}_archived_records_total[$__rate_interval])) * 86400",
+          "legendFormat": "{{kind}} records/day",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }

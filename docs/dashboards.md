@@ -16,6 +16,7 @@
 - 上传分片与会话生命周期
 - Build Info
 - Outbox 尝试次数分布
+- 归档对象增长（objects/day、records/day）
 - Go goroutine/heap
 
 ## 导入
@@ -30,5 +31,6 @@
 - 面板中的 p95/p99 使用 `histogram_quantile`，需要 Prometheus 抓取 `/metrics`；
 - 低流量服务优先看绝对值和 `increase`，避免分位数抖动；
 - 告警规则见 [alerting.md](alerting.md)；
-- 归档对象成本可基于 `archived_objects_total` 和对象存储单价估算；
+- 归档对象成本可基于 `archived_objects_total` 和对象存储单价估算：
+  `objects/day × 单价 × 保留天数`，同时计入请求/流量费用；
 - 面板是起点，按业务 SLO 增删。
