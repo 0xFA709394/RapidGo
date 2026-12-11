@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **OAuth2 登录**：`oauth2` 包实现授权码 + PKCE 流程，随机一次性 state、可插拔
+  memory/Redis 存储、token 交换与刷新、userinfo 标准化、GitHub/Google 预设及
+  自定义 mapper；扩展参数无法覆盖 state/redirect_uri/PKCE 等安全字段。
 - **短信发送**：`sms` 包统一 `Sender`/`Message` 抽象，支持 E.164 手机号规范化与脱敏；
   内置阿里云短信直连（RPC 签名、业务错误区分、可选退避重试）、通用 Webhook 网关
   （HMAC-SHA256、请求 ID、5xx/429 重试）与内存发送器（开发/测试）。
