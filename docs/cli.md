@@ -1,0 +1,45 @@
+# 内置 CLI
+
+`cmd/rapidgo` 使用框架内置命令树（`internal/cli.Command`），不再依赖 Cobra/pflag。
+
+## 命令
+
+```bash
+rapidgo new <项目名> [--module=...] [--framework=...]
+rapidgo gen crud <实体名> --fields "name:string,age:int" [--table=...] [--module=...] [--framework=...]
+rapidgo gen module <模块名>
+rapidgo gen migration <名称> [--version=...]
+rapidgo gen proto <file.proto>
+rapidgo run
+rapidgo version
+```
+
+## 内置命令框架
+
+- 命令/子命令树：`AddCommand`
+- 长选项：`--name value` / `--name=value`，可与位置参数混排
+- 必填选项：`MarkFlagRequired`
+- 位置参数数量校验：`ExactArgs(n)`
+- `RunE` / `Run`，`SetArgs` / `Execute`
+- `--help` / `-h` 帮助
+- `--` 停止解析，后续全部作为位置参数
+
+示例：
+
+```go
+cmd := &cli.Command{Use: "greet <name>", Args: cli.ExactArgs(1),
+    RunE: func(cmd *cli.Command, args []string) error {
+        fmt.Println("hello", args[0])
+        return nil
+    },
+}
+var count uint64
+cmd.Flags().Uint64Var(&count, "count", 1, "次数")
+```
+
+## 限制
+
+- 只实现长选项，不支持 `-n` 短选项、选项缩写、持久化/全局选项；
+- 不包含 Cobra 的自动补全、Man 页、shell completion、Viper 配置绑定；
+- 帮助输出为简洁文本；
+- 复杂 CLI 仍可在业务项目中使用 Cobra；框架脚手架只依赖标准库与内部命令框架。

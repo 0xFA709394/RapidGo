@@ -8,8 +8,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/rapidgo/rapidgo/internal/scaffold"
 )
 
@@ -19,16 +17,16 @@ const (
 )
 
 // NewNewCmd 创建 `rapidgo new` 命令：从嵌入模板生成完整工程。
-func NewNewCmd() *cobra.Command {
+func NewNewCmd() *Command {
 	var (
 		modulePath string
 		framework  string
 	)
-	cmd := &cobra.Command{
+	cmd := &Command{
 		Use:   "new <项目名>",
 		Short: "创建新项目（含 REST/gRPC/cron/WebSocket/IM/MQ 完整装配）",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  ExactArgs(1),
+		RunE: func(cmd *Command, args []string) error {
 			name := args[0]
 			if err := validateName(name); err != nil {
 				return err

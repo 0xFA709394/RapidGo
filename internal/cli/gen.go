@@ -9,14 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/rapidgo/rapidgo/internal/scaffold"
 )
 
 // NewGenCmd 创建 `rapidgo gen` 命令组。
-func NewGenCmd() *cobra.Command {
-	cmd := &cobra.Command{
+func NewGenCmd() *Command {
+	cmd := &Command{
 		Use:   "gen",
 		Short: "代码生成",
 	}
@@ -24,20 +22,20 @@ func NewGenCmd() *cobra.Command {
 	return cmd
 }
 
-func newGenCrudCmd() *cobra.Command {
+func newGenCrudCmd() *Command {
 	var (
 		fields    string
 		table     string
 		module    string
 		framework string
 	)
-	cmd := &cobra.Command{
+	cmd := &Command{
 		Use:   "crud <实体名>",
 		Short: "生成实体的 model + handler，并写入路由注册（在项目根目录执行）",
 		Example: `  rapidgo gen crud Order --fields "title:string,amount:float,remark:text"
   rapidgo gen crud User --fields "name:string,age:int" --table users`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: ExactArgs(1),
+		RunE: func(cmd *Command, args []string) error {
 			name := strings.TrimSpace(args[0])
 			if name == "" {
 				return fmt.Errorf("实体名不能为空")
@@ -117,12 +115,12 @@ func newGenCrudCmd() *cobra.Command {
 	return cmd
 }
 
-func newGenModuleCmd() *cobra.Command {
-	return &cobra.Command{
+func newGenModuleCmd() *Command {
+	return &Command{
 		Use:   "module <模块名>",
 		Short: "生成业务模块骨架目录（model/handler 空文件）",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  ExactArgs(1),
+		RunE: func(cmd *Command, args []string) error {
 			name := strings.ToLower(args[0])
 			dirs := []string{
 				filepath.Join("internal", "service"),
@@ -139,15 +137,15 @@ func newGenModuleCmd() *cobra.Command {
 	}
 }
 
-func newGenMigrationCmd() *cobra.Command {
+func newGenMigrationCmd() *Command {
 	var version uint64
-	cmd := &cobra.Command{
+	cmd := &Command{
 		Use:   "migration <名称>",
 		Short: "生成版本化数据库迁移及集中注册文件",
 		Example: `  rapidgo gen migration add_users
   rapidgo gen migration add_order_status --version 20261209103000`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: ExactArgs(1),
+		RunE: func(cmd *Command, args []string) error {
 			if version == 0 {
 				parsed, err := strconv.ParseUint(time.Now().UTC().Format("20060102150405000"), 10, 64)
 				if err != nil {
@@ -213,12 +211,12 @@ func newGenMigrationCmd() *cobra.Command {
 }
 
 // newGenProtoCmd 生成 gRPC 代码：工具链齐备时实际执行 protoc。
-func newGenProtoCmd() *cobra.Command {
-	cmd := &cobra.Command{
+func newGenProtoCmd() *Command {
+	cmd := &Command{
 		Use:   "proto <file.proto>",
 		Short: "生成 gRPC 代码到 internal/pb（需已安装 protoc 与插件）",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  ExactArgs(1),
+		RunE: func(cmd *Command, args []string) error {
 			if _, err := os.Stat(args[0]); err != nil {
 				return fmt.Errorf("proto 文件不存在: %s", args[0])
 			}

@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/spf13/cobra"
-
 	"github.com/rapidgo/rapidgo/internal/cli"
 )
 
 func main() {
-	root := &cobra.Command{
+	root := &cli.Command{
 		Use:   "rapidgo",
 		Short: "RapidGo 快速开发框架脚手架",
 		Long: `RapidGo 是一套支持多种服务类型（REST / gRPC / cron / WebSocket / IM / MQ）的

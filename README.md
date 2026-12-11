@@ -141,7 +141,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   Authorizer 必填，支持自定义前缀与执行超时。详见 [docs/admin.md](docs/admin.md)。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
   model + handler，自动注册路由并登记 AutoMigrate；`rapidgo gen migration` 生成
-  版本化迁移及 `cmd/migrate` up/status/down 命令；`rapidgo gen proto` 执行 protoc 生成 gRPC 代码。
+  版本化迁移及 `cmd/migrate` up/status/down 命令；`rapidgo gen proto` 执行 protoc 生成 gRPC 代码；
+  命令树与长参数解析内置，不依赖 Cobra/pflag。详见 [docs/cli.md](docs/cli.md)。
 - **配置系统**：YAML + `RAPIDGO_<段>_<字段>` 环境变量覆盖，敏感信息不进仓库；
   `config.Dynamic` 支持文件热更新，`config.Remote` 支持 HTTP(S) 远程配置轮询
   （ETag/Last-Modified、严格校验、原子替换、订阅回调与 slog 级别动态切换）。
@@ -259,7 +260,8 @@ mq/                   消息总线（memory / kafka / Redis Streams）+ Consumer
 outbox/               事务型发件箱（可靠事件、重试、多实例租约）
 inbox/                事务型收件箱（数据库唯一消费去重）
 im/                   IM 服务层（协议/历史消息/在线状态/跨节点广播）
-cmd/rapidgo/          CLI
+cmd/rapidgo/          CLI（内置命令树）
+internal/cli/          内置 CLI 命令/参数解析
 internal/scaffold/    go:embed 工程与代码模板
 ```
 

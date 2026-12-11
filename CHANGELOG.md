@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **CLI 内化**：`internal/cli` 使用内置命令树/长参数解析替换 Cobra/pflag，
+  支持子命令、必填参数、位置参数校验与 `--help`，移除 Cobra/pflag 依赖。
 - **限流器内化**：新增内置 `ratelimit` 令牌桶，HTTP/gRPC/IM 限流切换至内部实现，
   移除 `golang.org/x/time` 依赖。
 - **WebSocket 内化**：新增内置 RFC 6455 `websocket` 包（升级、帧、分片、掩码、
