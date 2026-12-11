@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **指标基准测试**：记录与抓取性能基线。
 - **doctor 提示生产默认 issuer/auto_migrate**。
 - **自定义指标重复注册保护**：同名自定义指标 panic。
 - **doctor 提示指标 namespace 规范化**。

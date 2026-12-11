@@ -17,6 +17,17 @@ m.RegisterHistogramVec("payment_latency", "Payment latency.", []float64{0.1, 1},
 - 重复注册同名自定义指标会 panic，尽早暴露配置错误
 - 与内置指标一起输出
 
+## 性能基准
+
+`go test ./metrics -bench . -benchmem`（Apple M4 参考）：
+
+```text
+BenchmarkRecordHTTP-10     223.7 ns/op   176 B/op   7 allocs/op
+BenchmarkExposition-10     37130 ns/op 55557 B/op 445 allocs/op
+```
+
+指标写入为常量级；抓取成本随序列数增长，避免高基数标签。
+
 ## 指标命名空间
 
 `metrics.New("my-app")` 会规范化为 `my_app`，数字开头会加 `app_` 前缀，确保符合
