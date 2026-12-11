@@ -65,6 +65,14 @@ func TestFileServerDisablesDirectoryListing(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
 		t.Fatalf("file status = %d body=%q", rec.Code, rec.Body.String())
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/.env", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("dotfile status = %d", rec.Code)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("index"), 0o600); err != nil {
 		t.Fatal(err)
 	}

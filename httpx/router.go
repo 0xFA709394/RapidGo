@@ -109,6 +109,11 @@ func (r *Router) HandleFileServer(path, dir string) {
 type noListingFS struct{ fs http.FileSystem }
 
 func (n noListingFS) Open(name string) (http.File, error) {
+	for _, segment := range strings.Split(name, "/") {
+		if strings.HasPrefix(segment, ".") {
+			return nil, os.ErrNotExist
+		}
+	}
 	file, err := n.fs.Open(name)
 	if err != nil {
 		return nil, err
