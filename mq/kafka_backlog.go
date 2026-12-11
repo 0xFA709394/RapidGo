@@ -62,6 +62,7 @@ func (b *KafkaBus) Backlog(ctx context.Context, topic, group string) (int64, err
 		for _, partition := range partitions {
 			total += kafkaLag(last[partition], first[partition], first[partition])
 		}
+		b.metrics.RecordMQKafkaBacklog(topic, "", total)
 		return total, nil
 	}
 	committed, err := client.OffsetFetch(ctx, &kafka.OffsetFetchRequest{
@@ -84,6 +85,7 @@ func (b *KafkaBus) Backlog(ctx context.Context, topic, group string) (int64, err
 	for _, partition := range partitions {
 		lag += kafkaLag(last[partition], positions[partition], first[partition])
 	}
+	b.metrics.RecordMQKafkaBacklog(topic, group, lag)
 	return lag, nil
 }
 

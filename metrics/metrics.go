@@ -42,6 +42,7 @@ type Metrics struct {
 	ArchiveLastSuccess *GaugeVec
 	HTTPClientConns    *CounterVec
 	HTTPClientPhases   *HistogramVec
+	MQKafkaBacklog     *GaugeVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -82,6 +83,8 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP connections by client and reuse state.", "client", "state")
 	m.HTTPClientPhases = NewHistogramVec(namespace+"_http_client_phase_duration_seconds",
 		"Downstream HTTP connection phase latency (dns/connect/tls).", DefBuckets, "client", "phase")
+	m.MQKafkaBacklog = NewGaugeVec(namespace+"_mq_kafka_backlog",
+		"Kafka consumer group lag or topic message count by topic/group.", "topic", "group")
 	return m
 }
 
@@ -108,6 +111,14 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordMQKafkaBacklog 记录 Kafka 积压查询结果。
+func (m *Metrics) RecordMQKafkaBacklog(topic, group string, value int64) {
+	if m == nil || m.MQKafkaBacklog == nil {
+		return
+	}
+	m.MQKafkaBacklog.WithLabelValues(topic, group).Set(float64(value))
+}
 
 // RecordHTTPClientPhase 记录下游 DNS/连接/TLS 握手耗时。
 func (m *Metrics) RecordHTTPClientPhase(client, phase string, d time.Duration) {
@@ -218,6 +229,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.ArchiveLastSuccess.write(buf)
 	m.HTTPClientConns.write(buf)
 	m.HTTPClientPhases.write(buf)
+	m.MQKafkaBacklog.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

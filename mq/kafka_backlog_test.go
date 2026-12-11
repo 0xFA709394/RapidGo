@@ -1,6 +1,13 @@
 package mq
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/rapidgo/rapidgo/metrics"
+)
 
 func TestKafkaLag(t *testing.T) {
 	if got := kafkaLag(10, 3, 0); got != 7 {
@@ -31,5 +38,16 @@ func TestKafkaBacklogValidation(t *testing.T) {
 	}
 	if _, err := bus.Backlog(t.Context(), "", "group"); err == nil {
 		t.Fatal("empty topic should fail")
+	}
+}
+
+func TestKafkaBacklogMetric(t *testing.T) {
+	m := metrics.New("test")
+	m.RecordMQKafkaBacklog("orders", "workers", 42)
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_mq_kafka_backlog{group="workers",topic="orders"} 42`) {
+		t.Fatalf("backlog metric missing:\n%s", body)
 	}
 }

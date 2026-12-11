@@ -327,3 +327,14 @@ total, err := kafkaBus.Backlog(ctx, "orders", "")           // topic 消息总�
 - 查询通过 metadata / list offsets / offset fetch 完成，适合低频巡检，不建议高频调用。
 
 Kafka 积压依赖 broker 返回的 metadata 与 offset；Kafka 不可用时返回错误。
+
+```go
+kafkaBus.WithMetrics(metrics.New(cfg.App.Name))
+```
+
+每次成功查询输出：
+
+```text
+app_mq_kafka_backlog{group="order-worker",topic="orders"} 120
+app_mq_kafka_backlog{group="",topic="orders"} 5000
+```

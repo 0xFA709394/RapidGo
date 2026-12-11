@@ -261,6 +261,7 @@ type KafkaBus struct {
 	log       *slog.Logger
 	transport *kafka.Transport
 	dialer    *kafka.Dialer
+	metrics   *metrics.Metrics
 
 	mu      sync.Mutex
 	writers map[string]*kafka.Writer
