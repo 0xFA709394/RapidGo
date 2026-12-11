@@ -115,6 +115,12 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.JWT.Issuer == "" {
 		add("warn", "jwt.issuer 为空，建议设置以便审计")
 	}
+	if cfg.JWT.TTL > 24*time.Hour {
+		add("warn", "jwt.ttl 超过 24h，建议缩短 Access Token 有效期")
+	}
+	if cfg.JWT.TTL > 0 && cfg.JWT.TTL < 5*time.Minute {
+		add("warn", "jwt.ttl 少于 5m，可能导致频繁重新登录")
+	}
 	if prod && cfg.HTTP.Enabled && cfg.HTTP.TLS.CertFile == "" {
 		add("warn", "生产 HTTP 未启用 TLS；若由网关终止 TLS 可忽略")
 	}

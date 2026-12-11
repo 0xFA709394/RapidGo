@@ -197,3 +197,18 @@ func TestDoctorWarnsPlaintextCredentials(t *testing.T) {
 		t.Fatalf("expected plaintext credential warnings: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsJWTTTL(t *testing.T) {
+	cfg := config.Default()
+	cfg.JWT.TTL = 48 * time.Hour
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "jwt.ttl 超过 24h") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected jwt ttl warning: %+v", findings)
+	}
+}
