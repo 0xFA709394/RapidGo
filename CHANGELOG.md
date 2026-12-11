@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **数据库读写分离**：`orm.ReadWrite` GORM 插件将 Query/Row 轮询路由到副本，
+  写入与事务固定主库；支持 `WithPrimary` 强一致读取、`Ping` 健康检查与副本轮询。
 - **动态配置热更新**：`config.Dynamic` 支持 YAML/环境变量热重载、生产严格校验、
   原子快照替换、订阅回调与 panic 隔离、`slog.LevelVar` 日志级别动态切换及手动 Reload。
 - **推送通知（FCM + APNs）**：`push` 提供 `Sender` 抽象、内存发送器、FCM HTTP v1

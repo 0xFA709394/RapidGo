@@ -62,6 +62,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/captcha.md](docs/captcha.md)。
 - **HTTP/gRPC 幂等**：`Idempotency-Key` 防重复提交，支持并发请求合并、响应重放、
   请求指纹冲突检测、protobuf 响应及内存/Redis 存储。详见 [docs/idempotency.md](docs/idempotency.md)。
+- **读写分离**：`orm.ReadWrite` GORM 插件将查询/Row 轮询路由到副本，写入与事务走主库，
+  支持 `WithPrimary` 强一致读取与 `Ping` 健康检查。详见 [docs/read-write.md](docs/read-write.md)。
 - **多驱动 ORM**：GORM 封装，sqlite/mysql/postgres 一键切换，启动自动建表，
   慢查询日志、事务助手（`DB/Repo.Tx`）、请求上下文传播（`db.WithCtx`）；支持版本化迁移、
   状态查询和回退，详见 [docs/migrations.md](docs/migrations.md)；泛型 Repo 支持偏移与
@@ -183,7 +185,7 @@ openapi/              OpenAPI 3.0 文档生成 + Swagger UI
   middleware/         recovery / requestid / accesslog / cors / timeout / ratelimit / jwt
 circuitbreaker/       三态下游熔断器（半开探测、代际凭证）
 bulkhead/             并发隔离与有界等待队列
-orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate）
+orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate、读写分离）
 cache/                Redis 组件（KV/JSON、Cache-Aside、分布式锁）
 idempotency/          HTTP 幂等存储（memory / Redis）
 storage/              对象存储接口与安全本地驱动

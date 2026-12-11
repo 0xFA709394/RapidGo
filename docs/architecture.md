@@ -39,7 +39,7 @@
 │  bulkhead          舱壁隔离：并发上限 / 有界等待 / 取消 / Server·Client 接入       │
 │  httpx/middleware  recovery·requestid·accesslog·cors·timeout·ratelimit·jwt·     │
 │                    securityheaders·metrics·audit·gzip·etag                     │
-│  orm               GORM：多驱动 / 慢查询日志 / Tx / Repo / 版本化迁移             │
+│  orm               GORM：多驱动 / 慢查询 / Tx / Repo / 迁移 / 读写分离             │
 │  cache             Redis / 分布式锁 / Cache-Aside / 泛型回源合并                  │
 │  idempotency       HTTP 幂等：原子领取 / 并发合并 / 响应重放 / memory·Redis       │
 │  storage           对象存储接口 / 本地原子写入 / 安全 key / 流式读取               │
