@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rapidgo/rapidgo/internal/retryafter"
 	"github.com/rapidgo/rapidgo/uuid"
 )
 
@@ -153,7 +154,7 @@ func (s *AliyunSender) Send(ctx context.Context, msg Message) (Result, error) {
 		resp, err := s.client.Do(req)
 		if err != nil {
 			lastErr = err
-			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt) {
+			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt, 0) {
 				return Result{}, ctx.Err()
 			}
 			continue
@@ -162,7 +163,7 @@ func (s *AliyunSender) Send(ctx context.Context, msg Message) (Result, error) {
 		_ = resp.Body.Close()
 		if readErr != nil {
 			lastErr = fmt.Errorf("sms: read aliyun response: %w", readErr)
-			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt) {
+			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt, 0) {
 				return Result{}, ctx.Err()
 			}
 			continue
@@ -181,7 +182,8 @@ func (s *AliyunSender) Send(ctx context.Context, msg Message) (Result, error) {
 				Message:  firstNonEmpty(payload.Message, strings.TrimSpace(string(body))),
 				Status:   resp.StatusCode,
 			}
-			if retryableStatus(resp.StatusCode) && attempt < s.maxRetries && sleepRetry(ctx, s.retryBackoff, attempt) {
+			if retryableStatus(resp.StatusCode) && attempt < s.maxRetries &&
+				sleepRetry(ctx, s.retryBackoff, attempt, retryafter.Parse(resp.Header.Get("Retry-After"), time.Now())) {
 				continue
 			}
 			return Result{}, lastErr

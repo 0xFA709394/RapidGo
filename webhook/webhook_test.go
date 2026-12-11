@@ -203,3 +203,22 @@ func TestSenderAllowedHosts(t *testing.T) {
 		t.Fatal("custom client with allowlist should be rejected")
 	}
 }
+
+func TestSenderHonorsRetryAfter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	sender, err := webhook.NewSender(webhook.SenderConfig{
+		URL: srv.URL, MaxRetries: 1, RetryBackoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := sender.SendJSON(ctx, map[string]string{"x": "1"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context deadline while honoring Retry-After", err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
+	"github.com/rapidgo/rapidgo/internal/retryafter"
 )
 
 // Message 是通知内容。Markdown 非空时优先使用 Markdown（各渠道支持程度不同）。
@@ -111,7 +112,7 @@ func postJSON(ctx context.Context, provider, target string, opts httpOptions, he
 		if err != nil {
 			lastErr = fmt.Errorf("notify: %s request: %w", provider, err)
 			if attempt < opts.retries {
-				if !wait(ctx, opts.backoff, attempt) {
+				if !wait(ctx, opts.backoff, attempt, 0) {
 					return ctx.Err()
 				}
 				continue
@@ -128,7 +129,7 @@ func postJSON(ctx context.Context, provider, target string, opts httpOptions, he
 		}
 		lastErr = &HTTPError{Provider: provider, Status: resp.StatusCode, Body: strings.TrimSpace(string(data))}
 		if (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) && attempt < opts.retries {
-			if !wait(ctx, opts.backoff, attempt) {
+			if !wait(ctx, opts.backoff, attempt, retryafter.Parse(resp.Header.Get("Retry-After"), time.Now())) {
 				return ctx.Err()
 			}
 			continue
@@ -138,14 +139,20 @@ func postJSON(ctx context.Context, provider, target string, opts httpOptions, he
 	return lastErr
 }
 
-func wait(ctx context.Context, base time.Duration, attempt int) bool {
-	delay := base
-	for i := 0; i < attempt; i++ {
-		delay *= 2
-		if delay > 5*time.Second {
-			delay = 5 * time.Second
-			break
+func wait(ctx context.Context, base time.Duration, attempt int, override time.Duration) bool {
+	delay := override
+	if delay <= 0 {
+		delay = base
+		for i := 0; i < attempt; i++ {
+			delay *= 2
+			if delay >= 5*time.Second {
+				delay = 5 * time.Second
+				break
+			}
 		}
+	}
+	if delay > 5*time.Second {
+		delay = 5 * time.Second
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()

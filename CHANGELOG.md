@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Retry-After 支持**：Webhook、通知渠道与短信网关在 429/5xx 时优先遵循
+  `Retry-After`（秒/HTTP-date，上限 5s），避免持续冲击下游。
 - **HTTP 客户端传输层加固**：默认连接池、90s 空闲回收、10s TLS 握手、
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与

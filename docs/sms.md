@@ -81,7 +81,7 @@ sender, err := sms.NewWebhookSender(sms.WebhookConfig{
 `X-SMS-Signature`，时间戳放在 `X-SMS-Timestamp`（Unix 秒），可用来自证请求来源
 并做重放窗口校验。返回 2xx 视为成功，消息 ID 从 `X-Message-ID` 或响应 JSON
 `{"message_id":"..."}` 读取；5xx/429 与网络错误按指数退避重试，网关可依据
-`request_id` 做幂等去重。
+`request_id` 做幂等去重。429/5xx 带 `Retry-After` 时优先遵循（上限 5s）。
 
 ### 网关 URL SSRF 防护
 

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
+	"github.com/rapidgo/rapidgo/internal/retryafter"
 	"github.com/rapidgo/rapidgo/uuid"
 )
 
@@ -225,7 +226,7 @@ func (s *Sender) SendBytes(ctx context.Context, body []byte) (Delivery, error) {
 		resp, err := s.client.Do(req)
 		if err != nil {
 			lastErr = &DeliveryError{DeliveryID: id, Attempts: attempt, Err: err}
-			if attempt <= s.maxRetries && s.waitRetry(ctx, attempt-1) {
+			if attempt <= s.maxRetries && s.waitRetry(ctx, attempt-1, 0) {
 				continue
 			}
 			return Delivery{}, lastErr
@@ -234,7 +235,7 @@ func (s *Sender) SendBytes(ctx context.Context, body []byte) (Delivery, error) {
 		_ = resp.Body.Close()
 		if readErr != nil {
 			lastErr = &DeliveryError{DeliveryID: id, Status: resp.StatusCode, Attempts: attempt, Err: readErr}
-			if attempt <= s.maxRetries && s.waitRetry(ctx, attempt-1) {
+			if attempt <= s.maxRetries && s.waitRetry(ctx, attempt-1, 0) {
 				continue
 			}
 			return Delivery{}, lastErr
@@ -253,7 +254,11 @@ func (s *Sender) SendBytes(ctx context.Context, body []byte) (Delivery, error) {
 		if !retryableStatus(resp.StatusCode) || attempt > s.maxRetries {
 			return Delivery{}, lastErr
 		}
-		if !s.waitRetry(ctx, attempt-1) {
+		retryDelay := retryafter.Parse(resp.Header.Get("Retry-After"), time.Now())
+		if !s.waitRetry(ctx, attempt-1, retryDelay) {
+			if err := ctx.Err(); err != nil {
+				return Delivery{}, err
+			}
 			return Delivery{}, lastErr
 		}
 	}
@@ -264,14 +269,20 @@ func retryableStatus(status int) bool {
 	return status == http.StatusTooManyRequests || status >= 500
 }
 
-func (s *Sender) waitRetry(ctx context.Context, attempt int) bool {
-	delay := s.retryBackoff
-	for i := 0; i < attempt; i++ {
-		delay *= 2
-		if delay > 5*time.Second {
-			delay = 5 * time.Second
-			break
+func (s *Sender) waitRetry(ctx context.Context, attempt int, override time.Duration) bool {
+	delay := override
+	if delay <= 0 {
+		delay = s.retryBackoff
+		for i := 0; i < attempt; i++ {
+			delay *= 2
+			if delay >= 5*time.Second {
+				delay = 5 * time.Second
+				break
+			}
 		}
+	}
+	if delay > 5*time.Second {
+		delay = 5 * time.Second
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()

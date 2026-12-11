@@ -16,6 +16,7 @@ import (
 	"time"
 
 	httpclient "github.com/rapidgo/rapidgo/httpx/client"
+	"github.com/rapidgo/rapidgo/internal/retryafter"
 )
 
 // WebhookConfig 配置通用短信网关。网关接收 JSON：
@@ -154,7 +155,7 @@ func (s *WebhookSender) Send(ctx context.Context, msg Message) (Result, error) {
 		resp, err := s.client.Do(req)
 		if err != nil {
 			lastErr = err
-			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt) {
+			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt, 0) {
 				return Result{}, ctx.Err()
 			}
 			continue
@@ -163,7 +164,7 @@ func (s *WebhookSender) Send(ctx context.Context, msg Message) (Result, error) {
 		_ = resp.Body.Close()
 		if readErr != nil {
 			lastErr = fmt.Errorf("sms: read webhook response: %w", readErr)
-			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt) {
+			if attempt < s.maxRetries && !sleepRetry(ctx, s.retryBackoff, attempt, 0) {
 				return Result{}, ctx.Err()
 			}
 			continue
@@ -184,7 +185,7 @@ func (s *WebhookSender) Send(ctx context.Context, msg Message) (Result, error) {
 		if !retryableStatus(resp.StatusCode) || attempt == s.maxRetries {
 			return Result{}, lastErr
 		}
-		if !sleepRetry(ctx, s.retryBackoff, attempt) {
+		if !sleepRetry(ctx, s.retryBackoff, attempt, retryafter.Parse(resp.Header.Get("Retry-After"), time.Now())) {
 			return Result{}, ctx.Err()
 		}
 	}
@@ -219,14 +220,20 @@ func signWebhook(secret, timestamp string, body []byte) string {
 func retryableStatus(code int) bool { return code == http.StatusTooManyRequests || code >= 500 }
 
 // sleepRetry 等待指数退避；ctx 取消时返回 false。
-func sleepRetry(ctx context.Context, base time.Duration, attempt int) bool {
-	d := base
-	for i := 0; i < attempt; i++ {
-		d *= 2
-		if d > 5*time.Second {
-			d = 5 * time.Second
-			break
+func sleepRetry(ctx context.Context, base time.Duration, attempt int, override time.Duration) bool {
+	d := override
+	if d <= 0 {
+		d = base
+		for i := 0; i < attempt; i++ {
+			d *= 2
+			if d >= 5*time.Second {
+				d = 5 * time.Second
+				break
+			}
 		}
+	}
+	if d > 5*time.Second {
+		d = 5 * time.Second
 	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()

@@ -120,7 +120,8 @@ sender, err := webhook.NewSender(webhook.SenderConfig{
 | `X-Webhook-Timestamp` | Unix 秒，参与签名 |
 | `X-Webhook-Signature` | `HMAC-SHA256(secret, timestamp + "." + body)` |
 
-- 5xx、429 与网络错误按 `MaxRetries` 指数退避重试；4xx 视为明确拒绝，不重试。
+- 5xx、429 与网络错误按 `MaxRetries` 指数退避重试；4xx 视为明确拒绝，不重试；
+- 429/503 带 `Retry-After` 时优先遵循（上限 5s），避免继续冲击接收方；
 - 同一投递的 ID 与时间戳在重试间保持不变；接收方可按 ID 去重。
 - 成功返回 `Delivery{ID, Timestamp, Status, Attempts}`。
 - 失败返回 `*DeliveryError`：`Status=0` 表示网络错误；HTTP 拒绝可用
