@@ -18,7 +18,13 @@ paymentClient, err := client.New("https://payment.example.com/api", client.Optio
 ```
 
 默认超时 10s、最多执行 3 次、退避从 100ms 翻倍至 1s，响应体上限 8 MiB。
-`Transport` 可替换底层连接池、代理或 TLS 配置；外层 OTel Transport 会自动保留。
+
+默认 Transport 已做基础加固：
+
+- 最大空闲连接 100，单 host 20，空闲回收 90s；
+- TLS 握手超时 10s，强制最低 TLS 1.2，启用 HTTP/2；
+- 可通过 `TLSConfig`（仍强制 >=1.2）、`MaxIdleConnsPerHost`、`IdleConnTimeout` 调整；
+- `Transport` 可完全替换底层连接池/代理/TLS；外层 OTel Transport 会自动保留。
 Client 可并发复用，建议按下游服务创建一个长期实例，不要为每次请求新建。
 
 需要登录会话时配置标准 `http.CookieJar`，登录响应中的 Cookie 会按域名和路径规则保存并

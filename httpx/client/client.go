@@ -4,6 +4,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,11 @@ type Options struct {
 	BlockPrivateNetworks bool
 	// AllowedHosts 非空时只允许这些目标 host；支持 example.com 与 *.example.com。
 	AllowedHosts []string
+	// TLSConfig 为空时使用 TLS 1.2+；设置后仍强制最低 TLS 1.2。
+	TLSConfig *tls.Config
+	// MaxIdleConnsPerHost 默认 20；IdleConnTimeout 默认 90s。
+	MaxIdleConnsPerHost int
+	IdleConnTimeout     time.Duration
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -134,13 +140,14 @@ func New(baseURL string, opts Options) (*Client, error) {
 	}
 	transport := opts.Transport
 	if transport == nil {
+		base := buildHTTPTransport(opts)
 		if opts.BlockPrivateNetworks || len(opts.AllowedHosts) > 0 {
-			transport = SafeTransportWithPolicy(opts.Timeout, OutboundPolicy{
+			base.Proxy = nil
+			base.DialContext = ssrfDialContext(&net.Dialer{Timeout: opts.Timeout}, OutboundPolicy{
 				BlockPrivateNetworks: opts.BlockPrivateNetworks, AllowedHosts: opts.AllowedHosts,
 			})
-		} else {
-			transport = http.DefaultTransport
 		}
+		transport = base
 	}
 	return &Client{
 		baseURL: strings.TrimSuffix(baseURL, "/"),
@@ -195,13 +202,40 @@ func SafeTransportWithPolicy(timeout time.Duration, policy OutboundPolicy) *http
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	transport := buildHTTPTransport(Options{Timeout: timeout})
+	transport.Proxy = nil
+	transport.DialContext = ssrfDialContext(&net.Dialer{Timeout: timeout}, policy)
+	return transport
+}
+
+// buildHTTPTransport 构造带连接池/TLS 默认加固的 Transport。
+func buildHTTPTransport(opts Options) *http.Transport {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		base = &http.Transport{}
 	}
 	transport := base.Clone()
-	transport.Proxy = nil
-	transport.DialContext = ssrfDialContext(&net.Dialer{Timeout: timeout}, policy)
+	transport.MaxIdleConns = 100
+	transport.MaxIdleConnsPerHost = opts.MaxIdleConnsPerHost
+	if transport.MaxIdleConnsPerHost <= 0 {
+		transport.MaxIdleConnsPerHost = 20
+	}
+	transport.IdleConnTimeout = opts.IdleConnTimeout
+	if transport.IdleConnTimeout <= 0 {
+		transport.IdleConnTimeout = 90 * time.Second
+	}
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.ForceAttemptHTTP2 = true
+	tlsConfig := opts.TLSConfig
+	if tlsConfig == nil {
+		tlsConfig = &tls.Config{}
+	} else {
+		tlsConfig = tlsConfig.Clone()
+	}
+	if tlsConfig.MinVersion < tls.VersionTLS12 {
+		tlsConfig.MinVersion = tls.VersionTLS12
+	}
+	transport.TLSClientConfig = tlsConfig
 	return transport
 }
 

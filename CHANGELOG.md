@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 客户端传输层加固**：默认连接池、90s 空闲回收、10s TLS 握手、
+  最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
 - **审计保留清理**：`audit.GormStore.PurgeBefore` 按时间分批删除过期记录，
