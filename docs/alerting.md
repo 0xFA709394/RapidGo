@@ -21,6 +21,7 @@
 - 登录锁定激增 / 登录守卫存储错误
 - Refresh Token 重放（复用）
 - 消息进入死信 topic
+- 数据库超时/取消、错误率、慢查询
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -47,6 +48,8 @@
 | `*_cron_next_run_timestamp_seconds{job}` | 下次执行时间 |
 | `*_auth_events_total{event}` | 登录/刷新事件 |
 | `*_mq_dead_letters_total{topic}` | MQ 死信 |
+| `*_db_errors_total{kind}` | 数据库错误 |
+| `*_db_slow_queries_total` | 慢查询 |
 
 ## Alertmanager 路由建议
 
