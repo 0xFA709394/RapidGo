@@ -3,6 +3,7 @@ package httpx
 import (
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 
@@ -100,9 +101,32 @@ func (r *Router) HandleFileServer(path, dir string) {
 	if path == "" || dir == "" {
 		return
 	}
-	fs := http.FileServer(http.Dir(dir))
+	fs := http.FileServer(noListingFS{fs: http.Dir(dir)})
 	r.mux.Handle(http.MethodGet+" "+path, http.StripPrefix(strings.TrimSuffix(path, "/"), fs))
 	r.addRoute(http.MethodGet, path)
+}
+
+type noListingFS struct{ fs http.FileSystem }
+
+func (n noListingFS) Open(name string) (http.File, error) {
+	file, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if info.IsDir() {
+		index, err := n.fs.Open(strings.TrimSuffix(name, "/") + "/index.html")
+		if err != nil {
+			_ = file.Close()
+			return nil, os.ErrNotExist
+		}
+		_ = index.Close()
+	}
+	return file, nil
 }
 
 func (r *Router) handle(method, path string, h HandlerFunc, g *Group, extra []Middleware) {

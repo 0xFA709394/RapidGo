@@ -2,6 +2,9 @@ package httpx
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -41,5 +44,33 @@ func TestRouterRoutes(t *testing.T) {
 	empty := NewRouter().Routes()
 	if empty == nil || len(empty) != 0 {
 		t.Fatalf("empty routes = %#v", empty)
+	}
+}
+
+func TestFileServerDisablesDirectoryListing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRouter()
+	r.HandleFileServer("/static/", dir)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("directory listing status = %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/file.txt", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
+		t.Fatalf("file status = %d body=%q", rec.Code, rec.Body.String())
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("index"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "index" {
+		t.Fatalf("index status = %d body=%q", rec.Code, rec.Body.String())
 	}
 }

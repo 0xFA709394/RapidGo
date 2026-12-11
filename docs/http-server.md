@@ -46,6 +46,11 @@ http:
 
 默认 1 MiB。Go 服务端会在该值上附加约 4 KiB 的 bufio 余量；超过时返回 431。
 
+## 静态文件
+
+`Router.HandleFileServer("/static/", dir)` 使用安全包装：目录请求只允许 `index.html`，
+不会输出目录列表，避免误暴露备份/隐藏文件。
+
 ## TLS
 
 ```yaml
