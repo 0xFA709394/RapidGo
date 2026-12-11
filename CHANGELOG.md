@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **validator 内化**：新增内置 `validator`（required/min/max、gte/lte、oneof、email/url、
+  dive、自定义规则），`httpx` 绑定校验切换至内部实现，移除 go-playground/validator 依赖。
 - **JWT 内化**：新增内置 `jwt` 包（HS256/384/512、RegisteredClaims、kid、iss/aud/leeway），
   `auth`、HTTP 中间件与 IM 鉴权切换至内部实现，移除 `golang-jwt/jwt/v5` 依赖。
 - **cron 内化**：`cronx` 用内置 5 字段 cron 解析/调度替换 `robfig/cron/v3`，支持

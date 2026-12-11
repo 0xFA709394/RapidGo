@@ -12,7 +12,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **标准库 HTTP 内核**：基于 Go 1.22+ `net/http` 增强路由（`GET /users/{id}`），
   路由分组 + 中间件链 + 统一响应 `{"code","msg","data"}` + 请求校验；支持
   [SSE 实时事件流](docs/sse.md)（写超时续期）、通用 Stream、Created/Accepted/NoContent 与安全重定向、流式 [CSV 报表导出](docs/csv.md)、Range 附件下载，以及
-  JSON/表单[统一绑定](docs/binding.md)，可选严格字段与路由级 Body 上限。
+  JSON/表单[统一绑定](docs/binding.md)，可选严格字段与路由级 Body 上限；
+  内置[结构体标签校验](docs/validation.md)。
 - **OpenAPI 文档**：从已注册路由与 Go 类型生成 OpenAPI 3.0 规范，自动补齐路径参数、
   operationId、tag 与组件 Schema，内置 Swagger UI（`/docs`）；支持 `validate` 标签映射、
   递归/嵌套类型、Bearer/API Key 安全方案和离线 UI 资源。详见 [docs/openapi.md](docs/openapi.md)。
@@ -212,6 +213,7 @@ logx/                 slog 封装（console/json、组件级、请求上下文�
 i18n/                 YAML 文案与请求级国际化
 errorsx/              业务错误码 -> HTTP 状态 / gRPC status 映射
 auth/                 统一 JWT 身份、Principal 与角色权限策略
+validator/            内置结构体标签校验（Bind/BindQuery）
 jwt/                  内置 JWT（HS256/384/512、Claims、kid、iss/aud/leeway）
 oauth2/               OAuth 2.0 授权码登录（PKCE / state / token 刷新）
 captcha/              图形验证码生成、存储与一次性校验

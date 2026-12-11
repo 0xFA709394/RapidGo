@@ -28,6 +28,7 @@
 │  errorsx           业务错误码 → HTTP status / gRPC code 映射                     │
 │  auth              JWT·JTI 撤销 / API Key / RBAC / bcrypt / 安全令牌              │
 │  jwt               内置 JWT：HS256/384/512 / Claims / kid / iss·aud·leeway             │
+│  validator         内置标签校验：required/min/max/dive/自定义规则                   │
 │  oauth2            OAuth 2.0 授权码 + PKCE / state / token 刷新 / userinfo          │
 │  captcha           图形验证码：PNG 渲染 / 一次性校验 / memory·Redis 存储           │
 │  featureflag       特性开关 / 百分比灰度 / 白黑名单 / 文件热加载                    │

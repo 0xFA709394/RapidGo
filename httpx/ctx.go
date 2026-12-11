@@ -19,7 +19,7 @@ import (
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/logx"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/rapidgo/rapidgo/validator"
 )
 
 // HandlerFunc 框架统一处理函数签名：返回 error 即按统一错误格式响应。

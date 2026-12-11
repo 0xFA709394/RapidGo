@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/rapidgo/rapidgo/jwt"
+	"github.com/rapidgo/rapidgo/validator"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
