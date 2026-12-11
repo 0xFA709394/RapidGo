@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **推送通知（FCM）**：`push` 提供 `Sender` 抽象、内存发送器与 FCM HTTP v1 实现，
+  支持 token/topic、通知/数据消息、高优先级/声音/角标、服务账号 RS256 JWT 换取
+  OAuth token、token 缓存、401 刷新与 5xx/429 重试。
 - **多租户数据隔离**：`tenancy` 提供租户 context、HTTP 中间件与 GORM 插件；
   注册表自动追加查询/更新/删除租户条件、创建写入租户、更新禁止迁移租户，
   缺租户上下文直接报错，系统上下文可显式跨租户。
