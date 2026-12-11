@@ -87,6 +87,8 @@ type Metrics struct {
 	SMSDuration          *HistogramVec
 	MailDeliveries       *CounterVec
 	MailDuration         *HistogramVec
+	CronRuns             *CounterVec
+	CronDuration         *HistogramVec
 	WebPushDeliveries    *CounterVec
 	WebPushDuration      *HistogramVec
 }
@@ -177,6 +179,8 @@ func New(namespace string) *Metrics {
 	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
 	m.MailDeliveries = NewCounterVec(namespace+"_mail_deliveries_total", "Mail deliveries by provider and result.", "provider", "result")
 	m.MailDuration = NewHistogramVec(namespace+"_mail_duration_seconds", "Mail delivery latency by provider.", DefBuckets, "provider")
+	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
+	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
 	m.WebPushDeliveries = NewCounterVec(namespace+"_webpush_deliveries_total", "Web Push deliveries by result.", "result")
 	m.WebPushDuration = NewHistogramVec(namespace+"_webpush_duration_seconds", "Web Push delivery latency.", DefBuckets)
 	return m
@@ -349,6 +353,28 @@ func (m *Metrics) RecordWebPush(d time.Duration, err error) {
 	if m.WebPushDuration != nil {
 		m.WebPushDuration.WithLabelValues().Observe(d.Seconds())
 	}
+}
+
+// RecordCronResult 记录一次 cron 任务结果与耗时。
+func (m *Metrics) RecordCronResult(job string, d time.Duration, result string) {
+	if m == nil {
+		return
+	}
+	if m.CronRuns != nil {
+		m.CronRuns.WithLabelValues(job, result).Inc()
+	}
+	if m.CronDuration != nil {
+		m.CronDuration.WithLabelValues(job).Observe(d.Seconds())
+	}
+}
+
+// RecordCron 记录一次 cron 任务执行结果与耗时。
+func (m *Metrics) RecordCron(job string, d time.Duration, err error) {
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	m.RecordCronResult(job, d, result)
 }
 
 // RecordMail 记录一次邮件投递结果与耗时。
@@ -688,6 +714,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.SMSDuration.write(buf)
 	m.MailDeliveries.write(buf)
 	m.MailDuration.write(buf)
+	m.CronRuns.write(buf)
+	m.CronDuration.write(buf)
 	m.WebPushDeliveries.write(buf)
 	m.WebPushDuration.write(buf)
 	var mem runtime.MemStats

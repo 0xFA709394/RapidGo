@@ -54,6 +54,21 @@ app.Register(srv)
 - 同一任务上一次未结束时调度器跳过本次执行；
 - 停机时等待正在执行的任务，受 `Stop` 的 Context 超时约束。
 
+## 指标
+
+```go
+server := cronx.NewServer(cfg.Cron, log).WithMetrics(metrics.New(cfg.App.Name))
+```
+
+```text
+app_cron_runs_total{job="cleanup",result="ok"} 24
+app_cron_runs_total{job="cleanup",result="error"} 1
+app_cron_runs_total{job="cleanup",result="skipped"} 0
+app_cron_duration_seconds_count{job="cleanup"} 25
+```
+
+`skipped` 表示分布式锁被其他节点持有；`error` 包含任务失败、锁错误和 panic。
+
 ## 时区
 
 `config.Cron.Timezone` 为空时使用系统本地时区，否则用 `time.LoadLocation` 加载

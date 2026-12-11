@@ -15,6 +15,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // JobFn 任务函数。ctx 在组件停机时取消（或任务超时），长任务应感知退出。
@@ -34,6 +35,7 @@ type Server struct {
 	c       *cronScheduler
 	ctx     context.Context
 	running atomic.Bool
+	metrics *metrics.Metrics
 }
 
 // NewServer 创建组件；任务通过 Add / AddJob 登记后统一在 Start 时调度。
@@ -66,6 +68,12 @@ func (s *Server) AddJob(j Job) error {
 	}
 	s.jobs = append(s.jobs, jobSpec{job: j, schedule: schedule})
 	return nil
+}
+
+// WithMetrics 绑定 cron 指标。
+func (s *Server) WithMetrics(m *metrics.Metrics) *Server {
+	s.metrics = m
+	return s
 }
 
 // Name 组件名。
@@ -131,6 +139,13 @@ func (s *Server) runJob(ctx context.Context, j Job) (err error) {
 			err = fmt.Errorf("cronx: job %s panic: %v", j.Name, recovered)
 			jlog.Error("job failed", "err", err, "cost_ms", time.Since(start).Milliseconds())
 		}
+		result := "ok"
+		if errors.Is(err, ErrJobLocked) {
+			result = "skipped"
+		} else if err != nil {
+			result = "error"
+		}
+		s.metrics.RecordCronResult(j.Name, time.Since(start), result)
 	}()
 
 	if j.Timeout > 0 {
