@@ -48,5 +48,6 @@ http:
 
 - 全局/按 IP 限流见 [rate-limit.md](rate-limit.md)；
 - 安全响应头/CSP/HSTS 见 [security-headers.md](security-headers.md)；
-- 请求体绑定上限见 `BindOptions.MaxBodyBytes` 与上传配置；
+- 请求体绑定上限见 `BindOptions.MaxBodyBytes` 与上传配置；原始 Body 路由可挂
+  `middleware.BodyLimit(maxBytes)`；超限统一返回 `CodePayloadTooLarge`（413）；
 - 停机摘流见 [observability.md](observability.md) 的 readiness 章节。

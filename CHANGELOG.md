@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### 新增
+- **请求体上限与 413 语义**：新增 `CodePayloadTooLarge`（HTTP 413 /
+  gRPC ResourceExhausted）、`middleware.BodyLimit`；Bind 的 JSON/form/multipart
+  超限统一返回 413，上传超限同步修正。
 - **HTTP 服务加固**：新增 `read_header_timeout`、`max_header_bytes` 与
   `tls.min_version` 配置；TLS 证书在监听前同步加载，证书错误快速失败。
 - **Redis 驱动开关**：`redis.driver` 支持 `redisx`（默认）与 `go-redis`；

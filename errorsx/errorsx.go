@@ -28,6 +28,7 @@ const (
 	CodeNotFound        = 40400 // 资源不存在
 	CodeConflict        = 40900 // 资源冲突
 	CodeGone            = 41000 // 资源已下线（如 API 版本 sunset）
+	CodePayloadTooLarge = 41300 // 请求体/上传超过上限
 	CodeTooManyRequests = 42900 // 限流
 	CodeInternal        = 50000 // 内部错误
 	CodeDB              = 50100 // 数据库错误
@@ -99,6 +100,8 @@ func (e *Error) HTTPStatus() int {
 			return 409
 		case CodeGone:
 			return 410
+		case CodePayloadTooLarge:
+			return 413
 		case CodeTooManyRequests:
 			return 429
 		default:
@@ -130,6 +133,8 @@ func (e *Error) GRPCCode() codes.Code {
 		return codes.AlreadyExists
 	case CodeGone:
 		return codes.NotFound
+	case CodePayloadTooLarge:
+		return codes.ResourceExhausted
 	case CodeTooManyRequests:
 		return codes.ResourceExhausted
 	case CodeUnavailable:

@@ -40,7 +40,7 @@ func (c *Ctx) SaveUploadWithOptions(name, dir string, opts UploadOptions) (resul
 	}
 	defer file.Close()
 	if header.Size > opts.MaxBytes {
-		return result, errorsx.New(errorsx.CodeValidation, "file too large")
+		return result, errorsx.New(errorsx.CodePayloadTooLarge, "file too large")
 	}
 	result.OriginalName = filepath.Base(header.Filename)
 	extension := sanitizeUploadExtension(filepath.Ext(result.OriginalName))
@@ -84,7 +84,7 @@ func (c *Ctx) SaveUploadWithOptions(name, dir string, opts UploadOptions) (resul
 		return result, errorsx.Wrap(err, errorsx.CodeInternal, "write file failed")
 	}
 	if written > opts.MaxBytes {
-		return result, errorsx.New(errorsx.CodeValidation, "file too large")
+		return result, errorsx.New(errorsx.CodePayloadTooLarge, "file too large")
 	}
 	result.Size = written
 	if err := output.Close(); err != nil {

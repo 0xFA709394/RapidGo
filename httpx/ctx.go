@@ -85,6 +85,11 @@ type BindOptions struct {
 
 // Bind 解析 JSON、URL-encoded 或 multipart 表单并执行 validate 校验。
 // JSON 为空 body 时仅校验；表单使用 form 标签，支持重复值和逗号分隔字符串切片。
+func isPayloadTooLarge(err error) bool {
+	var maxBytesErr *http.MaxBytesError
+	return errors.As(err, &maxBytesErr)
+}
+
 func (c *Ctx) Bind(v any) error {
 	return c.BindWithOptions(v, BindOptions{})
 }
@@ -111,12 +116,18 @@ func (c *Ctx) BindWithOptions(v any, opts BindOptions) error {
 	case "application/x-www-form-urlencoded":
 		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit)
 		if err := c.R.ParseForm(); err != nil {
+			if isPayloadTooLarge(err) {
+				return errorsx.Wrap(err, errorsx.CodePayloadTooLarge, "request body too large")
+			}
 			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid form body")
 		}
 		return bindValues(v, c.R.PostForm, "form")
 	case "multipart/form-data":
 		c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit)
 		if err := c.R.ParseMultipartForm(limit); err != nil {
+			if isPayloadTooLarge(err) {
+				return errorsx.Wrap(err, errorsx.CodePayloadTooLarge, "request body too large")
+			}
 			return errorsx.Wrap(err, errorsx.CodeBadRequest, "invalid multipart form")
 		}
 		return bindValues(v, url.Values(c.R.MultipartForm.Value), "form")
@@ -128,10 +139,13 @@ func (c *Ctx) BindWithOptions(v any, opts BindOptions) error {
 			}
 			data, err := io.ReadAll(io.LimitReader(c.R.Body, readLimit))
 			if err != nil {
+				if isPayloadTooLarge(err) {
+					return errorsx.Wrap(err, errorsx.CodePayloadTooLarge, "request body too large")
+				}
 				return errorsx.Wrap(err, errorsx.CodeBadRequest, "read body failed")
 			}
 			if int64(len(data)) > limit {
-				return errorsx.New(errorsx.CodeBadRequest, "request body too large")
+				return errorsx.New(errorsx.CodePayloadTooLarge, "request body too large")
 			}
 			if len(data) > 0 {
 				decoder := json.NewDecoder(bytes.NewReader(data))

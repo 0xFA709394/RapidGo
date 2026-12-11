@@ -1,7 +1,10 @@
 package httpx_test
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rapidgo/rapidgo/httpx"
@@ -67,7 +70,51 @@ func TestBindWithOptionsLimit(t *testing.T) {
 		t.Fatalf("small body response = %d", code)
 	}
 	code, _, _ = doJSON(t, http.MethodPost, ts.URL+"/limited", `{"name":"a much longer name"}`, map[string]string{"Content-Type": "application/json"})
-	if code != http.StatusBadRequest {
-		t.Fatalf("oversized body response = %d, want 400", code)
+	if code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body response = %d, want 413", code)
+	}
+}
+
+func TestBindFormAndMultipartPayloadTooLarge(t *testing.T) {
+	ts := setup(t, func(r *httpx.Router) {
+		r.POST("/form", func(c *httpx.Ctx) error {
+			var input struct {
+				Name string `form:"name"`
+			}
+			if err := c.BindWithOptions(&input, httpx.BindOptions{MaxBodyBytes: 4}); err != nil {
+				return err
+			}
+			return c.OK(input)
+		})
+		r.POST("/multipart", func(c *httpx.Ctx) error {
+			var input struct {
+				Name string `form:"name"`
+			}
+			if err := c.BindWithOptions(&input, httpx.BindOptions{MaxBodyBytes: 4}); err != nil {
+				return err
+			}
+			return c.OK(input)
+		})
+	})
+	resp, err := http.Post(ts.URL+"/form", "application/x-www-form-urlencoded", strings.NewReader("name=long"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("form oversized status = %d", resp.StatusCode)
+	}
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("name", "long")
+	_ = writer.Close()
+	resp, err = http.Post(ts.URL+"/multipart", writer.FormDataContentType(), &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("multipart oversized status = %d", resp.StatusCode)
 	}
 }
