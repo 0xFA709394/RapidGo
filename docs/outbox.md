@@ -14,7 +14,8 @@ relay, _ := outbox.New(db.DB, bus, outbox.Options{
     PollInterval:  time.Second,
     RetryBackoff:  time.Second,
     MaxBackoff:    time.Minute,
-    LeaseDuration: 30 * time.Second,
+    LeaseDuration:      30 * time.Second,
+    LeaseRenewInterval: 10 * time.Second, // 0 = LeaseDuration/3
     BatchSize:     100,
 })
 
@@ -27,6 +28,8 @@ app.Register(db, relay, mq.NewBusComponent(bus))
 缺表或连接失败会直接拒绝启动，而不是在后台隐藏配置错误；消息发布仍在后台执行，
 不会阻塞 Stop 取消在途发布。
 多个应用实例可同时运行 Relay，数据库条件更新和租约会避免多个实例同时领取同一条正常事件。
+发布期间 Relay 会按 `LeaseRenewInterval` 续租，避免慢速下游导致租约过期后被其他实例重复领取；
+续租失败不回滚已发布消息，最终仍以 `lease_token` 条件更新保证幂等。
 
 ## 在业务事务中写入
 

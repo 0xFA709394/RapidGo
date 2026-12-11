@@ -298,3 +298,36 @@ func TestNewValidatesDependencies(t *testing.T) {
 		t.Fatal("expected negative option error")
 	}
 }
+
+func TestFlushRenewsLeaseWhilePublishing(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	bus := publishFunc(func(context.Context, mq.Message) error {
+		close(started)
+		<-release
+		return nil
+	})
+	r, db := newTestRelay(t, bus, Options{
+		LeaseDuration:      200 * time.Millisecond,
+		LeaseRenewInterval: 20 * time.Millisecond,
+	})
+	enqueue(t, r, db, mq.Message{Topic: "slow", Value: []byte("x")})
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Flush(context.Background())
+		done <- err
+	}()
+	<-started
+	time.Sleep(80 * time.Millisecond)
+	var event Event
+	if err := db.First(&event).Error; err != nil {
+		t.Fatal(err)
+	}
+	if event.LeaseUntil == nil || time.Until(*event.LeaseUntil) < 150*time.Millisecond {
+		t.Fatalf("lease was not renewed: %v", event.LeaseUntil)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

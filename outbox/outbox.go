@@ -45,13 +45,14 @@ func (Event) TableName() string { return "rapidgo_outbox_events" }
 
 // Options 控制 Relay 的批处理和重试行为。零值使用默认值。
 type Options struct {
-	BatchSize     int
-	PollInterval  time.Duration
-	RetryBackoff  time.Duration
-	MaxBackoff    time.Duration
-	LeaseDuration time.Duration
-	MaxPending    int64
-	Logger        *slog.Logger
+	BatchSize          int
+	PollInterval       time.Duration
+	RetryBackoff       time.Duration
+	MaxBackoff         time.Duration
+	LeaseDuration      time.Duration
+	LeaseRenewInterval time.Duration
+	MaxPending         int64
+	Logger             *slog.Logger
 }
 
 // Relay 从数据库领取待发事件并发布到消息总线，实现 rapidgo.Component。
@@ -61,12 +62,13 @@ type Relay struct {
 	bus mq.Bus
 	log *slog.Logger
 
-	batchSize     int
-	pollInterval  time.Duration
-	retryBackoff  time.Duration
-	maxBackoff    time.Duration
-	leaseDuration time.Duration
-	maxPending    int64
+	batchSize          int
+	pollInterval       time.Duration
+	retryBackoff       time.Duration
+	maxBackoff         time.Duration
+	leaseDuration      time.Duration
+	leaseRenewInterval time.Duration
+	maxPending         int64
 
 	metrics *metrics.Metrics
 	mu      sync.Mutex
@@ -103,6 +105,12 @@ func New(db *gorm.DB, bus mq.Bus, opts Options) (*Relay, error) {
 	if opts.LeaseDuration == 0 {
 		opts.LeaseDuration = 30 * time.Second
 	}
+	if opts.LeaseRenewInterval == 0 {
+		opts.LeaseRenewInterval = opts.LeaseDuration / 3
+		if opts.LeaseRenewInterval < 10*time.Millisecond {
+			opts.LeaseRenewInterval = 10 * time.Millisecond
+		}
+	}
 	if opts.MaxPending == 0 {
 		opts.MaxPending = 10000
 	}
@@ -110,15 +118,16 @@ func New(db *gorm.DB, bus mq.Bus, opts Options) (*Relay, error) {
 		opts.Logger = slog.Default()
 	}
 	return &Relay{
-		db:            db,
-		bus:           bus,
-		log:           logx.Component(opts.Logger, "outbox"),
-		batchSize:     opts.BatchSize,
-		pollInterval:  opts.PollInterval,
-		retryBackoff:  opts.RetryBackoff,
-		maxBackoff:    opts.MaxBackoff,
-		leaseDuration: opts.LeaseDuration,
-		maxPending:    opts.MaxPending,
+		db:                 db,
+		bus:                bus,
+		log:                logx.Component(opts.Logger, "outbox"),
+		batchSize:          opts.BatchSize,
+		pollInterval:       opts.PollInterval,
+		retryBackoff:       opts.RetryBackoff,
+		maxBackoff:         opts.MaxBackoff,
+		leaseDuration:      opts.LeaseDuration,
+		leaseRenewInterval: opts.LeaseRenewInterval,
+		maxPending:         opts.MaxPending,
 	}, nil
 }
 
@@ -279,7 +288,9 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 			continue
 		}
 		started := time.Now()
+		stopRenewal := r.renewLease(ctx, e)
 		publishErr := r.bus.Publish(ctx, msg)
+		stopRenewal()
 		r.metrics.RecordOutboxPublish(time.Since(started), publishErr)
 		if err := publishErr; err != nil {
 			r.fail(ctx, e, err, now)
@@ -305,6 +316,34 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 		r.metrics.RecordOutboxAttempts(e.Attempts)
 	}
 	return published, errors.Join(errs...)
+}
+
+func (r *Relay) renewLease(ctx context.Context, e *Event) func() {
+	if r.leaseRenewInterval <= 0 || r.leaseDuration <= 0 {
+		return func() {}
+	}
+	renewCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(r.leaseRenewInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-renewCtx.Done():
+				return
+			case <-ticker.C:
+				until := time.Now().Add(r.leaseDuration)
+				_ = r.db.WithContext(renewCtx).Model(&Event{}).
+					Where("id = ? AND lease_token = ? AND published_at IS NULL", e.ID, e.LeaseToken).
+					Update("lease_until", &until).Error
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func (r *Relay) claim(ctx context.Context, e *Event, now time.Time) (bool, error) {
