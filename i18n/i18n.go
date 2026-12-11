@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/rapidgo/rapidgo/internal/yaml"
 )
 
 // Catalog 是 locale -> message key -> 文案。

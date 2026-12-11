@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/rapidgo/rapidgo/internal/yaml"
 )
 
 // Config 框架全量配置。各段对应一个组件；Enabled=false 的组件不装配。

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **YAML 解析内化**：`internal/yaml` 内化 go-yaml v3（保留 MIT/Apache 许可），
+  `config`、`featureflag`、`i18n` 切换，移除 `gopkg.in/yaml.v3` 依赖。
 - **TrueType 解析内化**：PDF 字体改用内置 TrueType 表解析（head/hhea/hmtx/
   maxp/cmap/name），移除 `golang.org/x/image` 依赖。
 - **密码学组件内化**：内置 bcrypt/Blowfish 与 RFC 5869 HKDF，`auth` 与 `webpush`

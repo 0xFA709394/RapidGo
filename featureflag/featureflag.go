@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"gopkg.in/yaml.v3"
+	"github.com/rapidgo/rapidgo/internal/yaml"
 )
 
 // 评估原因，便于日志、指标与排查。

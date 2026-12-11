@@ -227,6 +227,7 @@ idgen/                Snowflake / ULID / 随机短 ID
 uuid/                 内置 UUID v4/v3（替代 google/uuid 直接依赖）
 internal/bcrypt      内置 bcrypt / Blowfish（替代 x/crypto 直接依赖）
 internal/hkdf        RFC 5869 HKDF（Web Push）
+internal/yaml        内置 YAML 解析（替代 gopkg.in/yaml.v3）
 search/               搜索抽象、内存倒排索引、Meilisearch 适配器（分词/BM25/过滤/分页）
 imagex/               图片解码限制 / 缩放 / 缩略图 / 裁剪 / 编码
 cryptox/              AES-256-GCM 敏感字段加密与密钥轮换
