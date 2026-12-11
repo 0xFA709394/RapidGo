@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **README 生产就绪与可观测性概览**。
 - **指标基准测试**：记录与抓取性能基线。
 - **doctor 提示生产默认 issuer/auto_migrate**。
 - **自定义指标重复注册保护**：同名自定义指标 panic。

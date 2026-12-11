@@ -4,8 +4,17 @@
 Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件套，约定优于配置，
 开箱即可运行（默认 sqlite + 进程内消息总线，零外部依赖）。
 
+## 生产就绪
+
+- `rapidgo doctor --format json`：上线前检查 TLS 证书/CA、JWT、CORS、DB/Redis、MQ、凭据与超时配置
+- 生产检查清单、TLS/mTLS 轮换、SLO 与告警规则
+- 证书/客户端 CA 过期指标与分级告警
+
 ## 特性
 
+- **可观测性**：HTTP/gRPC/DB/Redis/MQ/Outbox/Worker/Cron/上传指标，业务自定义
+  Counter/Gauge/Histogram，安全/登录/刷新/TOTP/密码事件，TLS 与服务端/客户端 CA 过期时间；
+  `/metrics` 兼容器指标与业务指标。
 - **统一 App 生命周期**：一个进程托管多种组件（HTTP/gRPC/cron/IM/MQ 消费者），
   按注册顺序启动、逆序优雅停机，信号（SIGINT/SIGTERM）驱动；HTTP 监听同步建立
   （地址冲突启动即报错）。
