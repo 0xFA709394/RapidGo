@@ -195,3 +195,30 @@ func TestExpositionSampleValues(t *testing.T) {
 		}
 	}
 }
+
+func TestExpositionNoDuplicateHeaders(t *testing.T) {
+	m := metrics.New("app")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	help := map[string]bool{}
+	types := map[string]bool{}
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		var seen map[string]bool
+		switch {
+		case strings.HasPrefix(line, "# HELP "):
+			seen = help
+		case strings.HasPrefix(line, "# TYPE "):
+			seen = types
+		default:
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			t.Fatalf("malformed header: %q", line)
+		}
+		if seen[fields[2]] {
+			t.Fatalf("duplicate header for %q: %q", fields[2], line)
+		}
+		seen[fields[2]] = true
+	}
+}
