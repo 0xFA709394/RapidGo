@@ -71,7 +71,10 @@ func (s *GormStore) notifyExport(format string, filter Filter, rows int64, err e
 	observer := s.exportObserver
 	s.mu.RUnlock()
 	if observer != nil {
-		observer(format, filter, rows, err)
+		func() {
+			defer func() { _ = recover() }()
+			observer(format, filter, rows, err)
+		}()
 	}
 }
 
@@ -656,7 +659,10 @@ func MultiExportObserver(observers ...ExportObserver) ExportObserver {
 	}
 	return func(format string, filter Filter, rows int64, err error) {
 		for _, observer := range active {
-			observer(format, filter, rows, err)
+			func() {
+				defer func() { _ = recover() }()
+				observer(format, filter, rows, err)
+			}()
 		}
 	}
 }

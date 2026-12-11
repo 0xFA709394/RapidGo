@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -493,5 +494,36 @@ func TestMultiExportObserver(t *testing.T) {
 	observer("csv", Filter{}, 1, nil)
 	if len(calls) != 2 || calls[0] != "a" || calls[1] != "b" {
 		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+func TestExportObserverPanicIsolation(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "events.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewGormStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(context.Background(), []middleware.SecurityEvent{{Time: time.Now().UTC(), Reason: "forbidden", Status: 403}}); err != nil {
+		t.Fatal(err)
+	}
+	store.SetExportObserver(func(string, Filter, int64, error) { panic("observer boom") })
+	var buf bytes.Buffer
+	if _, err := store.ExportNDJSON(context.Background(), Filter{}, &buf, 10); err != nil {
+		t.Fatalf("export should not fail from observer panic: %v", err)
+	}
+	var calls atomic.Int32
+	observer := MultiExportObserver(
+		func(string, Filter, int64, error) { panic("boom") },
+		func(string, Filter, int64, error) { calls.Add(1) },
+	)
+	observer("csv", Filter{}, 1, nil)
+	if calls.Load() != 1 {
+		t.Fatalf("second observer calls = %d", calls.Load())
 	}
 }

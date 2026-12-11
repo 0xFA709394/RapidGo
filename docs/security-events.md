@@ -172,7 +172,8 @@ store.SetExportObserver(securityevents.MultiExportObserver(
 ))
 ```
 
-`MultiExportObserver` 忽略 nil，按注册顺序同步调用。生产环境应结合保留策略定期清理：
+`MultiExportObserver` 忽略 nil，按注册顺序同步调用。观察者 panic 会被隔离，
+不会中断导出或其他观察者；生产代码仍应避免在观察者中 panic。生产环境应结合保留策略定期清理：
 
 ```go
 for {
