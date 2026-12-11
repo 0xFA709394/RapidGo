@@ -123,3 +123,65 @@ groups:
           severity: warning
         annotations:
           summary: "Go heap in use above 1 GiB"
+
+  - name: rapidgo-outbound
+    rules:
+      - alert: RapidGoOutboundDeliveryErrors
+        expr: |
+          sum by (provider) (rate(rapidgo_notify_deliveries_total{result="error"}[5m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notify channel delivery errors"
+          description: "provider={{ $labels.provider }}"
+
+      - alert: RapidGoWebhookDeliveryErrors
+        expr: sum(rate(rapidgo_webhook_deliveries_total{result="error"}[5m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhook delivery errors"
+
+      - alert: RapidGoSMSDeliveryErrors
+        expr: sum by (provider) (rate(rapidgo_sms_deliveries_total{result="error"}[5m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SMS delivery errors"
+          description: "provider={{ $labels.provider }}"
+
+      - alert: RapidGoMailDeliveryErrors
+        expr: sum by (provider) (rate(rapidgo_mail_deliveries_total{result="error"}[5m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mail delivery errors"
+          description: "provider={{ $labels.provider }}"
+
+      - alert: RapidGoWebPushDeliveryErrors
+        expr: sum(rate(rapidgo_webpush_deliveries_total{result="error"}[5m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Web Push delivery errors"
+
+      - alert: RapidGoWorkerQueueBacklog
+        expr: rapidgo_worker_queue_depth > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker queue depth above 1000"
+
+      - alert: RapidGoOutboxLeaseConflicts
+        expr: increase(rapidgo_outbox_lease_conflicts_total[15m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High outbox lease contention"

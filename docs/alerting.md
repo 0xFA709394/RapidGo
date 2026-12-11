@@ -14,6 +14,9 @@
 - MQ handler 错误率 > 10%
 - 内存 MQ 队列深度 > 1000
 - 下游 HTTP 5xx/网络错误与 p95 > 1s
+- Notify/Webhook/SMS/Mail/Web Push 投递错误
+- Worker 队列深度 > 1000
+- Outbox 租约冲突
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -30,6 +33,13 @@
 | `*_http_client_requests_total{client,method,status}` | 下游调用 |
 | `*_archive_runs_total{kind,result}` | 归档任务 |
 | `*_archive_last_success_timestamp_seconds{kind}` | 归档最后成功时间 |
+| `*_notify_deliveries_total{provider,result}` | 通知渠道 |
+| `*_webhook_deliveries_total{result}` | Webhook |
+| `*_sms_deliveries_total{provider,result}` | 短信 |
+| `*_mail_deliveries_total{provider,result}` | 邮件 |
+| `*_webpush_deliveries_total{result}` | Web Push |
+| `*_worker_queue_depth` | Worker 队列 |
+| `*_outbox_lease_conflicts_total` | Outbox 竞争 |
 
 ## Alertmanager 路由建议
 
