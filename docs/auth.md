@@ -559,6 +559,13 @@ if err := guard.Verify(ctx, userID, secret, code, time.Now(), auth.TOTPOptions{}
 
 key 由用户 ID 摘要 + 时间步组成，TTL 覆盖前后 Skew 窗口；Redis 故障返回错误（fail-closed）。
 
+配置 `WithMetrics` 后输出：
+
+```text
+app_auth_events_total{event="totp_verified"} 100
+app_auth_events_total{event="totp_replay"} 1
+```
+
 ## 多租户身份
 
 标准 Claims 和 Principal 支持可选 `tenant_id`，单租户请求为空，不影响原有 API：

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/redisx"
 )
 
@@ -91,8 +92,9 @@ func verifyTOTPCounter(secret, code string, at time.Time, opts TOTPOptions) (int
 
 // TOTPGuard 使用 Redis 防止同一时间窗口的动态码重放。
 type TOTPGuard struct {
-	client *redisx.Client
-	prefix string
+	client  *redisx.Client
+	prefix  string
+	metrics *metrics.Metrics
 }
 
 // NewTOTPGuard 创建 TOTP 重放守卫，默认前缀 rapidgo:totp:used:。
@@ -104,6 +106,12 @@ func NewTOTPGuard(client *redisx.Client, prefix string) (*TOTPGuard, error) {
 		prefix = "rapidgo:totp:used:"
 	}
 	return &TOTPGuard{client: client, prefix: prefix}, nil
+}
+
+// WithMetrics 绑定 TOTP 指标。
+func (g *TOTPGuard) WithMetrics(m *metrics.Metrics) *TOTPGuard {
+	g.metrics = m
+	return g
 }
 
 // Verify 校验动态码并标记已使用；同一用户/时间步再次使用返回 ErrTOTPReplay。
@@ -122,8 +130,10 @@ func (g *TOTPGuard) Verify(ctx context.Context, userID, secret, code string, at 
 		return fmt.Errorf("auth: record TOTP use: %w", err)
 	}
 	if !ok {
+		g.metrics.RecordAuthEvent("totp_replay")
 		return ErrTOTPReplay
 	}
+	g.metrics.RecordAuthEvent("totp_verified")
 	return nil
 }
 
