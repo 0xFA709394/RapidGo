@@ -29,6 +29,9 @@
 
 ## 导入
 
+`rapidgo new` 生成的项目已包含最小 `deploy/grafana-dashboard.json`（HTTP、Outbox、归档），
+可直接导入后扩展。
+
 1. Grafana → Dashboards → Import；
 2. 上传 JSON；
 3. 选择 Prometheus 数据源；

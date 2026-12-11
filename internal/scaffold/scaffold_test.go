@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"go/format"
 	"os"
 	"path/filepath"
@@ -64,6 +65,7 @@ func TestCreateProject(t *testing.T) {
 		"Dockerfile",
 		"Makefile",
 		"deploy/alert-rules.yml",
+		"deploy/grafana-dashboard.json",
 		"README.md",
 		".gitignore",
 	} {
@@ -88,6 +90,10 @@ func TestCreateProject(t *testing.T) {
 	alertSource, _ := os.ReadFile(filepath.Join(dir, "deploy/alert-rules.yml"))
 	if !strings.Contains(string(alertSource), "myapp_http_requests_total") {
 		t.Fatalf("generated alerts should use project namespace: %s", alertSource)
+	}
+	dashSource, _ := os.ReadFile(filepath.Join(dir, "deploy/grafana-dashboard.json"))
+	if !json.Valid(dashSource) || !strings.Contains(string(dashSource), "myapp_http_requests_total") {
+		t.Fatalf("generated dashboard should be valid and namespaced: %s", dashSource)
 	}
 
 	mainSource, _ := os.ReadFile(filepath.Join(dir, "cmd/server/main.go"))
