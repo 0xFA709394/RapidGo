@@ -11,6 +11,8 @@
   最低 TLS 1.2、HTTP/2，并支持 TLSConfig/连接池参数覆盖。
 - **邮件 HTTP 端点 SSRF 防护**：SendGrid/Mailgun 支持 `BlockPrivateNetworks` 与
   `AllowedHosts`，复用安全 Transport，禁止自定义客户端绕过策略。
+- **归档任务指标**：审计/安全事件维护任务支持 `Metrics`，输出运行结果、
+  归档数量和最后成功时间。
 - **安全事件自动维护任务**：`securityevents.Maintenance` 按保留期定期归档过期事件，
   支持手动 Run、组件生命周期与失败重试。
 - **审计自动维护任务**：新增 `audit.Maintenance`，按保留期周期性归档过期审计

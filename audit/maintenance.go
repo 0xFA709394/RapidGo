@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/storage"
 )
 
@@ -21,6 +22,7 @@ type MaintenanceOptions struct {
 	Interval  time.Duration
 	BatchSize int
 	Logger    *slog.Logger
+	Metrics   *metrics.Metrics
 }
 
 // Maintenance 周期性归档超过保留期的审计记录，实现 rapidgo.Component。
@@ -32,6 +34,7 @@ type Maintenance struct {
 	interval  time.Duration
 	batch     int
 	log       *slog.Logger
+	metrics   *metrics.Metrics
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -61,7 +64,7 @@ func NewMaintenance(opts MaintenanceOptions) (*Maintenance, error) {
 	return &Maintenance{
 		store: opts.Store, target: opts.Target, prefix: opts.Prefix,
 		retention: opts.Retention, interval: opts.Interval, batch: opts.BatchSize,
-		log: logx.Component(opts.Logger, "audit-maintenance"),
+		log: logx.Component(opts.Logger, "audit-maintenance"), metrics: opts.Metrics,
 	}, nil
 }
 
@@ -72,6 +75,7 @@ func (m *Maintenance) Name() string { return "audit-maintenance" }
 func (m *Maintenance) Run(ctx context.Context) (int64, error) {
 	cutoff := time.Now().Add(-m.retention)
 	archived, err := m.store.Archive(ctx, m.target, m.prefix, cutoff, m.batch)
+	m.metrics.RecordArchive("audit", archived, err)
 	if err != nil {
 		return archived, fmt.Errorf("audit: maintenance archive: %w", err)
 	}

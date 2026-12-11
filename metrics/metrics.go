@@ -37,6 +37,9 @@ type Metrics struct {
 	MQQueueDepth       *GaugeVec
 	HTTPClientRequests *CounterVec
 	HTTPClientDuration *HistogramVec
+	ArchiveRuns        *CounterVec
+	ArchiveRecords     *CounterVec
+	ArchiveLastSuccess *GaugeVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -67,6 +70,12 @@ func New(namespace string) *Metrics {
 		"Downstream HTTP client requests by client, method and status.", "client", "method", "status")
 	m.HTTPClientDuration = NewHistogramVec(namespace+"_http_client_duration_seconds",
 		"Downstream HTTP client latency by client and method.", DefBuckets, "client", "method")
+	m.ArchiveRuns = NewCounterVec(namespace+"_archive_runs_total",
+		"Archive maintenance runs by kind and result.", "kind", "result")
+	m.ArchiveRecords = NewCounterVec(namespace+"_archived_records_total",
+		"Archived records by kind.", "kind")
+	m.ArchiveLastSuccess = NewGaugeVec(namespace+"_archive_last_success_timestamp_seconds",
+		"Last successful archive run timestamp by kind.", "kind")
 	return m
 }
 
@@ -93,6 +102,28 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordArchive 记录一次归档任务结果。
+func (m *Metrics) RecordArchive(kind string, count int64, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.ArchiveRuns != nil {
+		m.ArchiveRuns.WithLabelValues(kind, result).Inc()
+	}
+	if err == nil {
+		if m.ArchiveRecords != nil && count > 0 {
+			m.ArchiveRecords.WithLabelValues(kind).Add(uint64(count))
+		}
+		if m.ArchiveLastSuccess != nil {
+			m.ArchiveLastSuccess.WithLabelValues(kind).Set(float64(time.Now().Unix()))
+		}
+	}
+}
 
 // RecordHTTPClient 记录下游 HTTP 调用结果与耗时。
 func (m *Metrics) RecordHTTPClient(client, method, status string, d time.Duration) {
@@ -160,6 +191,9 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.MQQueueDepth.write(buf)
 	m.HTTPClientRequests.write(buf)
 	m.HTTPClientDuration.write(buf)
+	m.ArchiveRuns.write(buf)
+	m.ArchiveRecords.write(buf)
+	m.ArchiveLastSuccess.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
@@ -177,6 +211,9 @@ func writeSimpleMetric(buf *bytes.Buffer, name, metricType, help string, value f
 type counter struct{ value atomic.Uint64 }
 
 func (c *counter) Inc() { c.value.Add(1) }
+
+// Add 增加指定数量。
+func (c *counter) Add(value uint64) { c.value.Add(value) }
 
 // CounterVec 是带标签的计数器。
 type CounterVec struct {

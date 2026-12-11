@@ -156,7 +156,13 @@ app.Register(maintenance) // Start 立即执行一次，之后按 Interval 运�
 - 每次按 `Retention` 计算 cutoff，调用 `Archive`；
 - 归档写入失败会记录 ERROR 并保留源记录，下一轮重试；
 - `Run(ctx)` 可手动触发；
-- 适合审计合规保留 + 对象存储归档的常规运维。
+- 适合审计合规保留 + 对象存储归档的常规运维；
+- 传入 `Metrics` 后输出：
+  ```text
+  app_archive_runs_total{kind="audit",result="ok"} 1
+  app_archived_records_total{kind="audit"} 1200
+  app_archive_last_success_timestamp_seconds{kind="audit"} 1797000000
+  ```
 
 ## 归档到对象存储
 

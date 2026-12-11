@@ -4,13 +4,17 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/storage"
 )
 
@@ -45,9 +49,10 @@ func TestMaintenanceRun(t *testing.T) {
 	if err := db.Create(&Record{CreatedAt: now.Add(-time.Hour), Method: "POST", Path: "/new", Status: 200}).Error; err != nil {
 		t.Fatal(err)
 	}
+	registry := metrics.New("test")
 	m, err := NewMaintenance(MaintenanceOptions{
 		Store: store, Target: target, Retention: 24 * time.Hour,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: registry,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +64,13 @@ func TestMaintenanceRun(t *testing.T) {
 	var remaining int64
 	if err := db.Model(&Record{}).Count(&remaining).Error; err != nil || remaining != 1 {
 		t.Fatalf("remaining = %d %v", remaining, err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_archive_runs_total{kind="audit",result="ok"} 1`) ||
+		!strings.Contains(body, `test_archived_records_total{kind="audit"} 2`) {
+		t.Fatalf("archive metrics missing:\n%s", body)
 	}
 }
 
