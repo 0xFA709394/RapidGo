@@ -433,3 +433,12 @@ groups:
         annotations:
           summary: "Client CA certificate expires within 30 days"
           description: "server={{ $labels.server }}"
+
+      - alert: RapidGoTLSClientCAExpiringSoon
+        expr: rapidgo_tls_client_ca_expiry_timestamp_seconds - time() < 7 * 24 * 3600
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "Client CA certificate expires within 7 days"
+          description: "server={{ $labels.server }}"

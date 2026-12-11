@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **客户端 CA 7 天 page 告警**。
 - **客户端 CA 过期指标/告警/面板**：mTLS CA 热更新后刷新。
 - **doctor JSON 输出**：`--format json` 便于 CI。
 - **脚手架 doctor 集成测试**：生成配置通过 error 级生产检查。
