@@ -93,3 +93,12 @@ func TestBuildInfo(t *testing.T) {
 		t.Fatalf("build info metric missing:\n%s", body)
 	}
 }
+
+func TestNamespaceSanitized(t *testing.T) {
+	m := metrics.New("my-app.v1")
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), "my_app_v1_http_requests_total") {
+		t.Fatalf("namespace not sanitized:\n%s", rec.Body.String())
+	}
+}

@@ -120,11 +120,31 @@ type Metrics struct {
 	WebPushErrors           *CounterVec
 }
 
+func sanitizeNamespace(namespace string) string {
+	if namespace == "" {
+		return "app"
+	}
+	var b strings.Builder
+	for _, r := range namespace {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := b.String()
+	if out == "" {
+		return "app"
+	}
+	if out[0] >= '0' && out[0] <= '9' {
+		return "app_" + out
+	}
+	return out
+}
+
 // New 创建指标集合。namespace 一般取应用名。
 func New(namespace string) *Metrics {
-	if namespace == "" {
-		namespace = "app"
-	}
+	namespace = sanitizeNamespace(namespace)
 	m := &Metrics{namespace: namespace, started: time.Now()}
 	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
 		"HTTP requests by method, route pattern and status.", "method", "route", "status")

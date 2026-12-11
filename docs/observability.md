@@ -1,5 +1,10 @@
 # 可观测性（Metrics / Health / Tracing / Pprof）
 
+## 指标命名空间
+
+`metrics.New("my-app")` 会规范化为 `my_app`，数字开头会加 `app_` 前缀，确保符合
+Prometheus 指标名规则。
+
 ## 指标（Prometheus）
 
 `metrics.New(appName)` 创建指标集合（HTTP/gRPC 计数与延迟直方图、WS 在线连接数、
