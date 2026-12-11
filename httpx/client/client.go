@@ -133,15 +133,7 @@ func New(baseURL string, opts Options) (*Client, error) {
 	transport := opts.Transport
 	if transport == nil {
 		if opts.BlockPrivateNetworks {
-			// 显式禁用环境代理，避免代理端解析私网地址绕过 SSRF 校验。
-			base, ok := http.DefaultTransport.(*http.Transport)
-			if !ok {
-				base = &http.Transport{}
-			}
-			blocked := base.Clone()
-			blocked.Proxy = nil
-			blocked.DialContext = ssrfDialContext(&net.Dialer{Timeout: opts.Timeout})
-			transport = blocked
+			transport = SafeTransport(opts.Timeout)
 		} else {
 			transport = http.DefaultTransport
 		}
@@ -186,6 +178,22 @@ func redirectPolicy(maxRedirects int) func(*http.Request, []*http.Request) error
 		}
 		return nil
 	}
+}
+
+// SafeTransport 返回拒绝私网/回环/链路本地/CGNAT 目标的默认 Transport，
+// 并禁用环境代理。timeout<=0 使用 10s 拨号超时。
+func SafeTransport(timeout time.Duration) *http.Transport {
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		base = &http.Transport{}
+	}
+	transport := base.Clone()
+	transport.Proxy = nil
+	transport.DialContext = ssrfDialContext(&net.Dialer{Timeout: timeout})
+	return transport
 }
 
 // Get 发起 GET JSON 请求。

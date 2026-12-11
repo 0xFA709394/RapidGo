@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **Webhook SSRF 防护**：`webhook.SenderConfig.BlockPrivateNetworks` 复用安全
+  Transport，禁止用户可控回调访问内网地址；与自定义 HTTPClient 互斥。
 - **下游 SSRF 防护**：`httpx/client` 新增 `BlockPrivateNetworks`，默认 Transport
   拒绝回环/私网/链路本地/CGNAT 地址并禁用环境代理，降低用户可控 URL 访问内网风险。
 - **安全事件中间件**：新增 `middleware.SecurityEvents`/`SecurityLog`，将 401/403/

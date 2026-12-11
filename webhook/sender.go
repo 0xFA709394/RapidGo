@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 	"github.com/rapidgo/rapidgo/uuid"
 )
 
@@ -31,6 +32,9 @@ type SenderConfig struct {
 	RetryBackoff time.Duration     // 默认 200ms，指数增长
 	HTTPClient   *http.Client
 	UserAgent    string
+	// BlockPrivateNetworks 禁止默认 HTTPClient 访问回环/私网/链路本地/CGNAT 地址，
+	// 用于用户可控 webhook URL 的 SSRF 防护；与自定义 HTTPClient 互斥。
+	BlockPrivateNetworks bool
 
 	SignatureHeader string // 默认 X-Webhook-Signature
 	TimestampHeader string // 默认 X-Webhook-Timestamp
@@ -135,9 +139,16 @@ func NewSender(cfg SenderConfig) (*Sender, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.BlockPrivateNetworks && cfg.HTTPClient != nil {
+		return nil, errors.New("webhook: BlockPrivateNetworks cannot be combined with a custom HTTPClient")
+	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: cfg.Timeout}
+		transport := http.DefaultTransport
+		if cfg.BlockPrivateNetworks {
+			transport = httpclient.SafeTransport(cfg.Timeout)
+		}
+		client = &http.Client{Timeout: cfg.Timeout, Transport: transport}
 	}
 	headers := make(map[string]string, len(cfg.Headers))
 	for k, v := range cfg.Headers {

@@ -95,6 +95,22 @@ router.POST("/webhooks/orders", h.HandleOrder,
 )
 ```
 
+### SSRF 防护
+
+如果 Webhook URL 可能由租户或用户配置，应启用：
+
+```go
+sender, err := webhook.NewSender(webhook.SenderConfig{
+    URL:                  userProvidedURL,
+    BlockPrivateNetworks: true,
+})
+```
+
+启用后默认 HTTPClient 会拒绝回环、私网、链路本地（含云元数据）、CGNAT、IPv6 ULA
+和组播地址，并禁用环境代理。该选项不能与自定义 `HTTPClient` 同时使用，避免产生
+“看似防护但实际未生效”的配置；需要自定义 Transport 时应自行实现同等拨号策略。
+仅配置 URL 白名单仍建议保留，作为应用层第二道防线。
+
 ### 请求头与重试
 
 | Header | 说明 |

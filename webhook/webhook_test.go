@@ -1,6 +1,7 @@
 package webhook_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,5 +136,44 @@ func TestHMACMiddlewareTimestampSuccessAndBodyLimit(t *testing.T) {
 	limited.ServeHTTP(response, request)
 	if response.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("size response = %d", response.Code)
+	}
+}
+
+func TestSenderBlocksPrivateNetworks(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+
+	blocked, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, BlockPrivateNetworks: true, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := blocked.SendJSON(context.Background(), map[string]string{"x": "1"}); err == nil {
+		t.Fatal("private webhook should be blocked")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("blocked webhook reached target")
+	}
+
+	allowed, err := webhook.NewSender(webhook.SenderConfig{URL: ts.URL, MaxRetries: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := allowed.SendJSON(context.Background(), map[string]string{"x": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("allowed hits = %d", hits.Load())
+	}
+
+	if _, err := webhook.NewSender(webhook.SenderConfig{
+		URL: ts.URL, BlockPrivateNetworks: true, HTTPClient: &http.Client{},
+	}); err == nil {
+		t.Fatal("custom client with SSRF blocking should be rejected")
 	}
 }
