@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 检查 TLS 文件存在性**。
 - **业务指标埋点文档**：注册、写入、PromQL 与基数建议。
 - **自定义 HistogramVec**：带标签业务直方图。
 - **自定义 Histogram**：`RegisterHistogram`。

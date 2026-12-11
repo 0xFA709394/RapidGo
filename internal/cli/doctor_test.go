@@ -58,3 +58,18 @@ func TestDoctorJSON(t *testing.T) {
 		t.Fatalf("unexpected JSON: %s", data)
 	}
 }
+
+func TestDoctorChecksFiles(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.TLS.CertFile = "/definitely/missing/cert.pem"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "http.tls.cert_file 不存在") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected missing cert error: %+v", findings)
+	}
+}

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/rapidgo/rapidgo/config"
@@ -18,6 +19,14 @@ type Finding struct {
 func Doctor(cfg *config.Config) []Finding {
 	var out []Finding
 	add := func(level, message string) { out = append(out, Finding{Level: level, Message: message}) }
+	checkFile := func(label, path string) {
+		if path == "" {
+			return
+		}
+		if _, err := os.Stat(path); err != nil {
+			add("error", label+" 不存在: "+path)
+		}
+	}
 	prod := cfg.App.Env == "prod"
 
 	if cfg.App.Name == "" {
@@ -34,12 +43,18 @@ func Doctor(cfg *config.Config) []Finding {
 	if prod && cfg.HTTP.Enabled && cfg.HTTP.TLS.CertFile == "" {
 		add("warn", "生产 HTTP 未启用 TLS；若由网关终止 TLS 可忽略")
 	}
+	checkFile("http.tls.cert_file", cfg.HTTP.TLS.CertFile)
+	checkFile("http.tls.key_file", cfg.HTTP.TLS.KeyFile)
+	checkFile("http.tls.client_ca_file", cfg.HTTP.TLS.ClientCAFile)
 	if cfg.HTTP.TLS.CertFile != "" && cfg.HTTP.TLS.KeyFile == "" {
 		add("error", "http.tls.cert_file 已配置但 key_file 为空")
 	}
 	if cfg.HTTP.TLS.RequireClientCert && cfg.HTTP.TLS.ClientCAFile == "" {
 		add("error", "require_client_cert 需要 client_ca_file")
 	}
+	checkFile("grpc.tls.cert_file", cfg.GRPC.TLS.CertFile)
+	checkFile("grpc.tls.key_file", cfg.GRPC.TLS.KeyFile)
+	checkFile("grpc.tls.client_ca_file", cfg.GRPC.TLS.ClientCAFile)
 	if cfg.GRPC.Enabled && cfg.GRPC.TLS.CertFile != "" && cfg.GRPC.TLS.KeyFile == "" {
 		add("error", "grpc.tls.cert_file 已配置但 key_file 为空")
 	}
@@ -72,6 +87,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.Redis.Enabled && prod && !cfg.Redis.TLS.Enabled {
 		add("warn", "生产 Redis 未启用 TLS")
 	}
+	checkFile("redis.tls.ca_file", cfg.Redis.TLS.CAFile)
+	checkFile("redis.tls.cert_file", cfg.Redis.TLS.CertFile)
+	checkFile("redis.tls.key_file", cfg.Redis.TLS.KeyFile)
 	if cfg.Redis.Enabled && cfg.Redis.TLS.CertFile != "" && cfg.Redis.TLS.KeyFile == "" {
 		add("error", "redis.tls.cert_file 已配置但 key_file 为空")
 	}
@@ -85,6 +103,9 @@ func Doctor(cfg *config.Config) []Finding {
 		if cfg.MQ.Kafka.SASL.Mechanism != "" && (cfg.MQ.Kafka.SASL.Username == "" || cfg.MQ.Kafka.SASL.Password == "") {
 			add("error", "Kafka SASL 缺少 username/password")
 		}
+		checkFile("mq.kafka.tls.ca_file", cfg.MQ.Kafka.TLS.CAFile)
+		checkFile("mq.kafka.tls.cert_file", cfg.MQ.Kafka.TLS.CertFile)
+		checkFile("mq.kafka.tls.key_file", cfg.MQ.Kafka.TLS.KeyFile)
 		if cfg.MQ.Kafka.TLS.CertFile != "" && cfg.MQ.Kafka.TLS.KeyFile == "" {
 			add("error", "kafka.tls.cert_file 已配置但 key_file 为空")
 		}
