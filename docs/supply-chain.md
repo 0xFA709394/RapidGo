@@ -4,8 +4,8 @@
 
 仓库提供 [.github/workflows/security.yml](../.github/workflows/security.yml)：
 
-- `govulncheck ./...`：Go 官方漏洞数据库匹配，覆盖调用链；
-- `gosec`：高严重度/高置信度静态安全问题；
+- `govulncheck v1.10.0`：Go 官方漏洞数据库匹配，覆盖调用链；
+- `gosec v2.22.0`：高严重度/高置信度静态安全问题；
 - push、PR 与每周定时任务触发。
 
 本地：
