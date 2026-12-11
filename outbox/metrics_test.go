@@ -36,7 +36,8 @@ func TestOutboxMetrics(t *testing.T) {
 		t.Fatalf("published metric missing:\n%s", body)
 	}
 	if !strings.Contains(body, `test_outbox_publish_total{result="ok"} 1`) ||
-		!strings.Contains(body, `test_outbox_publish_duration_seconds_count 1`) {
+		!strings.Contains(body, `test_outbox_publish_duration_seconds_count 1`) ||
+		!strings.Contains(body, `test_outbox_attempts_count 1`) {
 		t.Fatalf("publish metrics missing:\n%s", body)
 	}
 	enqueue(t, r, db, mq.Message{Topic: "orders", Value: []byte("leased")})

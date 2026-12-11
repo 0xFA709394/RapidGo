@@ -63,6 +63,7 @@ type Metrics struct {
 	OutboxPublish        *CounterVec
 	OutboxPublishTime    *HistogramVec
 	OutboxLeaseConflicts *Counter
+	OutboxAttempts       *HistogramVec
 	WorkerActive         *Gauge
 	WorkerQueue          *Gauge
 	WorkerSucceeded      *Counter
@@ -135,6 +136,7 @@ func New(namespace string) *Metrics {
 	m.OutboxPublish = NewCounterVec(namespace+"_outbox_publish_total", "Outbox publish attempts by result.", "result")
 	m.OutboxPublishTime = NewHistogramVec(namespace+"_outbox_publish_duration_seconds", "Outbox publish latency.", DefBuckets)
 	m.OutboxLeaseConflicts = NewCounter(namespace+"_outbox_lease_conflicts_total", "Outbox claim conflicts due to concurrent relays.")
+	m.OutboxAttempts = NewHistogramVec(namespace+"_outbox_attempts", "Outbox delivery attempts per finished event.", []float64{1, 2, 3, 5, 10, 20, 50, 100})
 	m.WorkerActive = NewGauge(namespace+"_worker_active_tasks", "Current active worker tasks.")
 	m.WorkerQueue = NewGauge(namespace+"_worker_queue_depth", "Current worker queue depth.")
 	m.WorkerSucceeded = NewCounter(namespace+"_worker_succeeded_total", "Worker tasks succeeded.")
@@ -259,6 +261,13 @@ func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
 	}
 	if m.OutboxPublishTime != nil {
 		m.OutboxPublishTime.WithLabelValues().Observe(d.Seconds())
+	}
+}
+
+// RecordOutboxAttempts 记录事件完成/失败时的尝试次数。
+func (m *Metrics) RecordOutboxAttempts(attempts int) {
+	if m != nil && m.OutboxAttempts != nil && attempts > 0 {
+		m.OutboxAttempts.WithLabelValues().Observe(float64(attempts))
 	}
 }
 
@@ -487,6 +496,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.OutboxPublish.write(buf)
 	m.OutboxPublishTime.write(buf)
 	m.OutboxLeaseConflicts.write(buf)
+	m.OutboxAttempts.write(buf)
 	m.WorkerActive.write(buf)
 	m.WorkerQueue.write(buf)
 	m.WorkerSucceeded.write(buf)

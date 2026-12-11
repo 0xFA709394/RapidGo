@@ -302,6 +302,7 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 		if res.RowsAffected == 1 {
 			published++
 		}
+		r.metrics.RecordOutboxAttempts(e.Attempts)
 	}
 	return published, errors.Join(errs...)
 }
@@ -330,6 +331,7 @@ func (r *Relay) claim(ctx context.Context, e *Event, now time.Time) (bool, error
 }
 
 func (r *Relay) fail(ctx context.Context, e *Event, publishErr error, now time.Time) {
+	r.metrics.RecordOutboxAttempts(e.Attempts)
 	backoff := r.retryBackoff
 	for i := 1; i < e.Attempts && backoff < r.maxBackoff; i++ {
 		backoff *= 2
