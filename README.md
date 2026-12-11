@@ -42,9 +42,10 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   详见 [docs/oauth2.md](docs/oauth2.md)。
 - **特性开关 / 灰度**：全局启停、用户/租户白名单与黑名单、按用户或租户稳定分流的
   百分比灰度、YAML/JSON 文件热加载与评估原因追踪。详见 [docs/feature-flag.md](docs/feature-flag.md)。
-- **推送通知**：统一 `Sender` 抽象，内置 FCM HTTP v1 与 APNs HTTP/2 直连；
-  支持 token/topic、通知与数据消息、高优先级/声音/角标、token 缓存与自动刷新。
-  详见 [docs/push.md](docs/push.md)。
+- **推送通知**：统一 `Sender` 抽象，内置 FCM HTTP v1、APNs HTTP/2 直连与
+  Web Push（VAPID + aes128gcm）；支持 token/topic、通知与数据消息、高优先级/
+  声音/角标、token 缓存与自动刷新。详见 [docs/push.md](docs/push.md) ·
+  [docs/webpush.md](docs/webpush.md)。
 - **支付宝开放平台**：RSA2 请求/响应/通知验签，电脑网站/APP/当面付下单、
   查询、关闭、退款。详见 [docs/alipay.md](docs/alipay.md)。
 - **微信支付 API v3**：商户请求签名、JSAPI/Native 下单、查询/关闭订单、
@@ -186,6 +187,7 @@ imagex/               图片解码限制 / 缩放 / 缩略图 / 裁剪 / 编码
 cryptox/              AES-256-GCM 敏感字段加密与密钥轮换
 tenancy/              多租户上下文与 GORM 自动隔离插件
 push/                 推送抽象与 FCM HTTP v1 实现
+webpush/              Web Push：VAPID / RFC 8291 加密 / 浏览器通知
 wechatpay/            微信支付 API v3 签名/下单/查询/通知验签
 alipay/               支付宝 RSA2 签名/下单/查询/退款/通知验签
 webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试

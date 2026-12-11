@@ -33,6 +33,7 @@
 │  cryptox           AES-256-GCM / AAD / 版本化密文 / 密钥轮换                       │
 │  tenancy           租户上下文 / GORM 自动隔离 / 系统上下文 / HTTP 注入              │
 │  push              推送抽象 / FCM HTTP v1 / APNs HTTP-2 / token 缓存与重试          │
+│  webpush           Web Push：VAPID JWT / aes128gcm / 浏览器通知                    │
 │  wechatpay         微信支付 v3：签名 / 下单 / 查询 / 通知验签解密                  │
 │  alipay            支付宝 RSA2：下单 / 查询 / 退款 / 响应与通知验签                │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
