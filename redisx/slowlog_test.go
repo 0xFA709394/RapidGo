@@ -1,0 +1,38 @@
+package redisx
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+)
+
+func TestSlowCommandCallback(t *testing.T) {
+	mr := miniredis.RunT(t)
+	calls := make(chan struct {
+		command  string
+		duration time.Duration
+	}, 1)
+	client := NewClient(Options{
+		Addr: mr.Addr(), SlowQueryThreshold: time.Nanosecond,
+		SlowLog: func(command string, duration time.Duration) {
+			calls <- struct {
+				command  string
+				duration time.Duration
+			}{command, duration}
+		},
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	if err := client.Ping(context.Background()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case call := <-calls:
+		if call.command != "PING" || call.duration <= 0 {
+			t.Fatalf("call = %+v", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("slow command callback not invoked")
+	}
+}

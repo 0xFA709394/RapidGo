@@ -1,6 +1,8 @@
 package cache
 
 import (
+	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -8,11 +10,16 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
+	"log/slog"
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
 
 	"github.com/rapidgo/rapidgo/config"
 )
@@ -69,5 +76,34 @@ func TestRedisTLSConfigReloadableClientCert(t *testing.T) {
 	}
 	if cfg.GetCertificate == nil || cfg.MinVersion != tls.VersionTLS12 {
 		t.Fatalf("tls config = %+v", cfg)
+	}
+}
+
+func TestOpenRejectsInvalidTLS(t *testing.T) {
+	_, err := Open(config.Redis{
+		Enabled: true, Addr: "127.0.0.1:1",
+		TLS: config.RedisTLS{Enabled: true, CAFile: "/missing/ca.pem"},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err == nil {
+		t.Fatal("invalid TLS config should fail Open")
+	}
+}
+
+func TestOpenWiresSlowLog(t *testing.T) {
+	mr := miniredis.RunT(t)
+	var buf bytes.Buffer
+	client, err := Open(config.Redis{
+		Enabled: true, Driver: "redisx", Addr: mr.Addr(),
+		SlowQueryThreshold: time.Nanosecond,
+	}, slog.New(slog.NewTextHandler(&buf, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Stop(context.Background())
+	if err := client.Set(context.Background(), "k", "v", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "slow redis command") {
+		t.Fatalf("slow log missing:\n%s", buf.String())
 	}
 }

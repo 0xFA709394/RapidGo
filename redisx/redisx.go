@@ -27,16 +27,18 @@ var Nil = errors.New("redisx: nil")
 
 // Options 配置客户端。
 type Options struct {
-	Addr              string
-	Password          string
-	DB                int
-	Driver            string // redisx（默认）| go-redis
-	DialTimeout       time.Duration
-	ReadTimeout       time.Duration
-	WriteTimeout      time.Duration
-	PoolSize          int
-	IdleCheckInterval time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
-	TLSConfig         *tls.Config   // 非空时启用 TLS（含证书/最低版本）
+	Addr               string
+	Password           string
+	DB                 int
+	Driver             string // redisx（默认）| go-redis
+	DialTimeout        time.Duration
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	PoolSize           int
+	IdleCheckInterval  time.Duration // 空闲超过该时长后复用前 PING 校验，0=不检查
+	TLSConfig          *tls.Config   // 非空时启用 TLS（含证书/最低版本）
+	SlowQueryThreshold time.Duration // 超过该耗时的命令回调 SlowLog；0=关闭
+	SlowLog            func(command string, duration time.Duration)
 }
 
 const (
@@ -427,9 +429,17 @@ func (r *commandResult) result() (any, error) { return r.value, r.err }
 
 func (c *Client) do(ctx context.Context, args ...any) (result *commandResult) {
 	started := time.Now()
+	command := ""
+	if len(args) > 0 {
+		command = strings.ToUpper(fmt.Sprint(args[0]))
+	}
 	defer func() {
-		if c != nil && c.metrics != nil && len(args) > 0 {
-			c.metrics.RecordRedisCommand(strings.ToUpper(fmt.Sprint(args[0])), time.Since(started), result.err)
+		elapsed := time.Since(started)
+		if c != nil && c.metrics != nil && command != "" {
+			c.metrics.RecordRedisCommand(command, elapsed, result.err)
+		}
+		if c != nil && c.opts.SlowQueryThreshold > 0 && elapsed >= c.opts.SlowQueryThreshold && c.opts.SlowLog != nil {
+			c.opts.SlowLog(command, elapsed)
 		}
 	}()
 	if c == nil {

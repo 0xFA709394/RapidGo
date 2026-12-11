@@ -64,6 +64,7 @@ redis:
   read_timeout: 5s
   write_timeout: 5s
   idle_check_interval: 30s # 空闲连接复用前 PING；0=关闭
+  slow_query_threshold: 100ms # 慢命令 WARN 阈值；0=关闭
   # tls:
   #   enabled: true
   #   ca_file: "/etc/redis/ca.pem"

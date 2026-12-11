@@ -82,6 +82,33 @@ client := redisx.NewClient(redisx.Options{
 `cache.Open` 会读取 `config.Redis.Driver`；`auth`/`mq` 等接收 `*redisx.Client` 的构造器
 按传入客户端实际使用的驱动运行。
 
+## 慢命令日志
+
+```yaml
+redis:
+  slow_query_threshold: 100ms # 0=关闭
+```
+
+`cache` 会在命令耗时超过阈值时输出 WARN：
+
+```text
+level=WARN msg="slow redis command" command="GET" duration=250ms
+```
+
+底层也可直接设置：
+
+```go
+redisx.NewClient(redisx.Options{
+    Addr:               addr,
+    SlowQueryThreshold: 100 * time.Millisecond,
+    SlowLog: func(command string, duration time.Duration) { ... },
+})
+```
+
+- 只记录命令名与耗时，不记录 key/value，避免敏感信息泄漏；
+- 慢命令阈值以下不记录；
+- 回调在命令完成后同步执行，应快速返回。
+
 ## 连接池指标
 
 ```go
