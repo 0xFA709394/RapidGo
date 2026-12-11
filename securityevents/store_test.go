@@ -482,3 +482,16 @@ func TestLogExportObserver(t *testing.T) {
 		t.Fatalf("failure log = %s", buf.String())
 	}
 }
+
+func TestMultiExportObserver(t *testing.T) {
+	var calls []string
+	observer := MultiExportObserver(
+		func(string, Filter, int64, error) { calls = append(calls, "a") },
+		nil,
+		func(string, Filter, int64, error) { calls = append(calls, "b") },
+	)
+	observer("csv", Filter{}, 1, nil)
+	if len(calls) != 2 || calls[0] != "a" || calls[1] != "b" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}

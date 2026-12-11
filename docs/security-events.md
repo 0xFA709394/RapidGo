@@ -161,7 +161,18 @@ store.SetExportObserver(securityevents.LogExportObserver(log))
 ```
 
 输出格式、条数、过滤条件（reason/user/tenant/request_id/status/max_records）
-与错误；不记录导出内容。生产环境应结合保留策略定期清理：
+与错误；不记录导出内容。
+
+组合多个观察者：
+
+```go
+store.SetExportObserver(securityevents.MultiExportObserver(
+    securityevents.LogExportObserver(log),
+    auditObserver, // 自定义：写入审计/安全事件/指标
+))
+```
+
+`MultiExportObserver` 忽略 nil，按注册顺序同步调用。生产环境应结合保留策略定期清理：
 
 ```go
 for {

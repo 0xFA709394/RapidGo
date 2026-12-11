@@ -645,3 +645,18 @@ func LogExportObserver(log *slog.Logger) ExportObserver {
 		log.Info("security events exported", attrs...)
 	}
 }
+
+// MultiExportObserver 按顺序调用多个导出观察者，nil 会被忽略。
+func MultiExportObserver(observers ...ExportObserver) ExportObserver {
+	active := make([]ExportObserver, 0, len(observers))
+	for _, observer := range observers {
+		if observer != nil {
+			active = append(active, observer)
+		}
+	}
+	return func(format string, filter Filter, rows int64, err error) {
+		for _, observer := range active {
+			observer(format, filter, rows, err)
+		}
+	}
+}
