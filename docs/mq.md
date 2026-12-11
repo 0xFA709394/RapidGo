@@ -310,3 +310,20 @@ mq:
 - TLS/SASL 配置同时用于 Writer、Reader、Metadata 健康检查；
 - 客户端证书支持热更新（文件 mtime 变化后新连接加载），CA 文件变更仍需重启；
 - SCRAM 机制尚未接入，需要时可在 `mq.kafkaSecurity` 扩展。
+
+## Kafka 积压
+
+`KafkaBus.Backlog(ctx, topic, group)` 返回 Kafka lag：
+
+```go
+lag, err := kafkaBus.Backlog(ctx, "orders", "order-worker") // 消费组 lag
+total, err := kafkaBus.Backlog(ctx, "orders", "")           // topic 消息总数
+```
+
+- 有 group：汇总各分区 `latest offset - committed offset`；
+- 未提交 offset 的分区按 earliest offset 计算；
+- 无 group：汇总各分区 `last - first`；
+- 复用 Kafka TLS/SASL transport；
+- 查询通过 metadata / list offsets / offset fetch 完成，适合低频巡检，不建议高频调用。
+
+Kafka 积压依赖 broker 返回的 metadata 与 offset；Kafka 不可用时返回错误。
