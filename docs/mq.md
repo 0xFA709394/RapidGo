@@ -262,7 +262,11 @@ consumer := mq.NewConsumerWithConfig(bus, cfg.MQ, "order-worker", "orders", hand
     WithMetrics(metrics.New(cfg.App.Name))
 ```
 
-- `result=ok/error` 表示 handler 返回值；
+- 内存总线可额外输出订阅队列深度：
+  ```go
+  bus := mq.NewMemoryBus(log).WithMetrics(m)
+  ```
+  `mq_subscriber_queue_depth{topic="orders"}` 表示该 topic 全部进程内订阅队列长度；
 - 耗时只统计 handler 执行时间，不含 broker 拉取与重试退避；
 - 指标与 `/metrics` 共用内置 Prometheus 文本格式；
 - 消费失败明细仍需结合访问日志、安全事件/死信队列分析。

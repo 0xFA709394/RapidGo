@@ -18,6 +18,7 @@ import (
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Message 消息体。
@@ -115,10 +116,11 @@ var ErrSubscriberQueueFull = errors.New("mq: subscriber queue full")
 
 // MemoryBus 进程内广播总线：每个订阅者独立队列，Publish 扇出到全部订阅者。
 type MemoryBus struct {
-	mu     sync.Mutex
-	subs   map[string][]*memorySub // topic -> subs
-	closed bool
-	log    *slog.Logger
+	mu      sync.Mutex
+	subs    map[string][]*memorySub // topic -> subs
+	closed  bool
+	log     *slog.Logger
+	metrics *metrics.Metrics
 }
 
 type memorySub struct {
@@ -158,7 +160,14 @@ func (b *MemoryBus) Publish(ctx context.Context, msg Message) error {
 			errs = append(errs, fmt.Errorf("%w: topic %s", ErrSubscriberQueueFull, msg.Topic))
 		}
 	}
+	b.updateQueueDepthLocked(msg.Topic)
 	return errors.Join(errs...)
+}
+
+// WithMetrics 设置进程内订阅队列深度指标。
+func (b *MemoryBus) WithMetrics(m *metrics.Metrics) *MemoryBus {
+	b.metrics = m
+	return b
 }
 
 // Subscribe 注册订阅者并开始消费；handler 在独立 goroutine 中顺序执行。
@@ -183,6 +192,9 @@ func (b *MemoryBus) Subscribe(ctx context.Context, opts SubscribeOptions, handle
 				if !ok {
 					return
 				}
+				b.mu.Lock()
+				b.updateQueueDepthLocked(msg.Topic)
+				b.mu.Unlock()
 				if err := handler(ctx, msg); err != nil {
 					b.log.Error("handler error", "topic", msg.Topic, "err", err)
 				}
@@ -213,8 +225,24 @@ func (b *MemoryBus) Close() error {
 			sub.closeOnce.Do(func() { close(sub.ch) })
 		}
 	}
+	if b.metrics != nil {
+		for topic := range b.subs {
+			b.metrics.RecordMQQueueDepth(topic, 0)
+		}
+	}
 	b.subs = map[string][]*memorySub{}
 	return nil
+}
+
+func (b *MemoryBus) updateQueueDepthLocked(topic string) {
+	if b.metrics == nil {
+		return
+	}
+	depth := 0
+	for _, sub := range b.subs[topic] {
+		depth += len(sub.ch)
+	}
+	b.metrics.RecordMQQueueDepth(topic, depth)
 }
 
 // ---- kafka 实现 ----

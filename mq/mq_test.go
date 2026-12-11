@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/metrics"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -153,5 +157,42 @@ func TestNewBusMessageSizeLimit(t *testing.T) {
 	}
 	if err := bus.Publish(context.Background(), mq.Message{Topic: "t", Value: []byte("123456789")}); err != nil {
 		t.Fatalf("allowed publish = %v", err)
+	}
+}
+
+func TestMemoryBusQueueDepthMetric(t *testing.T) {
+	registry := metrics.New("test")
+	bus := mq.NewMemoryBus(nil).WithMetrics(registry)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err := bus.Subscribe(ctx, mq.SubscribeOptions{Topic: "orders"}, func(context.Context, mq.Message) error {
+		close(started)
+		<-release
+		close(done)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.Publish(context.Background(), mq.Message{Topic: "orders", Value: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	body := ""
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body = rec.Body.String()
+	if !strings.Contains(body, `test_mq_subscriber_queue_depth{topic="orders"} 0`) {
+		// 消费 goroutine 已在处理，深度应回到 0。
+		t.Fatalf("queue depth metric missing:\n%s", body)
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler did not finish")
 	}
 }

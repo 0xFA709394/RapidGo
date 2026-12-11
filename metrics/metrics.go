@@ -34,6 +34,7 @@ type Metrics struct {
 	SecurityEvents    *CounterVec
 	MQMessages        *CounterVec
 	MQDuration        *HistogramVec
+	MQQueueDepth      *GaugeVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -58,6 +59,8 @@ func New(namespace string) *Metrics {
 		"MQ messages handled by topic and result.", "topic", "result")
 	m.MQDuration = NewHistogramVec(namespace+"_mq_handler_duration_seconds",
 		"MQ handler latency by topic.", DefBuckets, "topic")
+	m.MQQueueDepth = NewGaugeVec(namespace+"_mq_subscriber_queue_depth",
+		"Current in-process MQ subscriber queue depth by topic.", "topic")
 	return m
 }
 
@@ -84,6 +87,14 @@ func (m *Metrics) StreamClosed() { m.GRPCActiveStreams.Dec() }
 
 // SetWSConns 更新 WebSocket 在线连接数。
 func (m *Metrics) SetWSConns(n int) { m.WSConns.Set(float64(n)) }
+
+// RecordMQQueueDepth 更新进程内订阅队列深度。
+func (m *Metrics) RecordMQQueueDepth(topic string, depth int) {
+	if m == nil || m.MQQueueDepth == nil {
+		return
+	}
+	m.MQQueueDepth.WithLabelValues(topic).Set(float64(depth))
+}
 
 // RecordMQMessage 记录一次 MQ 消费结果与耗时。
 func (m *Metrics) RecordMQMessage(topic, result string, d time.Duration) {
@@ -127,6 +138,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.SecurityEvents.write(buf)
 	m.MQMessages.write(buf)
 	m.MQDuration.write(buf)
+	m.MQQueueDepth.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
@@ -199,9 +211,11 @@ func (c *counter) add(value uint64) { c.value.Add(value) }
 
 // Gauge 是浮点仪表。
 type Gauge struct {
-	name  string
-	help  string
-	value atomic.Uint64
+	name        string
+	help        string
+	labels      []string
+	labelValues []string
+	value       atomic.Uint64
 }
 
 // NewGauge 创建仪表。
@@ -229,6 +243,75 @@ func (g *Gauge) Dec() { g.Add(-1) }
 
 func (g *Gauge) write(buf *bytes.Buffer) {
 	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s gauge\n%s %s\n", g.name, g.help, g.name, g.name, formatFloat(g.Value()))
+}
+
+func (g *Gauge) writeSample(buf *bytes.Buffer) {
+	labels := ""
+	if len(g.labels) > 0 {
+		labels = formatLabels(g.labels, g.labelValues)
+	}
+	fmt.Fprintf(buf, "%s%s %s\n", g.name, labels, formatFloat(g.Value()))
+}
+
+// GaugeVec 是带标签的仪表。
+type GaugeVec struct {
+	name   string
+	help   string
+	labels []string
+	mu     sync.Mutex
+	values map[string]*Gauge
+}
+
+// NewGaugeVec 创建带标签仪表。
+func NewGaugeVec(name, help string, labels ...string) *GaugeVec {
+	return &GaugeVec{name: name, help: help, labels: append([]string(nil), labels...), values: map[string]*Gauge{}}
+}
+
+// WithLabelValues 获取指定标签组合的仪表。
+func (g *GaugeVec) WithLabelValues(values ...string) *Gauge {
+	if len(values) != len(g.labels) {
+		panic("metrics: label count mismatch")
+	}
+	key := labelKey(g.labels, values)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if item := g.values[key]; item != nil {
+		return item
+	}
+	item := &Gauge{name: g.name, help: g.help, labels: g.labels, labelValues: append([]string(nil), values...)}
+	g.values[key] = item
+	return item
+}
+
+func (g *GaugeVec) write(buf *bytes.Buffer) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	fmt.Fprintf(buf, "# HELP %s %s\n# TYPE %s gauge\n", g.name, g.help, g.name)
+	for _, key := range sortedKeys(g.values) {
+		g.values[key].writeSample(buf)
+	}
+}
+
+func formatLabels(labels, values []string) string {
+	type pair struct{ name, value string }
+	pairs := make([]pair, 0, len(labels))
+	for i, label := range labels {
+		pairs = append(pairs, pair{name: label, value: values[i]})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].name < pairs[j].name })
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, item := range pairs {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(item.name)
+		b.WriteString(`="`)
+		b.WriteString(escapeLabel(item.value))
+		b.WriteByte('"')
+	}
+	b.WriteByte('}')
+	return b.String()
 }
 
 // Value 返回当前值。

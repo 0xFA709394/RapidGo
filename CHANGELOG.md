@@ -15,6 +15,8 @@
   避免大事务锁表，可接入 cron。
 - **出站域名白名单**：`httpx/client`、Webhook、通知渠道、短信网关和 Web Push
   支持 `AllowedHosts`（精确/通配域名），限制下游目标。
+- **MQ 积压指标**：内存总线新增 `mq_subscriber_queue_depth{topic}`，通过
+  `MemoryBus.WithMetrics` 接入。
 - **MQ 消费指标**：新增 `mq_messages_total{result,topic}` 与
   `mq_handler_duration_seconds`，`Consumer.WithMetrics` 接入。
 - **MQ 消费者健康检查**：`mq.Consumer` 实现 `health.Checker`，未启动/已停止/停机中
