@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **聊天告警通知**：`notify` 提供 Slack、Telegram、Discord、企业微信、钉钉发送器，
+  统一 Message/Sender、Markdown、长度校验、超时与 429/5xx 重试。
 - **Stripe 支付**：`stripe` 提供 PaymentIntent 创建/查询/确认/捕获/取消、退款、
   Webhook 签名验证、幂等键与可选 429/5xx 重试。
 - **腾讯云短信**：`sms.TencentSender` 实现 TC3-HMAC-SHA256 签名、模板参数有序发送、

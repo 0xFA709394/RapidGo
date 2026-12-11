@@ -36,6 +36,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   STARTTLS/隐式 TLS、超时取消与 Header 注入防护；`mailer.Renderer` 支持主题/文本/HTML
   模板、自动转义与 missingkey 校验；另内置 SendGrid v3 与 Mailgun HTTP 发送器。
   详见 [docs/mailer.md](docs/mailer.md)。
+- **聊天通知**：Slack、Telegram、Discord、企业微信、钉钉 Webhook，统一 Sender、
+  Markdown/文本、长度校验、超时与 429/5xx 重试。详见 [docs/notify.md](docs/notify.md)。
 - **短信通知**：统一 `Sender` 抽象与 E.164 手机号规范化/脱敏，内置阿里云短信直连
   （RPC 签名）、腾讯云短信（TC3-HMAC-SHA256）、通用 Webhook 网关（HMAC-SHA256、
   指数退避重试）与内存发送器。详见 [docs/sms.md](docs/sms.md)。
@@ -236,6 +238,7 @@ storage/s3/           S3/MinIO/OSS 兼容驱动（SigV4、预签名 URL、列表
 xlsx/                 Excel（XLSX）读写：Workbook/Sheet、样式、导入导出
 mailer/               SMTP 邮件通知（文本/HTML、TLS）
 sms/                  阿里云/腾讯云短信 / Webhook / 内存发送器
+notify/               聊天告警：Slack / Telegram / Discord / 企业微信 / 钉钉
 cronx/                定时任务组件
 worker/               有界后台任务池（背压、重试、优雅停机）
 grpcx/                gRPC 组件 + HTTP→gRPC JSON Gateway
