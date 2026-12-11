@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **安全事件中间件**：新增 `middleware.SecurityEvents`/`SecurityLog`，将 401/403/
+  413/429 拒绝转换为结构化安全事件，支持自定义状态码和代理信任配置。
 - **HTTP/gRPC 连接数上限**：新增 `http.max_conns` 与 `grpc.max_conns`，
   通过内部 `netlimit.Listener` 限制同时连接数，避免连接耗尽。
 - **全局请求体上限**：新增 `http.max_body_bytes`，服务器在路由前应用

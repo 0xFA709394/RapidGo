@@ -1,0 +1,57 @@
+# 安全事件
+
+`middleware.SecurityEvents` 将安全相关的拒绝响应转换为结构化事件，便于审计、告警和
+SIEM 接入，而不复制请求体或敏感 Header。
+
+默认监听：
+
+| HTTP 状态 | Reason |
+|---|---|
+| 401 | `unauthorized` |
+| 403 | `forbidden` |
+| 413 | `payload_too_large` |
+| 429 | `rate_limited` |
+
+## 接入
+
+```go
+router.Use(middleware.RequestID(log)) // 先生成 request_id
+router.Use(middleware.JWT(cfg.JWT.Secret))
+router.Use(middleware.SecurityEvents(func(ctx context.Context, event middleware.SecurityEvent) {
+    // 快速返回：写日志、消息队列或审计库；不要阻塞请求。
+    securitySink.Send(event)
+}))
+```
+
+也可直接写结构化 WARN 日志：
+
+```go
+router.Use(middleware.SecurityLog(log))
+```
+
+事件字段：
+
+- `reason`、`status`
+- `user_id`、`tenant_id`（若已通过 JWT/API Key 注入 Principal）
+- `method`、路由模式 `path`
+- `client_ip`、`request_id`
+
+## 顺序与信任边界
+
+- 放在 `RequestID`、认证中间件之后，才能拿到请求 ID 和用户身份；
+- 默认不信任 `X-Forwarded-For`；只有在直接上游会清洗该头时才设置
+  `TrustProxy: true`；
+- 只记录拒绝事件，不记录 2xx/5xx；5xx 由访问日志、Recovery 和指标处理；
+- Sink 应快速返回并自行异步落库/重试，避免拖慢安全拒绝路径；
+- 可自定义状态码映射：
+
+```go
+middleware.SecurityEventsWithOptions(sink, middleware.SecurityEventOptions{
+    Statuses: map[int]string{451: "legal_blocked"},
+})
+```
+
+## 与 audit 的区别
+
+`middleware.Audit` 记录写操作（POST/PUT/PATCH/DELETE）的业务审计；`SecurityEvents`
+关注认证/授权/限流/体积等安全拒绝，适合单独配置告警规则和保留周期。
