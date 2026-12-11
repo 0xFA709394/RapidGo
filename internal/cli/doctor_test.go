@@ -48,3 +48,13 @@ func TestDoctorTLSMismatch(t *testing.T) {
 		t.Fatalf("expected grpc tls error: %+v", findings)
 	}
 }
+
+func TestDoctorJSON(t *testing.T) {
+	data, err := DoctorJSON(config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(data), "[") || !strings.Contains(string(data), `"Level"`) {
+		t.Fatalf("unexpected JSON: %s", data)
+	}
+}

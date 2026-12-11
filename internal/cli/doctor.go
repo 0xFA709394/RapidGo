@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -100,9 +101,15 @@ func Doctor(cfg *config.Config) []Finding {
 	return out
 }
 
+// DoctorJSON 以 JSON 输出检查结果，便于 CI 集成。
+func DoctorJSON(cfg *config.Config) ([]byte, error) {
+	return json.MarshalIndent(Doctor(cfg), "", "  ")
+}
+
 // NewDoctorCmd 创建 `rapidgo doctor` 命令。
 func NewDoctorCmd() *Command {
 	cfgPath := "configs/config.yaml"
+	format := "text"
 	cmd := &Command{
 		Use:   "doctor",
 		Short: "检查配置的生产风险",
@@ -114,13 +121,23 @@ func NewDoctorCmd() *Command {
 			findings := Doctor(cfg)
 			errors := 0
 			for _, finding := range findings {
-				fmt.Printf("[%s] %s\n", strings.ToUpper(finding.Level), finding.Message)
 				if finding.Level == "error" {
 					errors++
 				}
 			}
-			if len(findings) == 0 {
-				fmt.Println("OK: 未发现明显风险")
+			if format == "json" {
+				data, err := json.MarshalIndent(findings, "", "  ")
+				if err != nil {
+					return err
+				}
+				fmt.Println(string(data))
+			} else {
+				for _, finding := range findings {
+					fmt.Printf("[%s] %s\n", strings.ToUpper(finding.Level), finding.Message)
+				}
+				if len(findings) == 0 {
+					fmt.Println("OK: 未发现明显风险")
+				}
 			}
 			if errors > 0 {
 				return fmt.Errorf("发现 %d 个配置错误", errors)
@@ -129,5 +146,6 @@ func NewDoctorCmd() *Command {
 		},
 	}
 	cmd.Flags().StringVar(&cfgPath, "config", cfgPath, "配置文件路径")
+	cmd.Flags().StringVar(&format, "format", format, "输出格式 text|json")
 	return cmd
 }
