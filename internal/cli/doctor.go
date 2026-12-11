@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"strings"
@@ -70,6 +71,35 @@ func Doctor(cfg *config.Config) []Finding {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(data) {
 			add("error", label+" 不含有效证书: "+path)
+			return
+		}
+		rest := data
+		var earliest time.Time
+		for {
+			block, remaining := pem.Decode(rest)
+			if block == nil {
+				break
+			}
+			rest = remaining
+			if block.Type != "CERTIFICATE" {
+				continue
+			}
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				continue
+			}
+			if earliest.IsZero() || cert.NotAfter.Before(earliest) {
+				earliest = cert.NotAfter
+			}
+		}
+		if earliest.IsZero() {
+			return
+		}
+		now := time.Now()
+		if now.After(earliest) {
+			add("error", label+" 已过期: "+earliest.Format(time.RFC3339))
+		} else if earliest.Sub(now) < 30*24*time.Hour {
+			add("warn", label+" 将在 30 天内过期: "+earliest.Format(time.RFC3339))
 		}
 	}
 	prod := cfg.App.Env == "prod"

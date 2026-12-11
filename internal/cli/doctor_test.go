@@ -155,3 +155,21 @@ func TestDoctorRejectsExpiredCert(t *testing.T) {
 		t.Fatalf("expected expired cert error: %+v", findings)
 	}
 }
+
+func TestDoctorRejectsExpiredCA(t *testing.T) {
+	dir := t.TempDir()
+	caPath := filepath.Join(dir, "ca.pem")
+	writeSelfSigned(t, caPath, filepath.Join(dir, "ca.key"), time.Now().Add(-time.Minute))
+	cfg := config.Default()
+	cfg.HTTP.TLS.ClientCAFile = caPath
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "已过期") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected expired CA error: %+v", findings)
+	}
+}
