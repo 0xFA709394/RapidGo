@@ -35,6 +35,7 @@ var (
 	ErrInvalidRequest  = errors.New("uploads: invalid upload request")
 	ErrScanFailed      = errors.New("uploads: content scan failed")
 	ErrUnsupportedType = errors.New("uploads: unsupported content type")
+	ErrUnsupportedExt  = errors.New("uploads: unsupported file extension")
 )
 
 // Scanner 在落库前检查完整文件内容；返回错误时 Complete 失败且不写入对象存储。
@@ -57,6 +58,7 @@ type Options struct {
 	Now          func() time.Time
 	Scanner      Scanner  // 可选，落库前内容校验/病毒扫描
 	AllowedTypes []string // 可选，允许的 MIME 类型（支持 image/*）
+	AllowedExts  []string // 可选，允许的文件扩展名（如 .png/.jpg）
 }
 
 // CreateRequest 是创建上传会话参数。
@@ -148,6 +150,7 @@ type Manager struct {
 	now          func() time.Time
 	scanner      Scanner
 	allowedTypes []string
+	allowedExts  []string
 	locks        [64]sync.Mutex
 }
 
@@ -200,6 +203,7 @@ func New(opts Options) (*Manager, error) {
 		now:          opts.Now,
 		scanner:      opts.Scanner,
 		allowedTypes: normalizeTypes(opts.AllowedTypes),
+		allowedExts:  normalizeExts(opts.AllowedExts),
 	}, nil
 }
 
@@ -210,6 +214,9 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (View, error) {
 	}
 	if req.Size <= 0 || req.Size > m.maxSize {
 		return View{}, fmt.Errorf("%w: size must be 1-%d", ErrTooLarge, m.maxSize)
+	}
+	if len(m.allowedExts) > 0 && !extensionAllowed(req.Filename, m.allowedExts) {
+		return View{}, fmt.Errorf("%w: %s", ErrUnsupportedExt, filepath.Ext(req.Filename))
 	}
 	chunkSize := req.ChunkSize
 	if chunkSize <= 0 {
@@ -506,6 +513,34 @@ func normalizeTypes(types []string) []string {
 		}
 	}
 	return out
+}
+
+func normalizeExts(exts []string) []string {
+	out := make([]string, 0, len(exts))
+	for _, value := range exts {
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value == "" {
+			continue
+		}
+		if !strings.HasPrefix(value, ".") {
+			value = "." + value
+		}
+		out = append(out, value)
+	}
+	return out
+}
+
+func extensionAllowed(filename string, allowed []string) bool {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == "" {
+		return false
+	}
+	for _, candidate := range allowed {
+		if candidate == ext {
+			return true
+		}
+	}
+	return false
 }
 
 func contentTypeAllowed(contentType string, allowed []string) bool {

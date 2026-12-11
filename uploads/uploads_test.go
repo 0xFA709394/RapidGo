@@ -413,3 +413,20 @@ func TestCompleteAllowedTypes(t *testing.T) {
 		t.Fatal("rejected content must not be stored")
 	}
 }
+
+func TestCreateAllowedExtensions(t *testing.T) {
+	manager, _, _ := setup(t, Options{ChunkSize: 4, AllowedExts: []string{"txt", ".PNG"}})
+	ctx := context.Background()
+	if _, err := manager.Create(ctx, CreateRequest{Size: 4, Filename: "a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Create(ctx, CreateRequest{Size: 4, Filename: "b.PNG"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Create(ctx, CreateRequest{Size: 4, Filename: "evil.exe"}); !errors.Is(err, ErrUnsupportedExt) {
+		t.Fatalf("exe error = %v", err)
+	}
+	if _, err := manager.Create(ctx, CreateRequest{Size: 4}); !errors.Is(err, ErrUnsupportedExt) {
+		t.Fatalf("missing filename error = %v", err)
+	}
+}

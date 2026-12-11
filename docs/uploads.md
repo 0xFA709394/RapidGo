@@ -74,6 +74,15 @@ POST /api/uploads/{id}/complete
 服务端按序合并分片，校验总大小与可选 SHA256，再调用 `storage.Store.Put`。成功后删除
 会话与临时分片，返回对象 `key/size`。
 
+## 扩展名白名单
+
+```go
+AllowedExts: []string{".png", ".jpg", "pdf"} // 可省略前导点，大小写不敏感
+```
+
+配置后 `Create` 即校验 `Filename` 扩展名；不匹配返回 `uploads.ErrUnsupportedExt`。
+扩展名可被伪造，应与 MIME 白名单、内容扫描组合使用。未提供 Filename 时会被拒绝。
+
 ## MIME 白名单
 
 ```go
