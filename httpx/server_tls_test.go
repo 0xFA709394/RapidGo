@@ -276,3 +276,109 @@ func TestServerMTLS(t *testing.T) {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
+
+func writeClientCA(t *testing.T, dir string) (caFile, clientCert, clientKey string) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(10), Subject: pkix.Name{CommonName: "rotated-ca"},
+		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTemplate, caTemplate, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientKeyPair, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(11), Subject: pkix.Name{CommonName: "rotated-client"},
+		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	clientDER, err := x509.CreateCertificate(rand.Reader, clientTemplate, caCert, &clientKeyPair.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientKeyDER, err := x509.MarshalECPrivateKey(clientKeyPair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caFile = filepath.Join(dir, "rotated-ca.pem")
+	clientCert = filepath.Join(dir, "rotated-client.pem")
+	clientKey = filepath.Join(dir, "rotated-client-key.pem")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clientCert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: clientDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clientKey, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: clientKeyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return caFile, clientCert, clientKey
+}
+
+func TestServerMTLSReloadsClientCA(t *testing.T) {
+	caFile, serverCert, serverKey, clientCert, clientKey := writeMTLSCertificates(t, t.TempDir())
+	s := httpx.NewServer(config.HTTP{
+		Addr: "127.0.0.1:0",
+		TLS: config.TLS{
+			CertFile: serverCert, KeyFile: serverKey,
+			ClientCAFile: caFile, RequireClientCert: true,
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Router().GET("/", func(c *httpx.Ctx) error { return c.OK(nil) })
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop(t.Context())
+
+	client := func(certFile, keyFile string) *http.Client {
+		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true, Certificates: []tls.Certificate{pair},
+		}}}
+	}
+	oldClient := client(clientCert, clientKey)
+	if resp, err := oldClient.Get("https://" + s.Addr() + "/"); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = resp.Body.Close()
+	}
+
+	rotatedCA, rotatedCert, rotatedKey := writeClientCA(t, t.TempDir())
+	newCA, err := os.ReadFile(rotatedCA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if err := os.WriteFile(caFile, newCA, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	newClient := client(rotatedCert, rotatedKey)
+	if resp, err := newClient.Get("https://" + s.Addr() + "/"); err != nil {
+		t.Fatalf("new CA client rejected: %v", err)
+	} else {
+		_ = resp.Body.Close()
+	}
+	rejected := client(clientCert, clientKey)
+	if resp, err := rejected.Get("https://" + s.Addr() + "/"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("old CA client should be rejected after CA rotation")
+	}
+}
