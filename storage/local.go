@@ -134,6 +134,11 @@ func (l *Local) Put(ctx context.Context, key string, content io.Reader, size int
 	if err := os.Rename(temporaryPath, fullPath); err != nil {
 		return Object{}, fmt.Errorf("storage: commit object: %w", err)
 	}
+	// 目录 fsync 保证 rename 在崩溃后仍可见；部分平台不支持，失败不回滚已提交对象。
+	if dir, err := os.Open(filepath.Dir(fullPath)); err == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
 	return Object{Key: key, Size: written}, nil
 }
 
