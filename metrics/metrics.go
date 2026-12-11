@@ -108,6 +108,7 @@ type Metrics struct {
 	HealthChecks            *CounterVec
 	HealthDuration          *HistogramVec
 	HealthReady             *Gauge
+	AuthEvents              *CounterVec
 	CronRuns                *CounterVec
 	CronDuration            *HistogramVec
 	CronNextRun             *GaugeVec
@@ -227,6 +228,7 @@ func New(namespace string) *Metrics {
 	m.HealthChecks = NewCounterVec(namespace+"_health_checks_total", "Readiness dependency checks by name and result.", "name", "result")
 	m.HealthDuration = NewHistogramVec(namespace+"_health_check_duration_seconds", "Readiness dependency check latency by name.", DefBuckets, "name")
 	m.HealthReady = NewGauge(namespace+"_health_ready", "1 when the instance is ready, 0 when draining/not ready.")
+	m.AuthEvents = NewCounterVec(namespace+"_auth_events_total", "Authentication guard events.", "event")
 	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
 	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
 	m.CronNextRun = NewGaugeVec(namespace+"_cron_next_run_timestamp_seconds", "Next scheduled run by job.", "job")
@@ -515,6 +517,13 @@ func (m *Metrics) RecordCron(job string, d time.Duration, err error) {
 		result = "error"
 	}
 	m.RecordCronResult(job, d, result)
+}
+
+// RecordAuthEvent 记录认证守卫事件。
+func (m *Metrics) RecordAuthEvent(event string) {
+	if m != nil && m.AuthEvents != nil && event != "" {
+		m.AuthEvents.WithLabelValues(event).Inc()
+	}
 }
 
 // RecordHealthCheck 记录一次依赖探活结果与耗时。
@@ -937,6 +946,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HealthChecks.write(buf)
 	m.HealthDuration.write(buf)
 	m.HealthReady.write(buf)
+	m.AuthEvents.write(buf)
 	m.CronRuns.write(buf)
 	m.CronDuration.write(buf)
 	m.CronNextRun.write(buf)

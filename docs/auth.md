@@ -516,6 +516,21 @@ func login(c *httpx.Ctx) error {
 Check/Fail/Succeed 都返回错误；显式 `FailOpen: true` 时跳过锁定以可用性优先，应配合
 Redis 告警，避免长期无保护运行。
 
+登录守卫指标：
+
+```go
+guard, _ := auth.NewLoginGuard(redisClient.Raw(), auth.LoginGuardOptions{
+    Metrics: metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_auth_events_total{event="failed"} 3
+app_auth_events_total{event="locked"} 1
+app_auth_events_total{event="succeeded"} 100
+app_auth_events_total{event="error"} 0
+```
+
 ## 多租户身份
 
 标准 Claims 和 Principal 支持可选 `tenant_id`，单租户请求为空，不影响原有 API：

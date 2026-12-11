@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/redisx"
 )
 
@@ -29,6 +30,7 @@ type LoginGuardOptions struct {
 	Lockout     time.Duration
 	Prefix      string
 	FailOpen    bool
+	Metrics     *metrics.Metrics
 }
 
 // LoginGuard 使用 Redis 在多实例间共享登录失败计数和锁定状态。
@@ -39,6 +41,7 @@ type LoginGuard struct {
 	lockout     time.Duration
 	prefix      string
 	failOpen    bool
+	metrics     *metrics.Metrics
 }
 
 // NewLoginGuard 创建登录防暴力破解守卫。
@@ -61,7 +64,7 @@ func NewLoginGuard(client *redisx.Client, opts LoginGuardOptions) (*LoginGuard, 
 	if opts.Prefix == "" {
 		opts.Prefix = "rapidgo:login-guard:"
 	}
-	return &LoginGuard{client: client, maxAttempts: opts.MaxAttempts, window: opts.Window, lockout: opts.Lockout, prefix: opts.Prefix, failOpen: opts.FailOpen}, nil
+	return &LoginGuard{client: client, maxAttempts: opts.MaxAttempts, window: opts.Window, lockout: opts.Lockout, prefix: opts.Prefix, failOpen: opts.FailOpen, metrics: opts.Metrics}, nil
 }
 
 // Check 检查账号是否已锁定，返回带 RetryAfter 的 LoginLockError。
@@ -79,6 +82,7 @@ func (g *LoginGuard) Check(ctx context.Context, userID string) error {
 	if ttl < 0 {
 		ttl = g.lockout
 	}
+	g.metrics.RecordAuthEvent("locked")
 	return &LoginLockError{RetryAfter: ttl}
 }
 
@@ -103,6 +107,7 @@ func (g *LoginGuard) Fail(ctx context.Context, userID string) error {
 	if userID == "" {
 		return errors.New("auth: user ID required")
 	}
+	g.metrics.RecordAuthEvent("failed")
 	result, err := g.client.Eval(ctx, loginFailureScript, []string{g.key(userID, "failures"), g.key(userID, "lock")},
 		g.window.Milliseconds(), g.maxAttempts, g.lockout.Milliseconds()).Int64Slice()
 	if err != nil {
@@ -113,6 +118,7 @@ func (g *LoginGuard) Fail(ctx context.Context, userID string) error {
 		if ttl < 0 {
 			ttl = g.lockout
 		}
+		g.metrics.RecordAuthEvent("locked")
 		return &LoginLockError{RetryAfter: ttl}
 	}
 	return nil
@@ -126,10 +132,12 @@ func (g *LoginGuard) Succeed(ctx context.Context, userID string) error {
 	if err := g.client.Del(ctx, g.key(userID, "failures"), g.key(userID, "lock")).Err(); err != nil {
 		return g.allowFailure(fmt.Errorf("auth: clear login failures: %w", err))
 	}
+	g.metrics.RecordAuthEvent("succeeded")
 	return nil
 }
 
 func (g *LoginGuard) allowFailure(err error) error {
+	g.metrics.RecordAuthEvent("error")
 	if g.failOpen {
 		return nil
 	}
