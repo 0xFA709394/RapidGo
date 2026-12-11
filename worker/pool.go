@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 var (
@@ -70,6 +71,14 @@ type Pool struct {
 
 	submitters     sync.WaitGroup
 	workersStopped bool
+
+	metrics     *metrics.Metrics
+	statsStop   chan struct{}
+	statsWG     sync.WaitGroup
+	statsMu     sync.Mutex
+	lastSuccess uint64
+	lastFailed  uint64
+	lastRetries uint64
 }
 
 // New 创建任务池。默认 4 个 worker、队列容量 256、失败不重试。
@@ -110,6 +119,12 @@ func New(opts Options) (*Pool, error) {
 	}, nil
 }
 
+// WithMetrics 绑定 Worker Pool 指标。
+func (p *Pool) WithMetrics(m *metrics.Metrics) *Pool {
+	p.metrics = m
+	return p
+}
+
 // Name 组件名。
 func (p *Pool) Name() string { return "worker" }
 
@@ -138,6 +153,12 @@ func (p *Pool) Start(context.Context) error {
 		wg.Wait()
 		close(p.done)
 	}()
+	if p.metrics != nil {
+		stop := make(chan struct{})
+		p.statsStop = stop
+		p.statsWG.Add(1)
+		go p.collectStats(stop)
+	}
 	return nil
 }
 
@@ -186,6 +207,11 @@ func (p *Pool) Stop(ctx context.Context) error {
 	cancel, done := p.cancel, p.done
 	p.mu.Unlock()
 
+	if stop := p.statsStop; stop != nil {
+		close(stop)
+		p.statsStop = nil
+		p.statsWG.Wait()
+	}
 	p.submitters.Wait()
 	p.mu.Lock()
 	if !p.workersStopped {
@@ -202,6 +228,36 @@ func (p *Pool) Stop(ctx context.Context) error {
 		cancel()
 		return ctx.Err()
 	}
+}
+
+func (p *Pool) collectStats(stop <-chan struct{}) {
+	defer p.statsWG.Done()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	p.CollectMetrics()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			p.CollectMetrics()
+		}
+	}
+}
+
+// CollectMetrics 立即刷新一次 Worker Pool 指标。
+func (p *Pool) CollectMetrics() {
+	if p.metrics == nil {
+		return
+	}
+	p.statsMu.Lock()
+	defer p.statsMu.Unlock()
+	stats := p.Stats()
+	succeeded := stats.Succeeded - p.lastSuccess
+	failed := stats.Failed - p.lastFailed
+	retries := stats.Retries - p.lastRetries
+	p.lastSuccess, p.lastFailed, p.lastRetries = stats.Succeeded, stats.Failed, stats.Retries
+	p.metrics.RecordWorker(int(stats.Active), stats.Queue, succeeded, failed, retries)
 }
 
 func (p *Pool) work(ctx context.Context) {

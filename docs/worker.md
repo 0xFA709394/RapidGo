@@ -62,6 +62,24 @@ MQ + Outbox。
 Stop 超时会取消任务 Context 并返回错误。任务应监听 `taskCtx.Done()`；Go 无法强杀
 忽略 Context 的函数，因此阻塞且不可取消的第三方调用仍可能拖延 goroutine 退出。
 
+## 指标
+
+```go
+pool.WithMetrics(metrics.New(cfg.App.Name))
+```
+
+每 15 秒刷新：
+
+```text
+app_worker_active_tasks 2
+app_worker_queue_depth 5
+app_worker_succeeded_total 1000
+app_worker_failed_total 2
+app_worker_retries_total 7
+```
+
+`queue_depth` 持续升高说明消费能力不足；`failed_total` 表示耗尽重试的任务数。
+
 ## 可靠性边界
 
 Worker Pool 是**单进程、非持久化**队列。进程崩溃、强制退出或 Stop 超时后，未完成任务

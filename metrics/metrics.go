@@ -63,6 +63,11 @@ type Metrics struct {
 	OutboxPublish        *CounterVec
 	OutboxPublishTime    *HistogramVec
 	OutboxLeaseConflicts *Counter
+	WorkerActive         *Gauge
+	WorkerQueue          *Gauge
+	WorkerSucceeded      *Counter
+	WorkerFailed         *Counter
+	WorkerRetries        *Counter
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -127,6 +132,11 @@ func New(namespace string) *Metrics {
 	m.OutboxPublish = NewCounterVec(namespace+"_outbox_publish_total", "Outbox publish attempts by result.", "result")
 	m.OutboxPublishTime = NewHistogramVec(namespace+"_outbox_publish_duration_seconds", "Outbox publish latency.", DefBuckets)
 	m.OutboxLeaseConflicts = NewCounter(namespace+"_outbox_lease_conflicts_total", "Outbox claim conflicts due to concurrent relays.")
+	m.WorkerActive = NewGauge(namespace+"_worker_active_tasks", "Current active worker tasks.")
+	m.WorkerQueue = NewGauge(namespace+"_worker_queue_depth", "Current worker queue depth.")
+	m.WorkerSucceeded = NewCounter(namespace+"_worker_succeeded_total", "Worker tasks succeeded.")
+	m.WorkerFailed = NewCounter(namespace+"_worker_failed_total", "Worker tasks failed after retries.")
+	m.WorkerRetries = NewCounter(namespace+"_worker_retries_total", "Worker task retries.")
 	return m
 }
 
@@ -250,6 +260,28 @@ func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
 func (m *Metrics) RecordOutboxLeaseConflict() {
 	if m != nil && m.OutboxLeaseConflicts != nil {
 		m.OutboxLeaseConflicts.Inc()
+	}
+}
+
+// RecordWorker 更新 worker 池指标；累计值为增量。
+func (m *Metrics) RecordWorker(active, queue int, succeeded, failed, retries uint64) {
+	if m == nil {
+		return
+	}
+	if m.WorkerActive != nil {
+		m.WorkerActive.Set(float64(active))
+	}
+	if m.WorkerQueue != nil {
+		m.WorkerQueue.Set(float64(queue))
+	}
+	if m.WorkerSucceeded != nil && succeeded > 0 {
+		m.WorkerSucceeded.Add(succeeded)
+	}
+	if m.WorkerFailed != nil && failed > 0 {
+		m.WorkerFailed.Add(failed)
+	}
+	if m.WorkerRetries != nil && retries > 0 {
+		m.WorkerRetries.Add(retries)
 	}
 }
 
@@ -423,6 +455,11 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.OutboxPublish.write(buf)
 	m.OutboxPublishTime.write(buf)
 	m.OutboxLeaseConflicts.write(buf)
+	m.WorkerActive.write(buf)
+	m.WorkerQueue.write(buf)
+	m.WorkerSucceeded.write(buf)
+	m.WorkerFailed.write(buf)
+	m.WorkerRetries.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
