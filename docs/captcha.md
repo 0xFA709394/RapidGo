@@ -83,8 +83,7 @@ m, err := captcha.New(captcha.Options{
 })
 ```
 
-`redisClient` 可为 `*redis.Client` 或任意 `redis.UniversalClient`；
-也可复用框架 `cache.Client.Raw()`：
+`redisClient` 为 `*redisx.Client`；也可复用框架 `cache.Client.Raw()`：
 
 ```go
 store := captcha.NewRedisStore(cacheClient.Raw(), "captcha:")

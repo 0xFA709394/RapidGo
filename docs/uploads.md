@@ -92,6 +92,7 @@ POST /api/uploads/{id}/complete
 默认会话存储在进程内、分片在本地临时目录，仅适合单实例。多实例可组合：
 
 ```go
+redisClient := redisx.NewClient(redisx.Options{Addr: os.Getenv("REDIS_ADDR")})
 sessions := uploads.NewRedisSessionStore(redisClient, "uploads:session:")
 manager, err := uploads.New(uploads.Options{
     Store:     files,

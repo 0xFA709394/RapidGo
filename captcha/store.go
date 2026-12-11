@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // Store 保存验证码答案。Take 必须是原子的「读取并删除」，
@@ -107,13 +107,13 @@ func (s *MemoryStore) purgeExpiredLocked(now time.Time) {
 // RedisStore 基于 Redis 的验证码存储，适用于多实例部署。
 // Take 使用 GETDEL（Redis 6.2+）保证读取与删除的原子性。
 type RedisStore struct {
-	rdb    redis.UniversalClient
+	rdb    *redisx.Client
 	prefix string
 }
 
 // NewRedisStore 创建 Redis 存储。prefix 为空时使用 "captcha:"；
 // 传入的 prefix 会原样拼在挑战 ID 前。
-func NewRedisStore(rdb redis.UniversalClient, prefix string) *RedisStore {
+func NewRedisStore(rdb *redisx.Client, prefix string) *RedisStore {
 	if strings.TrimSpace(prefix) == "" {
 		prefix = "captcha:"
 	}
@@ -140,7 +140,7 @@ func (s *RedisStore) Take(ctx context.Context, id string) (string, bool, error) 
 		return "", false, errors.New("captcha: redis client required")
 	}
 	value, err := s.rdb.GetDel(ctx, s.key(id)).Result()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, redisx.Nil) {
 		return "", false, nil
 	}
 	if err != nil {

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 func TestMemoryStore(t *testing.T) {
@@ -80,7 +80,7 @@ func TestMemoryStoreCapacity(t *testing.T) {
 
 func TestRedisStore(t *testing.T) {
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	s := NewRedisStore(rdb, "cap:")
 	ctx := context.Background()

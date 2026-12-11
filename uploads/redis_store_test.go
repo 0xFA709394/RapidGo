@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 func TestRedisSessionStore(t *testing.T) {
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 	store := NewRedisSessionStore(rdb, "test:")
 	ctx := context.Background()
@@ -61,7 +61,7 @@ func TestRedisSessionStoreValidation(t *testing.T) {
 		t.Fatal("nil store should fail")
 	}
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 	store = NewRedisSessionStore(rdb, "")
 	if err := store.Create(context.Background(), Session{ID: "x", ExpiresAt: time.Now().Add(-time.Second)}); err == nil {

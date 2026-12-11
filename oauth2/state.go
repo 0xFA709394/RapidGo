@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // StateStore 保存授权流程的 state、PKCE verifier 与返回地址。
@@ -93,12 +93,12 @@ func (s *MemoryStateStore) Len() int {
 // RedisStateStore 使用 Redis 保存 state，适合多实例部署。
 // Take 使用 GETDEL（Redis 6.2+）保证原子一次性消费。
 type RedisStateStore struct {
-	rdb    redis.UniversalClient
+	rdb    *redisx.Client
 	prefix string
 }
 
 // NewRedisStateStore 创建 Redis state 存储；prefix 为空时使用 "oauth2:state:"。
-func NewRedisStateStore(rdb redis.UniversalClient, prefix string) *RedisStateStore {
+func NewRedisStateStore(rdb *redisx.Client, prefix string) *RedisStateStore {
 	if strings.TrimSpace(prefix) == "" {
 		prefix = "oauth2:state:"
 	}
@@ -130,7 +130,7 @@ func (s *RedisStateStore) Take(ctx context.Context, id string) (State, bool, err
 		return State{}, false, errors.New("oauth2: redis client required")
 	}
 	data, err := s.rdb.GetDel(ctx, s.key(id)).Bytes()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, redisx.Nil) {
 		return State{}, false, nil
 	}
 	if err != nil {

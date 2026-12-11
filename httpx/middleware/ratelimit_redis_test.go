@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/httpx/middleware"
@@ -16,7 +16,7 @@ import (
 
 func TestRedisRateLimitWindowAndHeaders(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	handler := middleware.RedisRateLimit(client, middleware.RedisRateLimitOptions{
 		Limit: 2, Window: time.Minute,
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
@@ -44,7 +44,7 @@ func TestRedisRateLimitWindowAndHeaders(t *testing.T) {
 
 func TestRedisRateLimitSharesInstancesAndSeparatesUsers(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	opts := middleware.RedisRateLimitOptions{Limit: 1, Window: time.Minute, KeyFunc: middleware.RateLimitByUser}
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	firstInstance := middleware.RedisRateLimit(client, opts)(next)
@@ -69,7 +69,7 @@ func TestRedisRateLimitSharesInstancesAndSeparatesUsers(t *testing.T) {
 
 func TestRedisRateLimitFailurePolicy(t *testing.T) {
 	mr := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	mr.Close()
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	closed := middleware.RedisRateLimit(client, middleware.RedisRateLimitOptions{})(next)

@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 func redisTestSource(t *testing.T, key, value string) (*Manager, *RedisSource, *miniredis.Miniredis) {
 	t.Helper()
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	if err := mr.Set(key, value); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestRedisFeatureFlagSourcePolling(t *testing.T) {
 
 func TestRedisFeatureFlagSourceValidation(t *testing.T) {
 	mr := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	rdb := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 	if _, err := NewRedisSource(nil, rdb, "k", time.Second); err == nil {
 		t.Fatal("nil manager should fail")

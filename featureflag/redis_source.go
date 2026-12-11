@@ -10,14 +10,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // RedisSource 从 Redis key 轮询 JSON 特性开关（支持 {"flags":[...]} 或裸数组），
 // 适合多实例共享开关配置。实现 rapidgo.Component。
 type RedisSource struct {
 	manager  *Manager
-	rdb      redis.UniversalClient
+	rdb      *redisx.Client
 	key      string
 	interval time.Duration
 	log      *slog.Logger
@@ -31,7 +31,7 @@ type RedisSource struct {
 }
 
 // NewRedisSource 创建 Redis 特性开关源；interval<=0 使用 30s。
-func NewRedisSource(manager *Manager, rdb redis.UniversalClient, key string, interval time.Duration) (*RedisSource, error) {
+func NewRedisSource(manager *Manager, rdb *redisx.Client, key string, interval time.Duration) (*RedisSource, error) {
 	if manager == nil {
 		return nil, fmt.Errorf("featureflag: manager required")
 	}
@@ -121,7 +121,7 @@ func (s *RedisSource) reloadLocked(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	data, err := s.rdb.Get(ctx, s.key).Bytes()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, redisx.Nil) {
 		return fmt.Errorf("featureflag: redis key %q not found", s.key)
 	}
 	if err != nil {

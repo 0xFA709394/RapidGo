@@ -26,6 +26,14 @@ value, err := client.Get(ctx, "key").Result()
 
 - `quota`：`quota.NewRedisStore(redisxClient)`
 - `signature`：`signature.NewRedisNonceStore(redisxClient, prefix)`
+- `captcha`：`captcha.NewRedisStore(redisxClient, prefix)`
+- `oauth2`：`oauth2.NewRedisStateStore(redisxClient, prefix)`
+- `idempotency`：`idempotency.NewRedisStore(redisxClient)`
+- `featureflag`：`featureflag.NewRedisSource(manager, redisxClient, key, interval)`
+- `im`：`im.NewRedisPresence(redisxClient)`
+- `uploads`：`uploads.NewRedisSessionStore(redisxClient, prefix)`
+- `httpx/middleware`：`middleware.RedisRateLimit(redisxClient, opts)`
+- `cache`：`cache.Open` 内部使用 `redisx`，`cache.Client.Raw()` 返回 `*redisx.Client`
 
 ```go
 client := redisx.NewClient(redisx.Options{Addr: os.Getenv("REDIS_ADDR")})
@@ -37,8 +45,8 @@ nonceStore := signature.NewRedisNonceStore(client, "sig:nonce:")
 
 ## 尚未迁移
 
-`auth`、`cache`、`mq`、`uploads`、`captcha`、`oauth2`、`idempotency`、`featureflag`、`im`
-仍使用 go-redis 的高级命令（ZSet、Pipeline/WATCH、Streams、SCAN 迭代器等），后续按模块迁移。
+`auth`（ZSet/Pipeline/WATCH）与 `mq`（Redis Streams）仍使用 go-redis 的高级命令，
+后续按模块迁移。
 
 ## 边界
 

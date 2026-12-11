@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/config"
 	"github.com/rapidgo/rapidgo/logx"
@@ -21,7 +21,7 @@ var ErrNotFound = errors.New("cache: not found")
 
 // Client Redis 缓存组件。
 type Client struct {
-	rdb   *redis.Client
+	rdb   *redisx.Client
 	log   *slog.Logger
 	loads clientLoads
 }
@@ -35,7 +35,7 @@ func Open(cfg config.Redis, log *slog.Logger) (*Client, error) {
 		log = slog.Default()
 	}
 	return &Client{
-		rdb: redis.NewClient(&redis.Options{
+		rdb: redisx.NewClient(redisx.Options{
 			Addr:     cfg.Addr,
 			Password: cfg.Password,
 			DB:       cfg.DB,
@@ -45,7 +45,7 @@ func Open(cfg config.Redis, log *slog.Logger) (*Client, error) {
 }
 
 // Raw 返回底层 go-redis 客户端，便于使用完整 API。
-func (c *Client) Raw() *redis.Client { return c.rdb }
+func (c *Client) Raw() *redisx.Client { return c.rdb }
 
 // Name 组件名。
 func (c *Client) Name() string { return "cache" }
@@ -55,7 +55,7 @@ func (c *Client) Start(ctx context.Context) error {
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := c.rdb.Ping(pingCtx).Err(); err != nil {
-		return fmt.Errorf("cache: ping %s: %w", c.rdb.Options().Addr, err)
+		return fmt.Errorf("cache: ping %s: %w", c.rdb.Addr(), err)
 	}
 	c.log.Info("ready")
 	return nil
@@ -67,7 +67,7 @@ func (c *Client) Stop(ctx context.Context) error { return c.rdb.Close() }
 // Get 读取字符串值；未命中返回 ErrNotFound。
 func (c *Client) Get(ctx context.Context, key string) (string, error) {
 	v, err := c.rdb.Get(ctx, key).Result()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, redisx.Nil) {
 		return "", ErrNotFound
 	}
 	return v, err

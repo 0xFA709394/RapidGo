@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/idempotency"
 )
 
 func TestStoreContract(t *testing.T) {
 	mr := miniredis.RunT(t)
-	redisStore, err := idempotency.NewRedisStore(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	redisStore, err := idempotency.NewRedisStore(redisx.NewClient(redisx.Options{Addr: mr.Addr()}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestReleaseAllowsRetry(t *testing.T) {
 
 func TestRedisExpiredOwnerCannotComplete(t *testing.T) {
 	mr := miniredis.RunT(t)
-	store, err := idempotency.NewRedisStore(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	store, err := idempotency.NewRedisStore(redisx.NewClient(redisx.Options{Addr: mr.Addr()}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestRedisExpiredOwnerCannotComplete(t *testing.T) {
 func newRedisStore(t *testing.T) idempotency.Store {
 	t.Helper()
 	mr := miniredis.RunT(t)
-	store, err := idempotency.NewRedisStore(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	store, err := idempotency.NewRedisStore(redisx.NewClient(redisx.Options{Addr: mr.Addr()}))
 	if err != nil {
 		t.Fatal(err)
 	}

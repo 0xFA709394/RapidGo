@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
@@ -26,7 +26,7 @@ type RedisRateLimitOptions struct {
 	FailOpen  bool
 }
 
-var redisRateLimitScript = redis.NewScript(`
+const redisRateLimitScript = `
 local current = redis.call('INCR', KEYS[1])
 if current == 1 then
   redis.call('PEXPIRE', KEYS[1], ARGV[1])
@@ -37,11 +37,11 @@ if ttl < 0 then
   ttl = ARGV[1]
 end
 return {current, ttl}
-`)
+`
 
 // RedisRateLimit 使用 Redis Lua 原子 INCR+TTL 实现多实例固定窗口限流。
 // Redis 故障默认 fail-closed；FailOpen=true 时跳过限流并继续业务。
-func RedisRateLimit(client redis.UniversalClient, opts RedisRateLimitOptions) httpx.Middleware {
+func RedisRateLimit(client *redisx.Client, opts RedisRateLimitOptions) httpx.Middleware {
 	if opts.Limit <= 0 {
 		opts.Limit = 60
 	}
@@ -75,7 +75,7 @@ func RedisRateLimit(client redis.UniversalClient, opts RedisRateLimitOptions) ht
 			identity := opts.KeyFunc(r)
 			hash := sha256.Sum256([]byte(r.Method + "\x00" + path + "\x00" + identity))
 			key := opts.KeyPrefix + hex.EncodeToString(hash[:])
-			result, err := redisRateLimitScript.Run(r.Context(), client, []string{key}, windowMS).Int64Slice()
+			result, err := client.Eval(r.Context(), redisRateLimitScript, []string{key}, windowMS).Int64Slice()
 			if err != nil {
 				if opts.FailOpen {
 					next.ServeHTTP(w, r)

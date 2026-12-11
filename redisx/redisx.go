@@ -132,6 +132,19 @@ func (c *Client) Exists(ctx context.Context, keys ...string) *IntCmd {
 	return &IntCmd{cmd: c.do(ctx, args...)}
 }
 
+// PTTL 返回 key 剩余毫秒；-1 表示无过期，-2 表示不存在。
+func (c *Client) PTTL(ctx context.Context, key string) *DurationCmd {
+	return &DurationCmd{cmd: c.do(ctx, "PTTL", key)}
+}
+
+// Addr 返回配置地址。
+func (c *Client) Addr() string {
+	if c == nil {
+		return ""
+	}
+	return c.opts.Addr
+}
+
 // GetDel 读取并删除。
 func (c *Client) GetDel(ctx context.Context, key string) *StringCmd {
 	return &StringCmd{cmd: c.do(ctx, "GETDEL", key)}
@@ -174,6 +187,22 @@ func (c *Cmd) Int64() (int64, error) {
 	}
 	return toInt64(value)
 }
+func (c *Cmd) Int64Slice() ([]int64, error) {
+	items, err := c.Slice()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int64, 0, len(items))
+	for _, item := range items {
+		value, err := toInt64(item)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, value)
+	}
+	return out, nil
+}
+
 func (c *Cmd) Slice() ([]any, error) {
 	value, err := c.cmd.result()
 	if err != nil {
@@ -259,6 +288,25 @@ func (c *BoolCmd) Result() (bool, error) {
 }
 func (c *BoolCmd) Err() error { _, err := c.cmd.result(); return err }
 func (c *BoolCmd) Val() bool  { value, _ := c.Result(); return value }
+
+// DurationCmd 是毫秒时长结果。
+type DurationCmd struct{ cmd *commandResult }
+
+func (c *DurationCmd) Result() (time.Duration, error) {
+	value, err := c.cmd.result()
+	if err != nil {
+		return 0, err
+	}
+	ms, err := toInt64(value)
+	if err != nil {
+		return 0, err
+	}
+	if ms < 0 {
+		return time.Duration(ms), nil // -1 无过期，-2 不存在
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}
+func (c *DurationCmd) Err() error { _, err := c.cmd.result(); return err }
 
 // ScanCmd 是 SCAN 结果。
 type ScanCmd struct{ cmd *commandResult }

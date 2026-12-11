@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 // PresenceStore 在线状态接口。
@@ -65,12 +65,12 @@ func (p *memoryPresence) IsOnline(_ context.Context, userID string) (bool, error
 
 // RedisPresence 基于 Redis 的在线状态存储（TTL 自动过期，靠心跳续期）。
 type RedisPresence struct {
-	rdb       *redis.Client
+	rdb       *redisx.Client
 	keyPrefix string
 }
 
 // NewRedisPresence 创建 Redis 在线状态存储。
-func NewRedisPresence(rdb *redis.Client) *RedisPresence {
+func NewRedisPresence(rdb *redisx.Client) *RedisPresence {
 	return &RedisPresence{rdb: rdb, keyPrefix: "im:presence:"}
 }
 

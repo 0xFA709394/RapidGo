@@ -141,7 +141,7 @@ func (h *Handler) Checkout(c *httpx.Ctx) error {
 多实例部署时，可把开关 JSON 放在 Redis，由 `featureflag.RedisSource` 轮询并原子替换：
 
 ```go
-redisClient := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR")})
+redisClient := redisx.NewClient(redisx.Options{Addr: os.Getenv("REDIS_ADDR")})
 source, err := featureflag.NewRedisSource(flags, redisClient, "config:feature-flags", 15*time.Second)
 if err != nil {
     return err

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/rapidgo/rapidgo/redisx"
 )
 
 type redisEntry struct {
@@ -18,11 +18,11 @@ type redisEntry struct {
 
 // RedisStore 使用 Redis 原子操作和 Lua 脚本实现跨实例幂等存储。
 type RedisStore struct {
-	client redis.UniversalClient
+	client *redisx.Client
 }
 
 // NewRedisStore 创建 Redis 幂等存储，可直接传入 cache.Client.Raw()。
-func NewRedisStore(client redis.UniversalClient) (*RedisStore, error) {
+func NewRedisStore(client *redisx.Client) (*RedisStore, error) {
 	if client == nil {
 		return nil, errors.New("idempotency: nil redis client")
 	}
@@ -44,7 +44,7 @@ func (s *RedisStore) Claim(ctx context.Context, key, token, fingerprint string, 
 			return true, nil
 		}
 		raw, err := s.client.Get(ctx, key).Bytes()
-		if errors.Is(err, redis.Nil) {
+		if errors.Is(err, redisx.Nil) {
 			continue
 		}
 		if err != nil {
@@ -64,7 +64,7 @@ func (s *RedisStore) Claim(ctx context.Context, key, token, fingerprint string, 
 // Load 读取已完成响应。
 func (s *RedisStore) Load(ctx context.Context, key string) (Response, bool, error) {
 	raw, err := s.client.Get(ctx, key).Bytes()
-	if errors.Is(err, redis.Nil) {
+	if errors.Is(err, redisx.Nil) {
 		return Response{}, false, nil
 	}
 	if err != nil {
@@ -80,7 +80,7 @@ func (s *RedisStore) Load(ctx context.Context, key string) (Response, bool, erro
 	return *entry.Response, true, nil
 }
 
-var completeScript = redis.NewScript(`
+const completeScript = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local entry = cjson.decode(raw)
@@ -88,7 +88,7 @@ if entry.token ~= ARGV[1] then return 0 end
 entry.response = cjson.decode(ARGV[2])
 redis.call('SET', KEYS[1], cjson.encode(entry), 'PX', ARGV[3])
 return 1
-`)
+`
 
 // Complete 通过 Lua 校验令牌后保存响应，避免过期请求覆盖新请求。
 func (s *RedisStore) Complete(ctx context.Context, key, token string, response Response, ttl time.Duration) (bool, error) {
@@ -96,24 +96,24 @@ func (s *RedisStore) Complete(ctx context.Context, key, token string, response R
 	if err != nil {
 		return false, fmt.Errorf("idempotency: encode response: %w", err)
 	}
-	result, err := completeScript.Run(ctx, s.client, []string{key}, token, data, durationMilliseconds(ttl)).Int()
+	result, err := s.client.Eval(ctx, completeScript, []string{key}, token, string(data), durationMilliseconds(ttl)).Int64()
 	if err != nil {
 		return false, fmt.Errorf("idempotency: redis complete: %w", err)
 	}
 	return result == 1, nil
 }
 
-var releaseScript = redis.NewScript(`
+const releaseScript = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local entry = cjson.decode(raw)
 if entry.token ~= ARGV[1] or entry.response then return 0 end
 return redis.call('DEL', KEYS[1])
-`)
+`
 
 // Release 通过 Lua 校验令牌后释放处理中锁。
 func (s *RedisStore) Release(ctx context.Context, key, token string) error {
-	if err := releaseScript.Run(ctx, s.client, []string{key}, token).Err(); err != nil {
+	if err := s.client.Eval(ctx, releaseScript, []string{key}, token).Err(); err != nil {
 		return fmt.Errorf("idempotency: redis release: %w", err)
 	}
 	return nil
