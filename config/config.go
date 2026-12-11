@@ -468,23 +468,31 @@ func applyEnv(cfg *Config) {
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
 		section := t.Field(i)
-		secName := yamlName(section)
 		secVal := v.Field(i)
 		if secVal.Kind() != reflect.Struct {
 			continue
 		}
-		for j := 0; j < secVal.NumField(); j++ {
-			f := secVal.Field(j)
-			if !f.CanSet() {
-				continue
-			}
-			key := "RAPIDGO_" + strings.ToUpper(secName) + "_" + strings.ToUpper(yamlName(secVal.Type().Field(j)))
-			raw, ok := os.LookupEnv(key)
-			if !ok {
-				continue
-			}
-			_ = setFromString(f, raw)
+		applyEnvStruct("RAPIDGO_"+strings.ToUpper(yamlName(section)), secVal)
+	}
+}
+
+func applyEnvStruct(prefix string, v reflect.Value) {
+	t := v.Type()
+	for j := 0; j < v.NumField(); j++ {
+		f := v.Field(j)
+		if !f.CanSet() {
+			continue
 		}
+		key := prefix + "_" + strings.ToUpper(yamlName(t.Field(j)))
+		if f.Kind() == reflect.Struct {
+			applyEnvStruct(key, f)
+			continue
+		}
+		raw, ok := os.LookupEnv(key)
+		if !ok {
+			continue
+		}
+		_ = setFromString(f, raw)
 	}
 }
 

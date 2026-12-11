@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **嵌套配置环境变量**：支持 `RAPIDGO_HTTP_TLS_*`、`RAPIDGO_MQ_KAFKA_SASL_*` 等。
 - **健康缓存失效**：注册新依赖时清空 readiness 缓存。
 - **CORS 通配符修复**：`AllowOrigins: ["*"]` 正确反射 Origin。
 - **TLS 热更新回调测试**：验证证书过期时间随热更新刷新。

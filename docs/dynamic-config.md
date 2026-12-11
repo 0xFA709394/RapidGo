@@ -26,7 +26,8 @@ app.Register(dynamic)
 - `NewDynamic` 会立即加载并校验一次；文件缺失/非法、生产环境严格校验失败都会报错；
 - `Start` 再加载一次并启动轮询；
 - 轮询通过文件 mtime + size 判断变化，默认 30 秒；
-- 环境变量 `RAPIDGO_<段>_<字段>` 每次重载都会重新应用，优先于 YAML。
+- 环境变量 `RAPIDGO_<段>_<字段>` 每次重载都会重新应用，优先于 YAML；
+  嵌套段继续追加，如 `RAPIDGO_HTTP_TLS_CERT_FILE`、`RAPIDGO_MQ_KAFKA_SASL_USERNAME`。
 
 ## 读取与订阅
 

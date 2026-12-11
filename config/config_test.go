@@ -167,3 +167,19 @@ func TestMQConsumerDefaults(t *testing.T) {
 		t.Fatalf("mq defaults = %+v", cfg)
 	}
 }
+
+func TestApplyNestedEnv(t *testing.T) {
+	t.Setenv("RAPIDGO_HTTP_TLS_CERT_FILE", "/etc/cert.pem")
+	t.Setenv("RAPIDGO_HTTP_TLS_KEY_FILE", "/etc/key.pem")
+	t.Setenv("RAPIDGO_HTTP_TLS_REQUIRE_CLIENT_CERT", "true")
+	t.Setenv("RAPIDGO_MQ_KAFKA_SASL_MECHANISM", "plain")
+	t.Setenv("RAPIDGO_MQ_KAFKA_SASL_USERNAME", "user")
+	cfg := Default()
+	applyEnv(cfg)
+	if cfg.HTTP.TLS.CertFile != "/etc/cert.pem" || cfg.HTTP.TLS.KeyFile != "/etc/key.pem" || !cfg.HTTP.TLS.RequireClientCert {
+		t.Fatalf("http tls env = %+v", cfg.HTTP.TLS)
+	}
+	if cfg.MQ.Kafka.SASL.Mechanism != "plain" || cfg.MQ.Kafka.SASL.Username != "user" {
+		t.Fatalf("kafka sasl env = %+v", cfg.MQ.Kafka.SASL)
+	}
+}
