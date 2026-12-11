@@ -115,6 +115,7 @@ type Metrics struct {
 	HealthDuration           *HistogramVec
 	HealthReady              *Gauge
 	AuthEvents               *CounterVec
+	RateLimitRejections      *CounterVec
 	CronRuns                 *CounterVec
 	CronDuration             *HistogramVec
 	CronNextRun              *GaugeVec
@@ -270,6 +271,7 @@ func New(namespace string) *Metrics {
 	m.HealthDuration = NewHistogramVec(namespace+"_health_check_duration_seconds", "Readiness dependency check latency by name.", DefBuckets, "name")
 	m.HealthReady = NewGauge(namespace+"_health_ready", "1 when the instance is ready, 0 when draining/not ready.")
 	m.AuthEvents = NewCounterVec(namespace+"_auth_events_total", "Authentication guard events.", "event")
+	m.RateLimitRejections = NewCounterVec(namespace+"_rate_limit_rejections_total", "Rate limit rejections by scope and reason.", "scope", "reason")
 	m.CronRuns = NewCounterVec(namespace+"_cron_runs_total", "Cron job runs by job and result.", "job", "result")
 	m.CronDuration = NewHistogramVec(namespace+"_cron_duration_seconds", "Cron job duration by job.", DefBuckets, "job")
 	m.CronNextRun = NewGaugeVec(namespace+"_cron_next_run_timestamp_seconds", "Next scheduled run by job.", "job")
@@ -591,6 +593,13 @@ func (m *Metrics) RecordCron(job string, d time.Duration, err error) {
 func (m *Metrics) RecordSecurityExportTimeout() {
 	if m != nil && m.SecurityExportTimeouts != nil {
 		m.SecurityExportTimeouts.Inc()
+	}
+}
+
+// RecordRateLimitRejection 记录一次限流拒绝。
+func (m *Metrics) RecordRateLimitRejection(scope, reason string) {
+	if m != nil && m.RateLimitRejections != nil {
+		m.RateLimitRejections.WithLabelValues(scope, reason).Inc()
 	}
 }
 
@@ -1028,6 +1037,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HealthDuration.write(buf)
 	m.HealthReady.write(buf)
 	m.AuthEvents.write(buf)
+	m.RateLimitRejections.write(buf)
 	m.CronRuns.write(buf)
 	m.CronDuration.write(buf)
 	m.CronNextRun.write(buf)

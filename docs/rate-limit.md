@@ -111,3 +111,16 @@ if !limiter.Allow() {
 
 HTTP 的 `middleware.RateLimit`、按 IP 限流、gRPC unary/stream 限流和 IM 每用户上行
 限流均使用该实现；多实例全局限流仍推荐 `middleware.RedisRateLimit`。
+
+限流指标：
+
+```go
+middleware.RateLimitWithMetrics(10, 20, m)
+middleware.RedisRateLimit(client, middleware.RedisRateLimitOptions{Metrics: m})
+```
+
+```text
+app_rate_limit_rejections_total{scope="local",reason="limit"} 3
+app_rate_limit_rejections_total{scope="redis",reason="limit"} 5
+app_rate_limit_rejections_total{scope="redis",reason="error"} 0
+```

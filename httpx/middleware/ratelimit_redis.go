@@ -12,6 +12,7 @@ import (
 	"github.com/rapidgo/rapidgo/auth"
 	"github.com/rapidgo/rapidgo/errorsx"
 	"github.com/rapidgo/rapidgo/httpx"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // RateLimitKeyFunc 返回限流主体，例如 IP、用户 ID、租户 ID 或 API Key ID。
@@ -24,6 +25,7 @@ type RedisRateLimitOptions struct {
 	KeyPrefix string
 	KeyFunc   RateLimitKeyFunc
 	FailOpen  bool
+	Metrics   *metrics.Metrics
 }
 
 const redisRateLimitScript = `
@@ -77,6 +79,7 @@ func RedisRateLimit(client *redisx.Client, opts RedisRateLimitOptions) httpx.Mid
 			key := opts.KeyPrefix + hex.EncodeToString(hash[:])
 			result, err := client.Eval(r.Context(), redisRateLimitScript, []string{key}, windowMS).Int64Slice()
 			if err != nil {
+				opts.Metrics.RecordRateLimitRejection("redis", "error")
 				if opts.FailOpen {
 					next.ServeHTTP(w, r)
 					return
@@ -93,6 +96,7 @@ func RedisRateLimit(client *redisx.Client, opts RedisRateLimitOptions) httpx.Mid
 			w.Header().Set("X-RateLimit-Remaining", strconv.FormatInt(remaining, 10))
 			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Duration(ttl)*time.Millisecond).Unix(), 10))
 			if count > int64(opts.Limit) {
+				opts.Metrics.RecordRateLimitRejection("redis", "limit")
 				retrySeconds := (ttl + 999) / 1000
 				w.Header().Set("Retry-After", strconv.FormatInt(retrySeconds, 10))
 				_ = httpx.WriteEnvelope(w, http.StatusTooManyRequests, errorsx.CodeTooManyRequests, "too many requests", nil, nil)

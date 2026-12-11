@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"github.com/rapidgo/rapidgo/metrics"
 	"net"
 	"net/http"
 	"sync"
@@ -150,10 +151,16 @@ func (tw *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 // RateLimit 全局限流（令牌桶），超限返回 42900。
 func RateLimit(r ratelimit.Limit, burst int) httpx.Middleware {
+	return RateLimitWithMetrics(r, burst, nil)
+}
+
+// RateLimitWithMetrics 与 RateLimit 相同，并记录 scope=local 的拒绝次数。
+func RateLimitWithMetrics(r ratelimit.Limit, burst int, m *metrics.Metrics) httpx.Middleware {
 	lim := ratelimit.NewLimiter(r, burst)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if !lim.Allow() {
+				m.RecordRateLimitRejection("local", "limit")
 				_ = httpx.WriteEnvelope(w, http.StatusTooManyRequests,
 					errorsx.CodeTooManyRequests, "too many requests", nil, nil)
 				return

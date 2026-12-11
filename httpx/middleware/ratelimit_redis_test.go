@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/redisx"
 
 	"github.com/rapidgo/rapidgo/auth"
@@ -93,4 +95,22 @@ func rateLimitRequest(ip, userID string) *http.Request {
 		request = request.WithContext(auth.WithPrincipal(context.Background(), auth.Principal{UserID: userID}))
 	}
 	return request
+}
+
+func TestRedisRateLimitMetric(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redisx.NewClient(redisx.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	registry := metrics.New("test")
+	handler := middleware.RedisRateLimit(client, middleware.RedisRateLimitOptions{Limit: 1, Window: time.Minute, Metrics: registry})(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), `test_rate_limit_rejections_total{reason="limit",scope="redis"} 1`) {
+		t.Fatalf("rate limit metric missing:\n%s", rec.Body.String())
+	}
 }
