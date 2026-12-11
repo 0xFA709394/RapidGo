@@ -210,6 +210,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.Redis.Enabled && cfg.Redis.Password != "" && !cfg.Redis.TLS.Enabled {
 		add("warn", "Redis 配置了密码但未启用 TLS，凭据可能明文传输")
 	}
+	if prod && cfg.Redis.TLS.Enabled && cfg.Redis.TLS.InsecureSkipVerify {
+		add("warn", "生产 Redis TLS 开启 insecure_skip_verify，存在中间人风险")
+	}
 	checkFile("redis.tls.ca_file", cfg.Redis.TLS.CAFile)
 	checkFile("redis.tls.cert_file", cfg.Redis.TLS.CertFile)
 	checkFile("redis.tls.key_file", cfg.Redis.TLS.KeyFile)
@@ -230,6 +233,9 @@ func Doctor(cfg *config.Config) []Finding {
 		}
 		if cfg.MQ.Kafka.SASL.Mechanism != "" && !cfg.MQ.Kafka.TLS.Enabled {
 			add("warn", "Kafka SASL 凭据在未启用 TLS 的连接上传输")
+		}
+		if prod && cfg.MQ.Kafka.TLS.Enabled && cfg.MQ.Kafka.TLS.InsecureSkipVerify {
+			add("warn", "生产 Kafka TLS 开启 insecure_skip_verify，存在中间人风险")
 		}
 		if cfg.MQ.Kafka.SASL.Mechanism != "" && (cfg.MQ.Kafka.SASL.Username == "" || cfg.MQ.Kafka.SASL.Password == "") {
 			add("error", "Kafka SASL 缺少 username/password")

@@ -331,3 +331,29 @@ func TestDoctorWarnsProdDefaults(t *testing.T) {
 		t.Fatalf("expected prod default warnings: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsInsecureTLS(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Env = "prod"
+	cfg.Redis.Enabled = true
+	cfg.Redis.Addr = "redis:6379"
+	cfg.Redis.TLS.Enabled = true
+	cfg.Redis.TLS.InsecureSkipVerify = true
+	cfg.MQ.Driver = "kafka"
+	cfg.MQ.Brokers = []string{"kafka:9092"}
+	cfg.MQ.Kafka.TLS.Enabled = true
+	cfg.MQ.Kafka.TLS.InsecureSkipVerify = true
+	findings := Doctor(cfg)
+	var redisWarn, kafkaWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "Redis TLS") && strings.Contains(finding.Message, "insecure") {
+			redisWarn = true
+		}
+		if strings.Contains(finding.Message, "Kafka TLS") && strings.Contains(finding.Message, "insecure") {
+			kafkaWarn = true
+		}
+	}
+	if !redisWarn || !kafkaWarn {
+		t.Fatalf("expected insecure TLS warnings: %+v", findings)
+	}
+}

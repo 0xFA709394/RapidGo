@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 提示 insecure_skip_verify**：生产 Redis/Kafka TLS 中间人风险。
 - **Dashboard 结构测试**：面板标题唯一、targets/gridPos/datasource 完整。
 - **告警规则结构测试**：分组/表达式/severity/annotations/括号平衡。
 - **脚手架可观测性一致性测试**：dashboard 面板数与告警规则结构。
