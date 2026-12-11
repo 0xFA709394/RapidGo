@@ -124,7 +124,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **事务型 Inbox**：消费者+事件 ID 数据库唯一约束，消费记录与业务更新同事务提交或
   回滚，适合资金、库存等强一致消费。详见 [docs/inbox.md](docs/inbox.md)。
 - **供应链安全**：GitHub Actions 运行 govulncheck/gosec，Dependabot 每周更新（[说明](docs/supply-chain.md)）
-- **可观测性**：内置 Prometheus 文本格式指标、[告警规则示例](docs/alerting.md)、[Grafana 面板](docs/dashboards.md)、[SLO/错误预算](docs/slo.md)、[生产检查清单](docs/production-checklist.md)（HTTP/gRPC/WS、活跃 stream，路由模式低基数标签）、
+- **可观测性**：内置 Prometheus 文本格式指标、[告警规则示例](docs/alerting.md)、[Grafana 面板](docs/dashboards.md)、[SLO/错误预算](docs/slo.md)、[生产检查清单](docs/production-checklist.md)、[TLS 轮换](docs/tls-rotation.md)（HTTP/gRPC/WS、活跃 stream，路由模式低基数标签）、
   `/healthz` liveness + `/readyz` readiness 依赖探活聚合与可配置停机摘流等待、OpenTelemetry 链路追踪
   （OTLP，未启用零开销）、pprof、慢查询/处理器错误分级日志。
   详见 [docs/observability.md](docs/observability.md)。

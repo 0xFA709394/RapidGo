@@ -62,7 +62,9 @@ _ = registry.RevokeAll(ctx, userID)
 - 校验 Outbox 事件与业务状态一致性；
 - 使用 `mq.kafka.tls`/`sasl`，禁止明文跨网。
 
-## 证书轮换与泄漏
+## 证书轮换
+
+详细步骤见 [tls-rotation.md](tls-rotation.md)。与泄漏
 
 - HTTP/gRPC 服务端证书：覆盖 cert/key 文件，下一次握手自动加载；
 - Redis/Kafka 客户端证书：新连接自动加载；CA 变更需重启；

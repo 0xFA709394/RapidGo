@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **TLS/mTLS 轮换文档**：服务端证书、客户端 CA、零停机顺序与回滚。
 - **客户端 CA 7 天 page 告警**。
 - **客户端 CA 过期指标/告警/面板**：mTLS CA 热更新后刷新。
 - **doctor JSON 输出**：`--format json` 便于 CI。
