@@ -44,7 +44,8 @@ app_db_wait_duration_seconds_total 0
 
 - `wait_count` / `wait_duration` 是累计值；
 - 持续等待说明连接池过小或查询过慢；
-- 指标在 `Stop` 时停止采集。
+- 指标在 `Stop` 时停止采集；
+- `db.CollectMetrics()` 可立即刷新一次（测试/手动采集）。
 
 ## 建议
 

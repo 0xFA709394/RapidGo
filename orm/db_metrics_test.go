@@ -29,6 +29,10 @@ func TestDatabasePoolMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Stop(context.Background())
+	if err := db.Exec("SELECT 1").Error; err != nil {
+		t.Fatal(err)
+	}
+	db.CollectMetrics()
 	rec := httptest.NewRecorder()
 	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()

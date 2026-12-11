@@ -135,6 +135,13 @@ func (d *DB) collectStats(stop <-chan struct{}) {
 	}
 }
 
+// CollectMetrics 立即刷新一次连接池指标（供测试/手动采集）。
+func (d *DB) CollectMetrics() {
+	if d.metrics != nil {
+		d.recordStats()
+	}
+}
+
 func (d *DB) recordStats() {
 	sqlDB, err := d.DB.DB()
 	if err != nil {
