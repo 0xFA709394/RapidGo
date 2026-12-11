@@ -278,7 +278,10 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 			errs = append(errs, fmt.Errorf("outbox: event %d headers: %w", e.ID, err))
 			continue
 		}
-		if err := r.bus.Publish(ctx, msg); err != nil {
+		started := time.Now()
+		publishErr := r.bus.Publish(ctx, msg)
+		r.metrics.RecordOutboxPublish(time.Since(started), publishErr)
+		if err := publishErr; err != nil {
 			r.fail(ctx, e, err, now)
 			errs = append(errs, fmt.Errorf("outbox: publish event %d: %w", e.ID, err))
 			continue

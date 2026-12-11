@@ -101,6 +101,14 @@ app_outbox_events{state="leased"} 0
 
 `pending` 持续增长说明投递跟不上或下游不可用；`failed` 需要人工 `RetryNow`。
 
+发布尝试另有：
+
+```text
+app_outbox_publish_total{result="ok"} 900
+app_outbox_publish_total{result="error"} 2
+app_outbox_publish_duration_seconds_count 902
+```
+
 ## 监控与人工恢复
 
 Relay 提供状态统计和单事件运维入口：

@@ -60,6 +60,8 @@ type Metrics struct {
 	RedisCommands      *CounterVec
 	RedisDuration      *HistogramVec
 	OutboxEvents       *GaugeVec
+	OutboxPublish      *CounterVec
+	OutboxPublishTime  *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -121,6 +123,8 @@ func New(namespace string) *Metrics {
 	m.RedisDuration = NewHistogramVec(namespace+"_redis_command_duration_seconds",
 		"Redis command latency by command.", DefBuckets, "command")
 	m.OutboxEvents = NewGaugeVec(namespace+"_outbox_events", "Current outbox events by state.", "state")
+	m.OutboxPublish = NewCounterVec(namespace+"_outbox_publish_total", "Outbox publish attempts by result.", "result")
+	m.OutboxPublishTime = NewHistogramVec(namespace+"_outbox_publish_duration_seconds", "Outbox publish latency.", DefBuckets)
 	return m
 }
 
@@ -220,6 +224,23 @@ func (m *Metrics) RecordRedisCommand(command string, d time.Duration, err error)
 	}
 	if m.RedisDuration != nil {
 		m.RedisDuration.WithLabelValues(command).Observe(d.Seconds())
+	}
+}
+
+// RecordOutboxPublish 记录一次 outbox 发布结果与耗时。
+func (m *Metrics) RecordOutboxPublish(d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.OutboxPublish != nil {
+		m.OutboxPublish.WithLabelValues(result).Inc()
+	}
+	if m.OutboxPublishTime != nil {
+		m.OutboxPublishTime.WithLabelValues().Observe(d.Seconds())
 	}
 }
 
@@ -390,6 +411,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.RedisCommands.write(buf)
 	m.RedisDuration.write(buf)
 	m.OutboxEvents.write(buf)
+	m.OutboxPublish.write(buf)
+	m.OutboxPublishTime.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

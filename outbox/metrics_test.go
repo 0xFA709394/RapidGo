@@ -34,4 +34,8 @@ func TestOutboxMetrics(t *testing.T) {
 		!strings.Contains(body, `test_outbox_events{state="published"} 1`) {
 		t.Fatalf("published metric missing:\n%s", body)
 	}
+	if !strings.Contains(body, `test_outbox_publish_total{result="ok"} 1`) ||
+		!strings.Contains(body, `test_outbox_publish_duration_seconds_count 1`) {
+		t.Fatalf("publish metrics missing:\n%s", body)
+	}
 }
