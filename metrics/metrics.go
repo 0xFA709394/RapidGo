@@ -189,6 +189,13 @@ func (m *Metrics) RegisterCounterVec(name, help string, labels ...string) *Count
 	return c
 }
 
+// RegisterHistogram 注册不带标签的业务自定义 Histogram。应在启动阶段调用。
+func (m *Metrics) RegisterHistogram(name, help string, buckets ...float64) *HistogramVec {
+	h := NewHistogramVec(m.customName(name), help, buckets)
+	m.addCustom(h)
+	return h
+}
+
 // RegisterGauge 注册业务自定义 Gauge。应在启动阶段调用。
 func (m *Metrics) RegisterGauge(name, help string) *Gauge {
 	g := NewGauge(m.customName(name), help)

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **自定义 Histogram**：`RegisterHistogram`。
 - **业务自定义指标**：`RegisterCounter`/`RegisterGauge`/`RegisterCounterVec`。
 - **TLS/mTLS 轮换文档**：服务端证书、客户端 CA、零停机顺序与回滚。
 - **客户端 CA 7 天 page 告警**。
