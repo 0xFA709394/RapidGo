@@ -28,6 +28,7 @@ type Metrics struct {
 
 	HTTPRequests       *CounterVec
 	HTTPDuration       *HistogramVec
+	HTTPInflight       *Gauge
 	GRPCRequests       *CounterVec
 	GRPCDuration       *HistogramVec
 	GRPCActiveStreams  *Gauge
@@ -67,6 +68,7 @@ func New(namespace string) *Metrics {
 	m := &Metrics{namespace: namespace, started: time.Now()}
 	m.HTTPRequests = NewCounterVec(namespace+"_http_requests_total",
 		"HTTP requests by method, route pattern and status.", "method", "route", "status")
+	m.HTTPInflight = NewGauge(namespace+"_http_inflight_requests", "Current in-flight HTTP requests.")
 	m.HTTPDuration = NewHistogramVec(namespace+"_http_request_duration_seconds",
 		"HTTP request latency by method and route pattern.", DefBuckets, "method", "route")
 	m.GRPCRequests = NewCounterVec(namespace+"_grpc_requests_total",
@@ -125,6 +127,20 @@ func (m *Metrics) RecordHTTP(method, route, status string, d time.Duration) {
 	}
 	m.HTTPRequests.WithLabelValues(method, route, status).Inc()
 	m.HTTPDuration.WithLabelValues(method, route).Observe(d.Seconds())
+}
+
+// HTTPInflightInc 增加活跃 HTTP 请求数。
+func (m *Metrics) HTTPInflightInc() {
+	if m != nil && m.HTTPInflight != nil {
+		m.HTTPInflight.Inc()
+	}
+}
+
+// HTTPInflightDec 减少活跃 HTTP 请求数。
+func (m *Metrics) HTTPInflightDec() {
+	if m != nil && m.HTTPInflight != nil {
+		m.HTTPInflight.Dec()
+	}
 }
 
 // RecordGRPC 记录一次 gRPC 请求。
@@ -313,6 +329,7 @@ func (m *Metrics) Handler() http.Handler {
 func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.HTTPRequests.write(buf)
 	m.HTTPDuration.write(buf)
+	m.HTTPInflight.write(buf)
 	m.GRPCRequests.write(buf)
 	m.GRPCDuration.write(buf)
 	m.GRPCActiveStreams.write(buf)

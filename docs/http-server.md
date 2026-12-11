@@ -68,6 +68,16 @@ http:
 - `min_version` 仅支持 `1.2`（默认）或 `1.3`；
 - 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
 
+## 活跃请求指标
+
+`middleware.Metrics(m)` 除请求计数/延迟外，输出当前活跃请求数：
+
+```text
+app_http_inflight_requests 3
+```
+
+可用于观察过载、配合 `max_inflight_requests` 判断是否接近上限。
+
 ## 连接数上限
 
 ```yaml
