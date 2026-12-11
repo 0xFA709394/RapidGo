@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	httpclient "github.com/rapidgo/rapidgo/httpx/client"
 )
 
 // HTTPError 是 HTTP 邮件服务商返回的错误。
@@ -37,10 +39,12 @@ type SendGridConfig struct {
 	From     string // 默认发件人
 	Endpoint string // 默认 https://api.sendgrid.com/v3/mail/send
 
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	HTTPClient           *http.Client
+	BlockPrivateNetworks bool
+	AllowedHosts         []string
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // SendGridSender 通过 SendGrid v3 HTTP API 发送邮件。
@@ -77,14 +81,34 @@ func NewSendGrid(cfg SendGridConfig) (*SendGridSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: cfg.Timeout}
+	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, u.Hostname())
+	if err != nil {
+		return nil, fmt.Errorf("mailer: %w", err)
 	}
 	return &SendGridSender{
 		apiKey: cfg.APIKey, from: cfg.From, endpoint: endpoint,
 		client: client, retries: cfg.MaxRetries, backoff: cfg.RetryBackoff,
 	}, nil
+}
+
+func newHTTPMailerClient(client *http.Client, timeout time.Duration, blockPrivate bool, allowedHosts []string, host string) (*http.Client, error) {
+	if len(allowedHosts) > 0 && !(httpclient.OutboundPolicy{AllowedHosts: allowedHosts}).AllowsHost(host) {
+		return nil, fmt.Errorf("endpoint host %q is not allowlisted", host)
+	}
+	networkPolicy := blockPrivate || len(allowedHosts) > 0
+	if networkPolicy && client != nil {
+		return nil, errors.New("network policy cannot be combined with a custom HTTPClient")
+	}
+	if client != nil {
+		return client, nil
+	}
+	transport := http.DefaultTransport
+	if networkPolicy {
+		transport = httpclient.SafeTransportWithPolicy(timeout, httpclient.OutboundPolicy{
+			BlockPrivateNetworks: blockPrivate, AllowedHosts: allowedHosts,
+		})
+	}
+	return &http.Client{Timeout: timeout, Transport: transport}, nil
 }
 
 // Send 发送邮件。
@@ -232,10 +256,12 @@ type MailgunConfig struct {
 	From     string // 默认发件人
 	Endpoint string // 默认 https://api.mailgun.net
 
-	HTTPClient   *http.Client
-	Timeout      time.Duration
-	MaxRetries   int
-	RetryBackoff time.Duration
+	HTTPClient           *http.Client
+	BlockPrivateNetworks bool
+	AllowedHosts         []string
+	Timeout              time.Duration
+	MaxRetries           int
+	RetryBackoff         time.Duration
 }
 
 // MailgunSender 通过 Mailgun HTTP API 发送邮件。
@@ -276,9 +302,9 @@ func NewMailgun(cfg MailgunConfig) (*MailgunSender, error) {
 	if cfg.RetryBackoff <= 0 {
 		cfg.RetryBackoff = 200 * time.Millisecond
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: cfg.Timeout}
+	client, err := newHTTPMailerClient(cfg.HTTPClient, cfg.Timeout, cfg.BlockPrivateNetworks, cfg.AllowedHosts, u.Hostname())
+	if err != nil {
+		return nil, fmt.Errorf("mailer: %w", err)
 	}
 	return &MailgunSender{
 		domain: cfg.Domain, apiKey: cfg.APIKey, from: cfg.From,

@@ -217,3 +217,22 @@ err = sender.Send(ctx, mailer.Message{
 
 SendGrid 默认端点 `https://api.sendgrid.com/v3/mail/send`，Mailgun 默认
 `https://api.mailgun.net`，可通过 `Endpoint` 指向代理或测试服务。
+
+### 端点 SSRF 防护
+
+`SendGridConfig` / `MailgunConfig` 支持：
+
+```go
+mailer.SendGridConfig{
+    APIKey:               key,
+    Endpoint:             endpoint,
+    BlockPrivateNetworks: true,
+    AllowedHosts:         []string{"api.sendgrid.com", "*.mail.example"},
+}
+```
+
+- `BlockPrivateNetworks` 拒绝回环/私网/链路本地/CGNAT 地址；
+- `AllowedHosts` 精确或通配限制目标域名，并在构造时校验 Endpoint；
+- 任一网络策略启用时不能同时传自定义 `HTTPClient`；
+- 内部邮件代理访问私网时保持关闭并使用域名/网络白名单。
+

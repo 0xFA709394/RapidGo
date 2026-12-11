@@ -127,7 +127,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   `/healthz` liveness + `/readyz` readiness 依赖探活聚合与可配置停机摘流等待、OpenTelemetry 链路追踪
   （OTLP，未启用零开销）、pprof、慢查询/处理器错误分级日志。
   详见 [docs/observability.md](docs/observability.md)。
-- **安全/可用性**：TLS 1.2/1.3、请求头/超时/请求体加固、并发过载保护与异步 Serve 错误上报（[HTTP 服务加固](docs/http-server.md)）、[HTTP/gRPC 安全事件](docs/security-events.md)、下游 [SSRF 防护](docs/http-client.md#ssrf-防护)（含[出站 Webhook](docs/webhook.md#ssrf-防护)、[通知渠道](docs/notify.md#ssrf-防护)、[短信网关](docs/sms.md#网关-url-ssrf-防护)、[Web Push](docs/webpush.md#ssrf-防护)）、可配置 [SecurityHeaders/CSP/HSTS](docs/security-headers.md)、bcrypt 密码哈希与强度策略、TOTP 二次验证与一次性恢复码、Redis 登录失败锁定、一次性随机令牌及哈希存储、
+- **安全/可用性**：TLS 1.2/1.3、请求头/超时/请求体加固、并发过载保护与异步 Serve 错误上报（[HTTP 服务加固](docs/http-server.md)）、[HTTP/gRPC 安全事件](docs/security-events.md)、下游 [SSRF 防护](docs/http-client.md#ssrf-防护)（含[出站 Webhook](docs/webhook.md#ssrf-防护)、[通知渠道](docs/notify.md#ssrf-防护)、[短信网关](docs/sms.md#网关-url-ssrf-防护)、[Web Push](docs/webpush.md#ssrf-防护)、[邮件 HTTP 端点](docs/mailer.md#端点-ssrf-防护)）、可配置 [SecurityHeaders/CSP/HSTS](docs/security-headers.md)、bcrypt 密码哈希与强度策略、TOTP 二次验证与一次性恢复码、Redis 登录失败锁定、一次性随机令牌及哈希存储、
   JWT JTI/Redis 注销撤销与用户会话管理、[日志脱敏](docs/logging.md)、[CSRF 双提交](docs/csrf.md)、
   Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、出站 Webhook
   投递（事件 ID、签名、5xx/429 重试）、生产环境

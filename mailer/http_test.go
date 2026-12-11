@@ -224,3 +224,42 @@ func TestHTTPMailerContextCancel(t *testing.T) {
 		t.Fatalf("cancel = %v", err)
 	}
 }
+
+func TestSendGridNetworkPolicy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+	sender, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com",
+		AllowedHosts: []string{"127.0.0.1"}, MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(context.Background(), httpMessage()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com",
+		AllowedHosts: []string{"example.com"},
+	}); err == nil {
+		t.Fatal("non-allowlisted mailer endpoint should fail")
+	}
+	if _, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com",
+		AllowedHosts: []string{"127.0.0.1"}, HTTPClient: &http.Client{},
+	}); err == nil {
+		t.Fatal("custom client with allowlist should be rejected")
+	}
+	blocked, err := NewSendGrid(SendGridConfig{
+		APIKey: "k", Endpoint: srv.URL, From: "from@example.com",
+		BlockPrivateNetworks: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.Send(context.Background(), httpMessage()); err == nil {
+		t.Fatal("private mailer endpoint should be blocked")
+	}
+}
