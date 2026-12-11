@@ -289,3 +289,26 @@ func newRetryClient(t *testing.T, baseURL string) *client.Client {
 	}
 	return c
 }
+
+func TestClientMaxRequestBytes(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c, err := client.New(srv.URL, client.Options{MaxRequestBytes: 4, MaxAttempts: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Post(context.Background(), "/", "too-long", nil); err == nil {
+		t.Fatal("oversized request should fail")
+	}
+	if hits.Load() != 0 {
+		t.Fatal("oversized request reached server")
+	}
+	var result map[string]bool
+	if err := c.Post(context.Background(), "/", 1, &result); err != nil || !result["ok"] {
+		t.Fatalf("small request = %+v %v", result, err)
+	}
+}

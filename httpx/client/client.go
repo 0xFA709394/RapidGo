@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -52,6 +53,10 @@ type Options struct {
 	// Metrics/Name 用于下游调用指标；Name 为空时使用 baseURL host。
 	Metrics *metrics.Metrics
 	Name    string
+	// MaxRequestBytes 限制请求体大小，默认 8 MiB；<=0 使用默认。
+	MaxRequestBytes int64
+	// Jitter 为退避抖动比例，0 使用默认 20%，<0 关闭。
+	Jitter float64
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -106,7 +111,9 @@ type Client struct {
 	initialBackoff   time.Duration
 	maxBackoff       time.Duration
 	maxResponseBytes int64
+	maxRequestBytes  int64
 	retryAllMethods  bool
+	jitter           float64
 	name             string
 	metrics          *metrics.Metrics
 	breaker          *circuitbreaker.Breaker
@@ -120,7 +127,7 @@ func New(baseURL string, opts Options) (*Client, error) {
 		(parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return nil, fmt.Errorf("http client: invalid base URL %q", baseURL)
 	}
-	if opts.Timeout < 0 || opts.MaxAttempts < 0 || opts.InitialBackoff < 0 || opts.MaxBackoff < 0 || opts.MaxResponseBytes < 0 {
+	if opts.Timeout < 0 || opts.MaxAttempts < 0 || opts.InitialBackoff < 0 || opts.MaxBackoff < 0 || opts.MaxResponseBytes < 0 || opts.MaxRequestBytes < 0 {
 		return nil, errors.New("http client: options must not be negative")
 	}
 	if opts.Timeout == 0 {
@@ -144,6 +151,9 @@ func New(baseURL string, opts Options) (*Client, error) {
 	if opts.MaxResponseBytes == 0 {
 		opts.MaxResponseBytes = 8 << 20
 	}
+	if opts.MaxRequestBytes == 0 {
+		opts.MaxRequestBytes = 8 << 20
+	}
 	transport := opts.Transport
 	if transport == nil {
 		base := buildHTTPTransport(opts)
@@ -166,7 +176,9 @@ func New(baseURL string, opts Options) (*Client, error) {
 		initialBackoff:   opts.InitialBackoff,
 		maxBackoff:       opts.MaxBackoff,
 		maxResponseBytes: opts.MaxResponseBytes,
+		maxRequestBytes:  opts.MaxRequestBytes,
 		retryAllMethods:  opts.RetryAllMethods,
+		jitter:           opts.Jitter,
 		name:             defaultClientName(opts.Name, parsed),
 		metrics:          opts.Metrics,
 		breaker:          opts.Breaker,
@@ -353,6 +365,9 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			return fmt.Errorf("http client: encode request: %w", err)
 		}
 	}
+	if int64(len(body)) > c.maxRequestBytes {
+		return fmt.Errorf("http client: request body exceeds %d bytes", c.maxRequestBytes)
+	}
 	endpoint := c.baseURL + "/" + strings.TrimPrefix(request.Path, "/")
 	if len(request.Query) > 0 {
 		endpoint += "?" + request.Query.Encode()
@@ -397,7 +412,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			if !retryable || attempt == c.maxAttempts {
 				return fmt.Errorf("http client: %s %s: %w", method, endpoint, err)
 			}
-			if err := waitBackoff(ctx, backoff(c.initialBackoff, c.maxBackoff, attempt)); err != nil {
+			if err := waitBackoff(ctx, c.withJitter(backoff(c.initialBackoff, c.maxBackoff, attempt))); err != nil {
 				return err
 			}
 			continue
@@ -412,7 +427,7 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 			if retryable && attempt < c.maxAttempts && retryableStatus(response.StatusCode) {
 				delay := retryAfter(response.Header.Get("Retry-After"))
 				if delay <= 0 {
-					delay = backoff(c.initialBackoff, c.maxBackoff, attempt)
+					delay = c.withJitter(backoff(c.initialBackoff, c.maxBackoff, attempt))
 				}
 				if err := waitBackoff(ctx, delay); err != nil {
 					return err
@@ -440,6 +455,21 @@ func (c *Client) do(ctx context.Context, request Request, result any) error {
 		return nil
 	}
 	return nil
+}
+
+func (c *Client) withJitter(delay time.Duration) time.Duration {
+	jitter := c.jitter
+	if jitter < 0 {
+		return delay
+	}
+	if jitter == 0 {
+		jitter = 0.2
+	}
+	if jitter > 1 {
+		jitter = 1
+	}
+	factor := 1 + jitter*(2*rand.Float64()-1)
+	return time.Duration(float64(delay) * factor)
 }
 
 func (c *Client) record(method, status string, started time.Time) {

@@ -24,6 +24,8 @@ paymentClient, err := client.New("https://payment.example.com/api", client.Optio
 - 最大空闲连接 100，单 host 20，空闲回收 90s；
 - TLS 握手超时 10s，强制最低 TLS 1.2，启用 HTTP/2；
 - 可通过 `TLSConfig`（仍强制 >=1.2）、`MaxIdleConnsPerHost`、`IdleConnTimeout` 调整；
+- 默认请求体上限 8 MiB，可通过 `MaxRequestBytes` 调整，超限不会发往网络；
+- 重试退避默认加入 ±20% 抖动，`Jitter` 可调整，负数关闭；
 - `Transport` 可完全替换底层连接池/代理/TLS；外层 OTel Transport 会自动保留。
 Client 可并发复用，建议按下游服务创建一个长期实例，不要为每次请求新建。
 
