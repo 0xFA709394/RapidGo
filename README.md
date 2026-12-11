@@ -211,6 +211,7 @@ config/               YAML + 环境变量 / Dynamic 文件热更新 / Remote HTT
 admin/                受保护的管理端点（cron / worker / health）
 diagnostics/          受保护的 pprof / expvar / 运行时信息
 audit/                GORM 审计存储 / 异步批量 Sink / 查询
+securityevents/       安全事件异步批量写入 Sink
 quota/                小时/天/月用量配额（Redis 原子扣减 + HTTP 中间件）
 ratelimit/            内置令牌桶（HTTP/gRPC/IM 限流）
 redisx/               内置 RESP2 Redis 客户端（默认；go-redis 可选）

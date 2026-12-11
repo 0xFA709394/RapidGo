@@ -51,6 +51,29 @@ middleware.SecurityEventsWithOptions(sink, middleware.SecurityEventOptions{
 })
 ```
 
+## 异步批量写入
+
+安全拒绝路径不应等待数据库/消息队列。`securityevents.Sink` 提供队列 + 批量 + 重试：
+
+```go
+sink, err := securityevents.NewSink(store, securityevents.Options{
+    QueueSize:     4096,
+    BatchSize:     50,
+    FlushInterval: time.Second,
+    WriteTimeout:  5 * time.Second,
+    MaxRetries:    2,
+})
+if err != nil { return err }
+app.Register(sink) // Start/Stop 纳入 App 生命周期
+
+router.Use(middleware.SecurityEvents(sink.Handler()))
+```
+
+- 队列满时丢弃并累计 `Dropped()`，不阻塞请求；
+- Stop 会停止接收、排空队列并等待批量写入；
+- Store 实现 `Write(ctx, []middleware.SecurityEvent) error`；
+- 写入失败按 `MaxRetries` 重试，最终失败记录 ERROR 日志。
+
 ## gRPC
 
 gRPC 使用 `grpcx.WithSecurityEventSink` / `grpcx.NewUnarySecurityEvents` /

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **安全事件异步 Sink**：新增 `securityevents.Sink`，队列+批量+重试+生命周期，
+  避免安全拒绝路径阻塞数据库/消息队列。
 - **Web Push SSRF 防护**：`webpush.Config.BlockPrivateNetworks` 拒绝用户订阅
   端点指向内网地址，复用安全 Transport；与自定义 HTTPClient 互斥。
 - **gRPC 安全事件**：新增 `WithSecurityEventSink`、unary/stream 安全事件拦截器与
