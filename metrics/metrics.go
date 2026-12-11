@@ -43,6 +43,7 @@ type Metrics struct {
 	GRPCResponseBytes       *HistogramVec
 	WSConns                 *Gauge
 	SecurityEvents          *CounterVec
+	SecurityExportTimeouts  *Counter
 	MQMessages              *CounterVec
 	MQDuration              *HistogramVec
 	MQQueueDepth            *GaugeVec
@@ -148,6 +149,8 @@ func New(namespace string) *Metrics {
 	m.WSConns = NewGauge(namespace+"_ws_connections", "Current WebSocket connections.")
 	m.SecurityEvents = NewCounterVec(namespace+"_security_events_total",
 		"Security rejections by protocol and reason.", "protocol", "reason")
+	m.SecurityExportTimeouts = NewCounter(namespace+"_security_export_observer_timeouts_total",
+		"Security event export observer timeouts.")
 	m.MQMessages = NewCounterVec(namespace+"_mq_messages_total",
 		"MQ messages handled by topic and result.", "topic", "result")
 	m.MQDuration = NewHistogramVec(namespace+"_mq_handler_duration_seconds",
@@ -537,6 +540,13 @@ func (m *Metrics) RecordCron(job string, d time.Duration, err error) {
 	m.RecordCronResult(job, d, result)
 }
 
+// RecordSecurityExportTimeout 记录一次导出观察者超时。
+func (m *Metrics) RecordSecurityExportTimeout() {
+	if m != nil && m.SecurityExportTimeouts != nil {
+		m.SecurityExportTimeouts.Inc()
+	}
+}
+
 // RecordAuthEvent 记录认证守卫事件。
 func (m *Metrics) RecordAuthEvent(event string) {
 	if m != nil && m.AuthEvents != nil && event != "" {
@@ -899,6 +909,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.GRPCResponseBytes.write(buf)
 	m.WSConns.write(buf)
 	m.SecurityEvents.write(buf)
+	m.SecurityExportTimeouts.write(buf)
 	m.MQMessages.write(buf)
 	m.MQDuration.write(buf)
 	m.MQQueueDepth.write(buf)

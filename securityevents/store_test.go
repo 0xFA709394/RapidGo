@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/storage"
 )
 
@@ -543,6 +546,8 @@ func TestExportObserverTimeout(t *testing.T) {
 	if err := store.Write(context.Background(), []middleware.SecurityEvent{{Time: time.Now().UTC(), Reason: "forbidden", Status: 403}}); err != nil {
 		t.Fatal(err)
 	}
+	registry := metrics.New("test")
+	store.WithMetrics(registry)
 	store.SetExportObserverTimeout(20 * time.Millisecond)
 	store.SetExportObserver(func(string, Filter, int64, error) {
 		time.Sleep(200 * time.Millisecond)
@@ -554,5 +559,10 @@ func TestExportObserverTimeout(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > 150*time.Millisecond {
 		t.Fatalf("export blocked for %v", elapsed)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(rec.Body.String(), "test_security_export_observer_timeouts_total 1") {
+		t.Fatalf("timeout metric missing:\n%s", rec.Body.String())
 	}
 }

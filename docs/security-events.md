@@ -181,7 +181,8 @@ store.SetExportObserver(securityevents.MultiExportObserver(
 store.SetExportObserverTimeout(100 * time.Millisecond)
 ```
 
-超时后导出继续返回；观察者 goroutine 可能仍在运行，观察者必须自行避免永久阻塞。生产环境应结合保留策略定期清理：
+超时后导出继续返回；观察者 goroutine 可能仍在运行，观察者必须自行避免永久阻塞。
+传入 `Metrics` 后输出 `security_export_observer_timeouts_total`。生产环境应结合保留策略定期清理：
 
 ```go
 for {

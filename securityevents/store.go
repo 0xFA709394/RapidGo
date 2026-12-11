@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/httpx/middleware"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/storage"
 )
 
@@ -50,6 +51,7 @@ type GormStore struct {
 	mu             sync.RWMutex
 	exportObserver ExportObserver
 	exportTimeout  time.Duration
+	metrics        *metrics.Metrics
 }
 
 // NewGormStore 创建安全事件 GORM 存储。
@@ -66,6 +68,14 @@ func (s *GormStore) SetExportObserverTimeout(d time.Duration) {
 	s.mu.Lock()
 	s.exportTimeout = d
 	s.mu.Unlock()
+}
+
+// WithMetrics 绑定导出观察者指标。
+func (s *GormStore) WithMetrics(m *metrics.Metrics) *GormStore {
+	s.mu.Lock()
+	s.metrics = m
+	s.mu.Unlock()
+	return s
 }
 
 // SetExportObserver 设置导出观察者。
@@ -101,6 +111,10 @@ func (s *GormStore) notifyExport(format string, filter Filter, rows int64, err e
 		select {
 		case <-done:
 		case <-timer.C:
+			s.mu.RLock()
+			metrics := s.metrics
+			s.mu.RUnlock()
+			metrics.RecordSecurityExportTimeout()
 		}
 	}
 }
