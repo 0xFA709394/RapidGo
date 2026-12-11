@@ -302,3 +302,13 @@ groups:
         annotations:
           summary: "MQ backlog above 1000"
           description: "topic={{ $labels.topic }} group={{ $labels.group }}"
+
+  - name: rapidgo-export
+    rules:
+      - alert: RapidGoExportObserverTimeouts
+        expr: increase(rapidgo_security_export_observer_timeouts_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Security event export observer timed out"

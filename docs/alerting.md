@@ -25,6 +25,7 @@
 - Redis 连接等待/命令错误
 - Kafka consumer lag
 - MQ 积压检查阈值
+- 安全事件导出观察者超时
 - Goroutine > 5000、Heap > 1GiB
 
 使用前替换 namespace，并按业务 SLO 调整阈值和 `for`。
@@ -61,6 +62,7 @@
 | `*_redis_commands_total{result}` | Redis 命令 |
 | `*_mq_kafka_backlog` | Kafka 积压 |
 | `*_mq_backlog{topic,group}` | MQ 健康检查积压 |
+| `*_security_export_observer_timeouts_total` | 导出观察者超时 |
 
 ## Alertmanager 路由建议
 
