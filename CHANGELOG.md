@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **用量配额**：`quota` 提供小时/天/月固定窗口、Redis Lua 原子扣减、内存 Store、
+  配额 HTTP 中间件与 `X-Quota-*`/429/Retry-After 响应。
 - **审计持久化**：`audit.GormStore` 保存审计事件并支持条件查询，`audit.Sink` 提供
   非阻塞队列、批量写入、重试、停机排空与丢弃计数。
 - **Meilisearch 搜索适配器**：`search.NewMeilisearch` 实现 `search.Index`，支持文档
