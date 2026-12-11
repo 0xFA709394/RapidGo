@@ -1,0 +1,52 @@
+# HTTP 服务加固
+
+`httpx.Server` 在生产环境提供以下基础防护，均可通过 `config.HTTP` 配置。
+
+## 超时
+
+```yaml
+http:
+  read_timeout: 15s
+  write_timeout: 15s
+  idle_timeout: 60s
+  read_header_timeout: 10s
+  shutdown_timeout: 5s
+  drain_delay: 3s
+```
+
+- `read_header_timeout`：限制请求头读取时间，防 slowloris；默认 10s；
+- `read_timeout` / `write_timeout`：单请求读写总时限；
+- `idle_timeout`：keep-alive 空闲连接回收；
+- `drain_delay`：readiness 摘流后等待负载均衡器传播；
+- `shutdown_timeout`：优雅停机总窗口。
+
+## 请求头上限
+
+```yaml
+http:
+  max_header_bytes: 1048576
+```
+
+默认 1 MiB。Go 服务端会在该值上附加约 4 KiB 的 bufio 余量；超过时返回 431。
+
+## TLS
+
+```yaml
+http:
+  tls:
+    cert_file: "/etc/tls/server.crt"
+    key_file: "/etc/tls/server.key"
+    min_version: "1.2"
+```
+
+- 证书在 `Start` 监听前同步加载，证书/私钥错误会立即返回，不会出现端口已开但 TLS 不可用；
+- `cert_file` 与 `key_file` 必须同时配置；
+- `min_version` 仅支持 `1.2`（默认）或 `1.3`；
+- 启用 TLS 时自动支持 HTTP/2（由标准库 `ServeTLS` 配置）。
+
+## 相关防护
+
+- 全局/按 IP 限流见 [rate-limit.md](rate-limit.md)；
+- 安全响应头/CSP/HSTS 见 [security-headers.md](security-headers.md)；
+- 请求体绑定上限见 `BindOptions.MaxBodyBytes` 与上传配置；
+- 停机摘流见 [observability.md](observability.md) 的 readiness 章节。

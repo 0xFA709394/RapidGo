@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
@@ -67,6 +68,10 @@ func (s *Server) Start(ctx context.Context) error {
 	if s.metricsConfig && s.cfg.MetricsEnabled && s.metricsHandler != nil {
 		s.router.HandleRaw(http.MethodGet, "/metrics", s.metricsHandler)
 	}
+	tlsConfig, err := s.buildTLSConfig()
+	if err != nil {
+		return err
+	}
 	lis, err := net.Listen("tcp", s.cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("httpx: listen %s: %w", s.cfg.Addr, err)
@@ -75,21 +80,31 @@ func (s *Server) Start(ctx context.Context) error {
 	s.lis = lis
 	s.lisMu.Unlock()
 
+	readHeaderTimeout := s.cfg.ReadHeaderTimeout
+	if readHeaderTimeout <= 0 {
+		readHeaderTimeout = 10 * time.Second
+	}
+	maxHeaderBytes := s.cfg.MaxHeaderBytes
+	if maxHeaderBytes <= 0 {
+		maxHeaderBytes = 1 << 20
+	}
 	s.srv = &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.router,
 		ReadTimeout:       s.cfg.ReadTimeout,
 		WriteTimeout:      s.cfg.WriteTimeout,
 		IdleTimeout:       s.cfg.IdleTimeout,
-		ReadHeaderTimeout: 10 * time.Second,
+		ReadHeaderTimeout: readHeaderTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
+		TLSConfig:         tlsConfig,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 
-	s.log.Info("listening", "addr", lis.Addr().String())
+	s.log.Info("listening", "addr", lis.Addr().String(), "tls", tlsConfig != nil)
 	go func() {
 		var err error
-		if s.tlsEnabled() {
-			err = s.srv.ServeTLS(lis, s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
+		if tlsConfig != nil {
+			err = s.srv.ServeTLS(lis, "", "")
 		} else {
 			err = s.srv.Serve(lis)
 		}
@@ -105,6 +120,32 @@ func (s *Server) Start(ctx context.Context) error {
 
 func (s *Server) tlsEnabled() bool {
 	return s.cfg.TLS.CertFile != "" && s.cfg.TLS.KeyFile != ""
+}
+
+// buildTLSConfig 在监听前同步加载证书，避免 ServeTLS 异步失败导致端口已开但不可用。
+func (s *Server) buildTLSConfig() (*tls.Config, error) {
+	if !s.tlsEnabled() {
+		if s.cfg.TLS.CertFile != "" || s.cfg.TLS.KeyFile != "" {
+			return nil, fmt.Errorf("httpx: tls.cert_file 与 tls.key_file 必须同时配置")
+		}
+		return nil, nil
+	}
+	cert, err := tls.LoadX509KeyPair(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("httpx: load tls certificate: %w", err)
+	}
+	minVersion := uint16(tls.VersionTLS12)
+	switch s.cfg.TLS.MinVersion {
+	case "", "1.2":
+	case "1.3":
+		minVersion = tls.VersionTLS13
+	default:
+		return nil, fmt.Errorf("httpx: unsupported tls.min_version %q", s.cfg.TLS.MinVersion)
+	}
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   minVersion,
+	}, nil
 }
 
 // Stop 优雅停机，先按 cfg.DrainDelay 等待摘流，再排空连接。

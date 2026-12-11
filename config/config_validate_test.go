@@ -90,3 +90,19 @@ func TestValidateSlowQueryDefault(t *testing.T) {
 		t.Fatalf("new defaults not set: %+v %+v", cfg.IM, cfg.HTTP)
 	}
 }
+
+func TestValidateHTTPServerHardening(t *testing.T) {
+	cfg := devConfig()
+	cfg.HTTP.ReadHeaderTimeout = -time.Second
+	cfg.HTTP.MaxHeaderBytes = -1
+	cfg.HTTP.TLS.MinVersion = "1.1"
+	err := cfg.Validate(false)
+	if err == nil {
+		t.Fatal("invalid hardening settings should fail")
+	}
+	for _, want := range []string{"read_header_timeout", "max_header_bytes", "min_version"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error missing %q: %v", want, err)
+		}
+	}
+}

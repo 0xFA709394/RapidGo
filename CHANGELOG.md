@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **HTTP 服务加固**：新增 `read_header_timeout`、`max_header_bytes` 与
+  `tls.min_version` 配置；TLS 证书在监听前同步加载，证书错误快速失败。
 - **Redis 驱动开关**：`redis.driver` 支持 `redisx`（默认）与 `go-redis`；
   `redisx.Client` 统一两套后端，`cache.Open` 自动读取配置，模块无需改代码。
 - **依赖内化清单**：新增 `docs/dependencies.md`，记录已内化模块、保留的基础设施

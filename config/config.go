@@ -64,8 +64,19 @@ func (c *Config) Validate(strict bool) error {
 		if c.HTTP.DrainDelay < 0 {
 			add("http.drain_delay 不能为负数")
 		}
+		if c.HTTP.ReadHeaderTimeout < 0 {
+			add("http.read_header_timeout 不能为负数")
+		}
+		if c.HTTP.MaxHeaderBytes < 0 {
+			add("http.max_header_bytes 不能为负数")
+		}
 		if (c.HTTP.TLS.CertFile == "") != (c.HTTP.TLS.KeyFile == "") {
 			add("http.tls: cert_file 与 key_file 必须同时配置")
+		}
+		switch c.HTTP.TLS.MinVersion {
+		case "", "1.2", "1.3":
+		default:
+			add("http.tls.min_version %q 不合法（1.2|1.3）", c.HTTP.TLS.MinVersion)
 		}
 	}
 
@@ -156,6 +167,8 @@ type HTTP struct {
 	ReadTimeout         time.Duration `yaml:"read_timeout"`
 	WriteTimeout        time.Duration `yaml:"write_timeout"`
 	IdleTimeout         time.Duration `yaml:"idle_timeout"`
+	ReadHeaderTimeout   time.Duration `yaml:"read_header_timeout"` // 默认 10s，防 slowloris
+	MaxHeaderBytes      int           `yaml:"max_header_bytes"`    // 默认 1 MiB
 	ShutdownTimeout     time.Duration `yaml:"shutdown_timeout"`
 	DrainDelay          time.Duration `yaml:"drain_delay"`        // readiness 摘流后、关闭监听前的等待时间
 	StaticDir           string        `yaml:"static_dir"`         // 静态文件目录，空则不启用
@@ -168,8 +181,9 @@ type HTTP struct {
 }
 
 type TLS struct {
-	CertFile string `yaml:"cert_file"`
-	KeyFile  string `yaml:"key_file"`
+	CertFile   string `yaml:"cert_file"`
+	KeyFile    string `yaml:"key_file"`
+	MinVersion string `yaml:"min_version"` // 1.2（默认）|1.3
 }
 
 type GRPC struct {
@@ -258,14 +272,16 @@ func Default() *Config {
 	return &Config{
 		App: App{Name: "rapidgo-app", Env: "dev"},
 		HTTP: HTTP{
-			Enabled:         true,
-			Addr:            ":8080",
-			ReadTimeout:     15 * time.Second,
-			WriteTimeout:    15 * time.Second,
-			IdleTimeout:     60 * time.Second,
-			ShutdownTimeout: 5 * time.Second,
-			AccessLog:       true,
-			MetricsEnabled:  true,
+			Enabled:           true,
+			Addr:              ":8080",
+			ReadTimeout:       15 * time.Second,
+			WriteTimeout:      15 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			ReadHeaderTimeout: 10 * time.Second,
+			MaxHeaderBytes:    1 << 20,
+			ShutdownTimeout:   5 * time.Second,
+			AccessLog:         true,
+			MetricsEnabled:    true,
 		},
 		GRPC: GRPC{Enabled: false, Addr: ":9090", Reflect: true},
 		Log:  Log{Level: "info", Format: "console"},
