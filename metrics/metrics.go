@@ -79,6 +79,8 @@ type Metrics struct {
 	NotifyDeliveries     *CounterVec
 	NotifyDuration       *HistogramVec
 	BuildInfo            *GaugeVec
+	SMSDeliveries        *CounterVec
+	SMSDuration          *HistogramVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -159,6 +161,8 @@ func New(namespace string) *Metrics {
 	m.NotifyDeliveries = NewCounterVec(namespace+"_notify_deliveries_total", "Notify channel deliveries by provider and result.", "provider", "result")
 	m.NotifyDuration = NewHistogramVec(namespace+"_notify_duration_seconds", "Notify channel delivery latency by provider.", DefBuckets, "provider")
 	m.BuildInfo = NewGaugeVec(namespace+"_build_info", "Build information.", "version", "commit", "go_version")
+	m.SMSDeliveries = NewCounterVec(namespace+"_sms_deliveries_total", "SMS deliveries by provider and result.", "provider", "result")
+	m.SMSDuration = NewHistogramVec(namespace+"_sms_duration_seconds", "SMS delivery latency by provider.", DefBuckets, "provider")
 	return m
 }
 
@@ -305,6 +309,23 @@ func (m *Metrics) SetBuildInfo(version, commit string) {
 		return
 	}
 	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
+}
+
+// RecordSMS 记录一次短信投递结果与耗时。
+func (m *Metrics) RecordSMS(provider string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	if m.SMSDeliveries != nil {
+		m.SMSDeliveries.WithLabelValues(provider, result).Inc()
+	}
+	if m.SMSDuration != nil {
+		m.SMSDuration.WithLabelValues(provider).Observe(d.Seconds())
+	}
 }
 
 // RecordNotify 记录一次通知渠道投递结果与耗时。
@@ -578,6 +599,8 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.NotifyDeliveries.write(buf)
 	m.NotifyDuration.write(buf)
 	m.BuildInfo.write(buf)
+	m.SMSDeliveries.write(buf)
+	m.SMSDuration.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))

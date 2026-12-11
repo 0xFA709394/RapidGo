@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/rapidgo/rapidgo/metrics"
 	"io"
 	"net/http"
 	"net/url"
@@ -39,6 +40,7 @@ type WebhookConfig struct {
 	AllowedHosts []string
 	// OnBlocked 接收 SSRF/白名单拒绝回调。
 	OnBlocked func(host, reason string)
+	Metrics   *metrics.Metrics
 
 	TimestampHeader string // 默认 X-SMS-Timestamp
 	SignatureHeader string // 默认 X-SMS-Signature
@@ -54,6 +56,7 @@ type WebhookSender struct {
 	retryBackoff    time.Duration
 	timestampHeader string
 	signatureHeader string
+	metrics         *metrics.Metrics
 }
 
 // NewWebhookSender 创建 Webhook 发送器。
@@ -120,11 +123,14 @@ func NewWebhookSender(cfg WebhookConfig) (*WebhookSender, error) {
 		retryBackoff:    cfg.RetryBackoff,
 		timestampHeader: cfg.TimestampHeader,
 		signatureHeader: cfg.SignatureHeader,
+		metrics:         cfg.Metrics,
 	}, nil
 }
 
 // Send 发送短信；5xx、429 与网络错误按指数退避重试。
-func (s *WebhookSender) Send(ctx context.Context, msg Message) (Result, error) {
+func (s *WebhookSender) Send(ctx context.Context, msg Message) (result Result, err error) {
+	started := time.Now()
+	defer func() { s.metrics.RecordSMS("webhook", time.Since(started), err) }()
 	prepared, err := prepareMessage(msg, "", "")
 	if err != nil {
 		return Result{}, err

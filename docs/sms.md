@@ -83,7 +83,22 @@ sender, err := sms.NewWebhookSender(sms.WebhookConfig{
 `{"message_id":"..."}` 读取；5xx/429 与网络错误按指数退避重试，网关可依据
 `request_id` 做幂等去重。429/5xx 带 `Retry-After` 时优先遵循（上限 5s）。
 
-### 网关 URL SSRF 防护
+### 指标
+
+```go
+sender, _ := sms.NewWebhookSender(sms.WebhookConfig{
+    URL:     gateway,
+    Metrics: metrics.New(cfg.App.Name),
+})
+```
+
+```text
+app_sms_deliveries_total{provider="webhook",result="ok"} 100
+app_sms_deliveries_total{provider="webhook",result="error"} 1
+app_sms_duration_seconds_count{provider="webhook"} 101
+```
+
+## 网关 URL SSRF 防护
 
 如果短信网关 URL 可能由租户/运营配置：
 

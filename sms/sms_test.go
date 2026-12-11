@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 func TestNormalizePhone(t *testing.T) {
@@ -399,5 +401,26 @@ func TestWebhookBlockedCallback(t *testing.T) {
 func TestWebhookRejectsInvalidAllowedHost(t *testing.T) {
 	if _, err := NewWebhookSender(WebhookConfig{URL: "https://example.com", AllowedHosts: []string{"https://example.com"}}); err == nil {
 		t.Fatal("invalid allowed host should fail")
+	}
+}
+
+func TestSMSMetrics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	registry := metrics.New("test")
+	sender, err := NewWebhookSender(WebhookConfig{URL: srv.URL, Metrics: registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.Send(context.Background(), Message{To: "+8613800138000", Content: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `test_sms_deliveries_total{provider="webhook",result="ok"} 1`) {
+		t.Fatalf("sms metrics missing:\n%s", body)
 	}
 }
