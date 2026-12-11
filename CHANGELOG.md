@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **下游 SSRF 防护**：`httpx/client` 新增 `BlockPrivateNetworks`，默认 Transport
+  拒绝回环/私网/链路本地/CGNAT 地址并禁用环境代理，降低用户可控 URL 访问内网风险。
 - **安全事件中间件**：新增 `middleware.SecurityEvents`/`SecurityLog`，将 401/403/
   413/429 拒绝转换为结构化安全事件，支持自定义状态码和代理信任配置。
 - **HTTP/gRPC 连接数上限**：新增 `http.max_conns` 与 `grpc.max_conns`，

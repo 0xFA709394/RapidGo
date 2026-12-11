@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -36,6 +37,9 @@ type Options struct {
 	RetryAllMethods  bool
 	Breaker          *circuitbreaker.Breaker
 	Bulkhead         *bulkhead.Limiter
+	// BlockPrivateNetworks 禁止默认 Transport 解析到回环/私网/链路本地/CGNAT 地址，
+	// 用于用户可控 URL 的 SSRF 防护。自定义 Transport 时需自行实现同等策略。
+	BlockPrivateNetworks bool
 }
 
 // Request 描述一次 HTTP 调用。Path 相对于 BaseURL，Body 会编码为 JSON；
@@ -128,7 +132,19 @@ func New(baseURL string, opts Options) (*Client, error) {
 	}
 	transport := opts.Transport
 	if transport == nil {
-		transport = http.DefaultTransport
+		if opts.BlockPrivateNetworks {
+			// 显式禁用环境代理，避免代理端解析私网地址绕过 SSRF 校验。
+			base, ok := http.DefaultTransport.(*http.Transport)
+			if !ok {
+				base = &http.Transport{}
+			}
+			blocked := base.Clone()
+			blocked.Proxy = nil
+			blocked.DialContext = ssrfDialContext(&net.Dialer{Timeout: opts.Timeout})
+			transport = blocked
+		} else {
+			transport = http.DefaultTransport
+		}
 	}
 	return &Client{
 		baseURL: strings.TrimSuffix(baseURL, "/"),

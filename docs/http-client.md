@@ -62,6 +62,30 @@ c, _ := client.New(baseURL, client.Options{
 返回 `http.ErrUseLastResponse` 后，3xx 仍按客户端统一非 2xx 规则生成 HTTPError。
 自定义跨域策略时必须校验目标 Scheme/Host，不要向不可信域名转发敏感 Header。
 
+## SSRF 防护
+
+当下游 URL 可能来自用户输入（webhook、回调、抓取）时启用：
+
+```go
+c, err := client.New(baseURL, client.Options{
+    BlockPrivateNetworks: true,
+})
+```
+
+启用后默认 Transport 会：
+
+- 解析目标域名并只连接公网地址；
+- 拒绝回环、RFC1918 私网、链路本地（含云元数据 169.254.169.254）、CGNAT
+  `100.64.0.0/10`、IPv6 ULA/link-local、未指定和组播地址；
+- 禁用环境代理，避免代理端重新解析私网地址绕过校验；
+- DNS 解析到多个地址时跳过被阻断地址。
+
+限制：
+
+- 只对**默认 Transport** 生效；传入自定义 `Transport` 时必须自行实现同等拨号策略；
+- 这是网络层防护，仍应配合 URL scheme/host 白名单、认证和超时；
+- 不防御 DNS rebinding 之外的协议层攻击，非 HTTP(S) scheme 已在 `New` 阶段拒绝。
+
 ## JSON 请求与响应
 
 ```go
