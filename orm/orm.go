@@ -28,9 +28,10 @@ type DB struct {
 	log    *slog.Logger
 	models []any
 
-	metrics   *metrics.Metrics
-	statsStop chan struct{}
-	statsWG   sync.WaitGroup
+	metrics     *metrics.Metrics
+	queryLogger *slogLogger
+	statsStop   chan struct{}
+	statsWG     sync.WaitGroup
 }
 
 // Open 打开数据库连接。
@@ -75,12 +76,15 @@ func Open(cfg config.DB, log *slog.Logger) (*DB, error) {
 			sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 		}
 	}
-	return &DB{DB: g, cfg: cfg, log: logx.Component(log, "db")}, nil
+	return &DB{DB: g, cfg: cfg, log: logx.Component(log, "db"), queryLogger: gl}, nil
 }
 
 // WithMetrics 绑定数据库连接池指标。
 func (d *DB) WithMetrics(m *metrics.Metrics) *DB {
 	d.metrics = m
+	if d.queryLogger != nil {
+		d.queryLogger.setMetrics(m)
+	}
 	return d
 }
 

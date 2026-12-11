@@ -44,4 +44,8 @@ func TestDatabasePoolMetrics(t *testing.T) {
 	if !strings.Contains(body, "test_db_open_connections 1") {
 		t.Fatalf("open connections metric:\n%s", body)
 	}
+	if !strings.Contains(body, `test_db_queries_total{result="ok"}`) ||
+		!strings.Contains(body, "test_db_query_duration_seconds_count") {
+		t.Fatalf("query metrics missing:\n%s", body)
+	}
 }

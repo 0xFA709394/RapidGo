@@ -5,20 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
+
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // slogLogger 把 GORM 日志桥接到 slog：错误与慢查询可观测，
 // 普通 SQL 追踪仅在 debug 级别输出。
 type slogLogger struct {
-	l    *slog.Logger
-	slow time.Duration
+	l      *slog.Logger
+	slow   time.Duration
+	metric atomic.Pointer[metrics.Metrics]
 }
 
-func newSlogLogger(l *slog.Logger, slow time.Duration) gormlogger.Interface {
+func newSlogLogger(l *slog.Logger, slow time.Duration) *slogLogger {
 	if l == nil {
 		l = slog.Default()
 	}
@@ -27,6 +31,8 @@ func newSlogLogger(l *slog.Logger, slow time.Duration) gormlogger.Interface {
 	}
 	return &slogLogger{l: l, slow: slow}
 }
+
+func (s *slogLogger) setMetrics(m *metrics.Metrics) { s.metric.Store(m) }
 
 func (s *slogLogger) LogMode(gormlogger.LogLevel) gormlogger.Interface { return s }
 
@@ -46,6 +52,10 @@ func (s *slogLogger) Trace(ctx context.Context, begin time.Time, fc func() (stri
 	sql, rows := fc()
 	sql = RedactSQL(sql)
 	elapsed := time.Since(begin)
+	slow := s.slow > 0 && elapsed > s.slow
+	if m := s.metric.Load(); m != nil {
+		m.RecordDBQuery(elapsed, slow, err)
+	}
 	switch {
 	case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
 		s.l.Error("db error", "sql", sql, "cost_ms", elapsed.Milliseconds(), "rows", rows, "err", RedactSQL(err.Error()))

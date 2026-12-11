@@ -40,10 +40,16 @@ app_db_in_use_connections 3
 app_db_idle_connections 7
 app_db_wait_count_total 0
 app_db_wait_duration_seconds_total 0
+app_db_queries_total{result="ok"} 1000
+app_db_queries_total{result="not_found"} 2
+app_db_queries_total{result="error"} 0
+app_db_query_duration_seconds_count 1002
+app_db_slow_queries_total 3
 ```
 
 - `wait_count` / `wait_duration` 是累计值；
 - 持续等待说明连接池过小或查询过慢；
+- 查询指标由 GORM 日志桥接，覆盖所有 SQL；慢查询按 `slow_query_threshold` 计数；
 - 指标在 `Stop` 时停止采集；
 - `db.CollectMetrics()` 可立即刷新一次（测试/手动采集）。
 

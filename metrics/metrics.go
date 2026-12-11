@@ -6,6 +6,7 @@ package metrics
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // DefBuckets 是默认延迟直方图分桶（秒）。
@@ -60,6 +63,9 @@ type Metrics struct {
 	DBIdle                  *Gauge
 	DBWaitCount             *Counter
 	DBWaitDuration          *Counter
+	DBQueries               *CounterVec
+	DBQueryDuration         *HistogramVec
+	DBSlowQueries           *Counter
 	RedisPoolOpen           *Gauge
 	RedisPoolIdle           *Gauge
 	RedisPoolInUse          *Gauge
@@ -172,6 +178,9 @@ func New(namespace string) *Metrics {
 	m.DBIdle = NewGauge(namespace+"_db_idle_connections", "Current idle database connections.")
 	m.DBWaitCount = NewCounter(namespace+"_db_wait_count_total", "Total database connection waits.")
 	m.DBWaitDuration = NewCounter(namespace+"_db_wait_duration_seconds_total", "Total time waiting for database connections.")
+	m.DBQueries = NewCounterVec(namespace+"_db_queries_total", "Database queries by result.", "result")
+	m.DBQueryDuration = NewHistogramVec(namespace+"_db_query_duration_seconds", "Database query latency.", DefBuckets)
+	m.DBSlowQueries = NewCounter(namespace+"_db_slow_queries_total", "Database queries above the slow threshold.")
 	m.RedisPoolOpen = NewGauge(namespace+"_redis_pool_open_connections", "Current Redis open connections.")
 	m.RedisPoolIdle = NewGauge(namespace+"_redis_pool_idle_connections", "Current Redis idle connections.")
 	m.RedisPoolInUse = NewGauge(namespace+"_redis_pool_in_use_connections", "Current Redis in-use connections.")
@@ -324,6 +333,28 @@ func (m *Metrics) RecordMQKafkaBacklog(topic, group string, value int64) {
 		return
 	}
 	m.MQKafkaBacklog.WithLabelValues(topic, group).Set(float64(value))
+}
+
+// RecordDBQuery 记录一次数据库查询耗时与结果。
+func (m *Metrics) RecordDBQuery(d time.Duration, slow bool, err error) {
+	if m == nil {
+		return
+	}
+	result := "ok"
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		result = "not_found"
+	} else if err != nil {
+		result = "error"
+	}
+	if m.DBQueries != nil {
+		m.DBQueries.WithLabelValues(result).Inc()
+	}
+	if m.DBQueryDuration != nil {
+		m.DBQueryDuration.WithLabelValues().Observe(d.Seconds())
+	}
+	if slow && m.DBSlowQueries != nil {
+		m.DBSlowQueries.Inc()
+	}
 }
 
 // RecordDBStats 更新数据库连接池指标。
@@ -843,6 +874,9 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.DBIdle.write(buf)
 	m.DBWaitCount.write(buf)
 	m.DBWaitDuration.write(buf)
+	m.DBQueries.write(buf)
+	m.DBQueryDuration.write(buf)
+	m.DBSlowQueries.write(buf)
 	m.RedisPoolOpen.write(buf)
 	m.RedisPoolIdle.write(buf)
 	m.RedisPoolInUse.write(buf)
