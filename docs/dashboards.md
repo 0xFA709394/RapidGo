@@ -8,7 +8,8 @@
 - Redis 连接池、命令 p95/错误
 - MQ handler 结果、内存队列深度、Kafka backlog
 - Outbox 状态
-- TLS 证书剩余天数与发布耗时
+- TLS 证书剩余天数
+- 限流拒绝与发布耗时
 - 审计/安全事件归档与安全拒绝
 - 下游 HTTP 错误/延迟
 - 外发通道：Notify/Webhook/SMS/Mail/Web Push
@@ -28,6 +29,7 @@
 - Outbox 租约续期
 - Outbox 状态
 - TLS 证书剩余天数
+- 限流拒绝
 - Worker 活跃/队列
 - 上传分片与会话生命周期
 - Build Info

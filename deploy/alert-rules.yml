@@ -413,3 +413,14 @@ groups:
         annotations:
           summary: "TLS certificate expires within 7 days"
           description: "server={{ $labels.server }}"
+
+  - name: rapidgo-ratelimit
+    rules:
+      - alert: RapidGoRateLimitRejections
+        expr: sum by (scope,reason) (rate(rapidgo_rate_limit_rejections_total[5m])) > 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated rate limit rejections"
+          description: "scope={{ $labels.scope }} reason={{ $labels.reason }}"
