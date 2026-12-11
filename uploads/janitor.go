@@ -94,6 +94,7 @@ func (j *Janitor) loop(stop, done chan struct{}) {
 			return
 		case <-ticker.C:
 			cleaned, err := j.manager.Cleanup(context.Background())
+			j.manager.metrics.RecordUploadCleanup(err, cleaned)
 			if err != nil {
 				j.log.Warn("upload cleanup failed", "err", err)
 			} else if cleaned > 0 {
