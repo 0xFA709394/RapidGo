@@ -41,11 +41,11 @@ func newServer(t *testing.T, cfg config.GRPC) *grpcx.Server {
 }
 
 func TestGRPCHealthCheck(t *testing.T) {
-	s := newServer(t, config.GRPC{Addr: "127.0.0.1:59091", Reflect: true})
+	s := newServer(t, config.GRPC{Addr: "127.0.0.1:0", Reflect: true})
 	if s.Name() != "grpc" {
 		t.Fatalf("unexpected name: %s", s.Name())
 	}
-	conn, err := grpc.NewClient("127.0.0.1:59091", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(s.Addr(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
