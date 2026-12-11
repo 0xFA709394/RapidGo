@@ -137,14 +137,19 @@ func TestConsumerMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
-	rec := httptest.NewRecorder()
-	registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	body := rec.Body.String()
-	if !strings.Contains(body, `test_mq_messages_total{result="ok",topic="orders"} 1`) {
-		t.Fatalf("metrics missing:\n%s", body)
-	}
-	if !strings.Contains(body, "test_mq_handler_duration_seconds_count") {
-		t.Fatalf("duration metric missing:\n%s", body)
+	deadline := time.Now().Add(time.Second)
+	for {
+		rec := httptest.NewRecorder()
+		registry.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		body := rec.Body.String()
+		if strings.Contains(body, `test_mq_messages_total{result="ok",topic="orders"} 1`) &&
+			strings.Contains(body, "test_mq_handler_duration_seconds_count") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("metrics missing:\n%s", body)
+		}
+		time.Sleep(time.Millisecond)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
