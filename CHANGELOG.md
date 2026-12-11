@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **大文件分片上传**：`uploads` 提供会话创建、乱序/并发分片、断点续传查询、SHA256
+  校验、合并落库、取消与过期清理；最终写入 `storage.Store`，HTTP 端点可直接挂载。
 - **API 弃用策略**：`middleware.Deprecated` 发送 Deprecation/Sunset/Link/X-API-Version
   头，支持 Sunset 后返回 410；新增 `errorsx.CodeGone`（HTTP 410 / gRPC NotFound）。
 - **Web Push**：`webpush` 实现 VAPID ES256 身份认证、RFC 8291 aes128gcm 载荷加密、

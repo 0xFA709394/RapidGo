@@ -1,0 +1,487 @@
+// Package uploads 实现大文件分片上传：创建会话、并发/乱序上传分片、
+// 断点续传查询、完整性校验、合并落库与过期清理。
+package uploads
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/rapidgo/rapidgo/storage"
+)
+
+var (
+	ErrNotFound       = errors.New("uploads: session not found")
+	ErrExpired        = errors.New("uploads: session expired")
+	ErrIncomplete     = errors.New("uploads: chunks incomplete")
+	ErrChunkSize      = errors.New("uploads: chunk size mismatch")
+	ErrChecksum       = errors.New("uploads: checksum mismatch")
+	ErrTooLarge       = errors.New("uploads: file too large")
+	ErrInvalidChunk   = errors.New("uploads: invalid chunk")
+	ErrInvalidRequest = errors.New("uploads: invalid upload request")
+)
+
+// Options 配置上传管理器。
+type Options struct {
+	Store        storage.Store
+	Sessions     SessionStore  // 默认内存存储
+	TempDir      string        // 默认系统临时目录下 rapidgo-uploads
+	MaxSize      int64         // 默认 5 GiB
+	ChunkSize    int64         // 默认 5 MiB
+	MaxChunkSize int64         // 默认 64 MiB
+	MaxChunks    int           // 默认 100000
+	TTL          time.Duration // 默认 24h
+	KeyPrefix    string        // 可选，拼接到最终对象 key 前
+	Now          func() time.Time
+}
+
+// CreateRequest 是创建上传会话参数。
+type CreateRequest struct {
+	Key       string `json:"key,omitempty"`
+	Filename  string `json:"filename,omitempty"`
+	Size      int64  `json:"size"`
+	ChunkSize int64  `json:"chunk_size,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+}
+
+// Session 是上传会话内部状态。
+type Session struct {
+	ID          string
+	Key         string
+	Filename    string
+	Size        int64
+	ChunkSize   int64
+	TotalChunks int
+	Received    map[int]int64
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	SHA256      string
+}
+
+// View 是返回给客户端的安全快照。
+type View struct {
+	ID          string    `json:"id"`
+	Key         string    `json:"key"`
+	Filename    string    `json:"filename,omitempty"`
+	Size        int64     `json:"size"`
+	ChunkSize   int64     `json:"chunk_size"`
+	TotalChunks int       `json:"total_chunks"`
+	Received    []int     `json:"received"`
+	NextChunk   int       `json:"next_chunk"`
+	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	SHA256      string    `json:"sha256,omitempty"`
+}
+
+// View 返回会话快照；NextChunk 为第一个未上传分片，全部完成时为 -1。
+func (s Session) View() View {
+	received := make([]int, 0, len(s.Received))
+	for index := range s.Received {
+		received = append(received, index)
+	}
+	sort.Ints(received)
+	next := -1
+	for i := 0; i < s.TotalChunks; i++ {
+		if _, ok := s.Received[i]; !ok {
+			next = i
+			break
+		}
+	}
+	return View{
+		ID:          s.ID,
+		Key:         s.Key,
+		Filename:    s.Filename,
+		Size:        s.Size,
+		ChunkSize:   s.ChunkSize,
+		TotalChunks: s.TotalChunks,
+		Received:    received,
+		NextChunk:   next,
+		CreatedAt:   s.CreatedAt,
+		ExpiresAt:   s.ExpiresAt,
+		SHA256:      s.SHA256,
+	}
+}
+
+// SessionStore 保存上传会话，便于接入 Redis 等共享存储。
+type SessionStore interface {
+	Create(ctx context.Context, session Session) error
+	Get(ctx context.Context, id string) (Session, bool, error)
+	Update(ctx context.Context, session Session) error
+	Delete(ctx context.Context, id string) error
+}
+
+// Manager 上传管理器，可并发处理多个会话。
+type Manager struct {
+	store     storage.Store
+	sessions  SessionStore
+	tempDir   string
+	maxSize   int64
+	chunkSize int64
+	maxChunk  int64
+	maxChunks int
+	ttl       time.Duration
+	keyPrefix string
+	now       func() time.Time
+	locks     [64]sync.Mutex
+}
+
+// New 创建上传管理器。
+func New(opts Options) (*Manager, error) {
+	if opts.Store == nil {
+		return nil, errors.New("uploads: storage store required")
+	}
+	if opts.Sessions == nil {
+		opts.Sessions = NewMemorySessionStore()
+	}
+	if opts.TempDir == "" {
+		opts.TempDir = filepath.Join(os.TempDir(), "rapidgo-uploads")
+	}
+	if opts.MaxSize <= 0 {
+		opts.MaxSize = 5 << 30
+	}
+	if opts.ChunkSize <= 0 {
+		opts.ChunkSize = 5 << 20
+	}
+	if opts.MaxChunkSize <= 0 {
+		opts.MaxChunkSize = 64 << 20
+	}
+	if opts.ChunkSize > opts.MaxChunkSize {
+		return nil, fmt.Errorf("uploads: default chunk size %d exceeds max %d", opts.ChunkSize, opts.MaxChunkSize)
+	}
+	if opts.MaxChunks <= 0 {
+		opts.MaxChunks = 100000
+	}
+	if opts.TTL <= 0 {
+		opts.TTL = 24 * time.Hour
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	opts.KeyPrefix = strings.Trim(opts.KeyPrefix, "/")
+	if err := os.MkdirAll(opts.TempDir, 0o700); err != nil {
+		return nil, fmt.Errorf("uploads: create temp dir: %w", err)
+	}
+	return &Manager{
+		store:     opts.Store,
+		sessions:  opts.Sessions,
+		tempDir:   opts.TempDir,
+		maxSize:   opts.MaxSize,
+		chunkSize: opts.ChunkSize,
+		maxChunk:  opts.MaxChunkSize,
+		maxChunks: opts.MaxChunks,
+		ttl:       opts.TTL,
+		keyPrefix: opts.KeyPrefix,
+		now:       opts.Now,
+	}, nil
+}
+
+// Create 创建上传会话。
+func (m *Manager) Create(ctx context.Context, req CreateRequest) (View, error) {
+	if err := ctxErr(ctx); err != nil {
+		return View{}, err
+	}
+	if req.Size <= 0 || req.Size > m.maxSize {
+		return View{}, fmt.Errorf("%w: size must be 1-%d", ErrTooLarge, m.maxSize)
+	}
+	chunkSize := req.ChunkSize
+	if chunkSize <= 0 {
+		chunkSize = m.chunkSize
+	}
+	if chunkSize <= 0 || chunkSize > m.maxChunk {
+		return View{}, fmt.Errorf("%w: chunk size must be 1-%d", ErrInvalidRequest, m.maxChunk)
+	}
+	total := int((req.Size + chunkSize - 1) / chunkSize)
+	if total <= 0 || int64(total)*chunkSize < req.Size || total > m.maxChunks {
+		return View{}, fmt.Errorf("%w: invalid chunk count", ErrInvalidRequest)
+	}
+	sha := strings.ToLower(strings.TrimSpace(req.SHA256))
+	if sha != "" {
+		if len(sha) != 64 {
+			return View{}, fmt.Errorf("%w: sha256 must be 64 hex characters", ErrInvalidRequest)
+		}
+		if _, err := hex.DecodeString(sha); err != nil {
+			return View{}, fmt.Errorf("%w: sha256 must be hex", ErrInvalidRequest)
+		}
+	}
+	filename := strings.TrimSpace(req.Filename)
+	if len(filename) > 255 || strings.ContainsAny(filename, "\r\n\x00") {
+		return View{}, fmt.Errorf("%w: invalid filename", ErrInvalidRequest)
+	}
+	id := uuid.NewString()
+	key := strings.TrimSpace(req.Key)
+	if key == "" {
+		key = "uploads/" + id
+	}
+	if m.keyPrefix != "" {
+		key = m.keyPrefix + "/" + key
+	}
+	if err := validateKey(key); err != nil {
+		return View{}, err
+	}
+	now := m.now()
+	session := Session{
+		ID:          id,
+		Key:         key,
+		Filename:    filename,
+		Size:        req.Size,
+		ChunkSize:   chunkSize,
+		TotalChunks: total,
+		Received:    map[int]int64{},
+		CreatedAt:   now,
+		ExpiresAt:   now.Add(m.ttl),
+		SHA256:      sha,
+	}
+	if err := os.MkdirAll(m.sessionDir(id), 0o700); err != nil {
+		return View{}, fmt.Errorf("uploads: create session dir: %w", err)
+	}
+	if err := m.sessions.Create(ctx, session); err != nil {
+		_ = os.RemoveAll(m.sessionDir(id))
+		return View{}, fmt.Errorf("uploads: save session: %w", err)
+	}
+	return session.View(), nil
+}
+
+// UploadChunk 上传指定分片；同一分片可重复上传覆盖。
+func (m *Manager) UploadChunk(ctx context.Context, id string, index int, reader io.Reader) (View, error) {
+	unlock := m.lock(id)
+	defer unlock()
+	if err := ctxErr(ctx); err != nil {
+		return View{}, err
+	}
+	if reader == nil {
+		return View{}, fmt.Errorf("%w: nil chunk", ErrInvalidChunk)
+	}
+	session, err := m.get(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	if index < 0 || index >= session.TotalChunks {
+		return View{}, fmt.Errorf("%w: index %d out of range", ErrInvalidChunk, index)
+	}
+	expected := m.chunkLength(session, index)
+	dir := m.sessionDir(id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return View{}, fmt.Errorf("uploads: create session dir: %w", err)
+	}
+	tmpPath := filepath.Join(dir, fmt.Sprintf(".chunk-%d.tmp", index))
+	finalPath := filepath.Join(dir, fmt.Sprintf("chunk-%d", index))
+	file, err := os.Create(tmpPath)
+	if err != nil {
+		return View{}, fmt.Errorf("uploads: create chunk: %w", err)
+	}
+	written, copyErr := io.Copy(file, io.LimitReader(&contextReader{ctx: ctx, reader: reader}, expected+1))
+	closeErr := file.Close()
+	if copyErr != nil {
+		_ = os.Remove(tmpPath)
+		return View{}, fmt.Errorf("uploads: write chunk: %w", copyErr)
+	}
+	if closeErr != nil {
+		_ = os.Remove(tmpPath)
+		return View{}, fmt.Errorf("uploads: close chunk: %w", closeErr)
+	}
+	if written != expected {
+		_ = os.Remove(tmpPath)
+		return View{}, fmt.Errorf("%w: expected %d bytes, got %d", ErrChunkSize, expected, written)
+	}
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return View{}, fmt.Errorf("uploads: store chunk: %w", err)
+	}
+	session.Received[index] = written
+	if err := m.sessions.Update(ctx, session); err != nil {
+		return View{}, fmt.Errorf("uploads: update session: %w", err)
+	}
+	return session.View(), nil
+}
+
+// Complete 校验全部分片、合并并写入对象存储。
+func (m *Manager) Complete(ctx context.Context, id string) (storage.Object, error) {
+	unlock := m.lock(id)
+	defer unlock()
+	if err := ctxErr(ctx); err != nil {
+		return storage.Object{}, err
+	}
+	session, err := m.get(ctx, id)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	if len(session.Received) != session.TotalChunks {
+		return storage.Object{}, fmt.Errorf("%w: %d/%d chunks", ErrIncomplete, len(session.Received), session.TotalChunks)
+	}
+	files := make([]*os.File, 0, session.TotalChunks)
+	defer func() {
+		for _, file := range files {
+			_ = file.Close()
+		}
+	}()
+	readers := make([]io.Reader, 0, session.TotalChunks)
+	for index := 0; index < session.TotalChunks; index++ {
+		size, ok := session.Received[index]
+		expected := m.chunkLength(session, index)
+		if !ok || size != expected {
+			return storage.Object{}, fmt.Errorf("%w: chunk %d", ErrIncomplete, index)
+		}
+		file, err := os.Open(filepath.Join(m.sessionDir(id), fmt.Sprintf("chunk-%d", index)))
+		if err != nil {
+			return storage.Object{}, fmt.Errorf("uploads: open chunk %d: %w", index, err)
+		}
+		files = append(files, file)
+		readers = append(readers, file)
+	}
+	var hasher hash.Hash
+	var content io.Reader = io.MultiReader(readers...)
+	if session.SHA256 != "" {
+		hasher = sha256.New()
+		content = io.TeeReader(content, hasher)
+	}
+	object, err := m.store.Put(ctx, session.Key, content, session.Size)
+	if err != nil {
+		return storage.Object{}, fmt.Errorf("uploads: store object: %w", err)
+	}
+	for _, file := range files {
+		_ = file.Close()
+	}
+	files = nil
+	if hasher != nil {
+		actual := hex.EncodeToString(hasher.Sum(nil))
+		if actual != session.SHA256 {
+			_ = m.store.Delete(ctx, session.Key)
+			return storage.Object{}, fmt.Errorf("%w: expected %s, got %s", ErrChecksum, session.SHA256, actual)
+		}
+	}
+	m.cleanup(ctx, session)
+	return object, nil
+}
+
+// Status 返回会话状态；过期会话返回 ErrExpired。
+func (m *Manager) Status(ctx context.Context, id string) (View, error) {
+	unlock := m.lock(id)
+	defer unlock()
+	if err := ctxErr(ctx); err != nil {
+		return View{}, err
+	}
+	session, err := m.get(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	return session.View(), nil
+}
+
+// Abort 删除会话与临时分片。
+func (m *Manager) Abort(ctx context.Context, id string) error {
+	unlock := m.lock(id)
+	defer unlock()
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
+	session, err := m.get(ctx, id)
+	if err != nil {
+		return err
+	}
+	m.cleanup(ctx, session)
+	return nil
+}
+
+func (m *Manager) get(ctx context.Context, id string) (Session, error) {
+	if !validSessionID(id) {
+		return Session{}, ErrNotFound
+	}
+	session, ok, err := m.sessions.Get(ctx, id)
+	if err != nil {
+		return Session{}, fmt.Errorf("uploads: load session: %w", err)
+	}
+	if !ok {
+		return Session{}, ErrNotFound
+	}
+	if !m.now().Before(session.ExpiresAt) {
+		m.cleanup(ctx, session)
+		return Session{}, ErrExpired
+	}
+	return session, nil
+}
+
+func (m *Manager) cleanup(ctx context.Context, session Session) {
+	_ = os.RemoveAll(m.sessionDir(session.ID))
+	_ = m.sessions.Delete(ctx, session.ID)
+}
+
+func (m *Manager) chunkLength(session Session, index int) int64 {
+	if index == session.TotalChunks-1 {
+		return session.Size - int64(index)*session.ChunkSize
+	}
+	return session.ChunkSize
+}
+
+func (m *Manager) sessionDir(id string) string {
+	return filepath.Join(m.tempDir, id)
+}
+
+func (m *Manager) lock(id string) func() {
+	index := fnvHash(id) % uint32(len(m.locks))
+	m.locks[index].Lock()
+	return m.locks[index].Unlock
+}
+
+func fnvHash(value string) uint32 {
+	var hash uint32 = 2166136261
+	for i := 0; i < len(value); i++ {
+		hash ^= uint32(value[i])
+		hash *= 16777619
+	}
+	return hash
+}
+
+func validSessionID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func validateKey(key string) error {
+	if key == "" || len(key) > 1024 || strings.HasPrefix(key, "/") || strings.ContainsRune(key, 0) {
+		return fmt.Errorf("%w: invalid object key", ErrInvalidRequest)
+	}
+	for _, part := range strings.Split(key, "/") {
+		if part == "" || part == "." || part == ".." {
+			return fmt.Errorf("%w: invalid object key", ErrInvalidRequest)
+		}
+	}
+	return nil
+}
+
+func ctxErr(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Err()
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r *contextReader) Read(p []byte) (int, error) {
+	if err := ctxErr(r.ctx); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}

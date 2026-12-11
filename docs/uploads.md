@@ -1,0 +1,106 @@
+# 大文件分片上传
+
+`uploads` 提供分片上传、断点续传、完整性校验与合并落库，适合视频、安装包、
+备份等大文件。最终文件写入 `storage.Store`（本地或 S3），分片暂存在服务端临时目录。
+
+## 初始化
+
+```go
+manager, err := uploads.New(uploads.Options{
+    Store:     files,                 // storage.Store
+    TempDir:   "./data/uploads-tmp",  // 分片临时目录
+    MaxSize:   2 << 30,               // 2 GiB
+    ChunkSize: 5 << 20,               // 默认分片 5 MiB
+    MaxChunks: 100000,
+    TTL:       24 * time.Hour,
+    KeyPrefix: "uploads",             // 可选，最终对象 key 前缀
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+挂载路由（认证/权限由调用方的全局或分组中间件负责）：
+
+```go
+if err := manager.Register(router, "/api/uploads"); err != nil {
+    log.Fatal(err)
+}
+```
+
+## HTTP 协议
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/uploads` | 创建会话 |
+| GET | `/api/uploads/{id}` | 查询进度/断点续传 |
+| PUT | `/api/uploads/{id}/chunks/{index}` | 上传分片（原始字节） |
+| POST | `/api/uploads/{id}/complete` | 校验并合并 |
+| DELETE | `/api/uploads/{id}` | 取消并清理 |
+
+创建：
+
+```http
+POST /api/uploads
+Content-Type: application/json
+
+{"size":10485760,"chunk_size":5242880,"filename":"video.mp4","sha256":"..."}
+```
+
+响应 `data` 包含 `id`、`key`、`chunk_size`、`total_chunks`、`received`、`next_chunk`、
+`expires_at`。分片索引从 0 开始，最后一片长度为 `size - index*chunk_size`。
+
+上传分片：
+
+```http
+PUT /api/uploads/{id}/chunks/0
+Content-Type: application/octet-stream
+
+<bytes>
+```
+
+- 分片大小必须精确匹配，否则返回校验错误；
+- 同一分片可重复上传（覆盖），适合网络重试；
+- `GET` 返回 `received` 与 `next_chunk`，客户端可断点续传。
+
+完成：
+
+```http
+POST /api/uploads/{id}/complete
+```
+
+服务端按序合并分片，校验总大小与可选 SHA256，再调用 `storage.Store.Put`。成功后删除
+会话与临时分片，返回对象 `key/size`。
+
+## 完整性校验
+
+创建时传入 64 位十六进制 SHA256 时，合并阶段会边读边计算；不一致会删除已写入对象、
+保留分片供重试，并返回 `ErrChecksum`。
+
+## 错误与状态
+
+- 会话不存在：404；已过期：410（`ErrExpired`）；
+- 分片未全部到达：409（`ErrIncomplete`）；
+- 分片长度错误/索引越界/校验失败：400；
+- 文件过大/分片数过多：400；
+- 创建参数非法：400。
+
+`uploads.View.NextChunk == -1` 表示全部分片已到齐。
+
+## 多实例与清理
+
+- 默认会话存储在进程内，分片在本地临时目录：仅适合单实例；
+- 多实例可将 `SessionStore` 替换为共享实现（如 Redis），并让 `TempDir` 指向共享存储；
+  跨实例并发写同一会话仍需外部协调；
+- TTL 在访问会话时惰性检查，过期后删除会话与临时目录；长期无人访问的临时文件需要
+  定时清理任务兜底；
+- 临时目录权限 0700，文件名只使用服务端生成的索引，不信任客户端文件名；
+- 最终对象 key 会做路径穿越/空段校验，文件名仅作为元数据。
+
+## 安全建议
+
+- 上传端点必须鉴权，并限制用户可上传的 key 前缀/大小/类型；
+- 合并前校验 SHA256、大小与业务白名单；
+- 不要允许客户端指定任意最终 key（除非做租户/用户前缀校验）；
+- 大文件处理建议在 Worker/后台任务中执行，避免长请求占用连接；
+- 生产环境为临时目录设置容量上限与清理任务，防止磁盘被填满。
