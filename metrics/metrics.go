@@ -28,6 +28,8 @@ var DefBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}
 type Metrics struct {
 	namespace string
 	started   time.Time
+	customMu  sync.Mutex
+	custom    []customMetric
 
 	HTTPRequests             *CounterVec
 	HTTPDuration             *HistogramVec
@@ -160,6 +162,44 @@ func SanitizeNamespace(namespace string) string {
 		return "app_" + out
 	}
 	return out
+}
+
+type customMetric interface {
+	write(*bytes.Buffer)
+}
+
+func (m *Metrics) customName(name string) string {
+	if name == "" {
+		name = "custom"
+	}
+	return m.namespace + "_" + SanitizeNamespace(name)
+}
+
+// RegisterCounter 注册业务自定义 Counter，返回句柄。应在启动阶段调用。
+func (m *Metrics) RegisterCounter(name, help string) *Counter {
+	c := NewCounter(m.customName(name), help)
+	m.addCustom(c)
+	return c
+}
+
+// RegisterCounterVec 注册业务自定义 CounterVec。应在启动阶段调用。
+func (m *Metrics) RegisterCounterVec(name, help string, labels ...string) *CounterVec {
+	c := NewCounterVec(m.customName(name), help, labels...)
+	m.addCustom(c)
+	return c
+}
+
+// RegisterGauge 注册业务自定义 Gauge。应在启动阶段调用。
+func (m *Metrics) RegisterGauge(name, help string) *Gauge {
+	g := NewGauge(m.customName(name), help)
+	m.addCustom(g)
+	return g
+}
+
+func (m *Metrics) addCustom(metric customMetric) {
+	m.customMu.Lock()
+	m.custom = append(m.custom, metric)
+	m.customMu.Unlock()
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -991,6 +1031,12 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.MQKafkaBacklog.write(buf)
 	m.MQDeadLetters.write(buf)
 	m.MQBacklog.write(buf)
+	m.customMu.Lock()
+	custom := append([]customMetric(nil), m.custom...)
+	m.customMu.Unlock()
+	for _, metric := range custom {
+		metric.write(buf)
+	}
 	m.DBOpen.write(buf)
 	m.DBInUse.write(buf)
 	m.DBIdle.write(buf)

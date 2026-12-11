@@ -241,3 +241,16 @@ func TestExpositionConcurrent(t *testing.T) {
 	}
 	<-done
 }
+
+func TestCustomMetrics(t *testing.T) {
+	m := metrics.New("app")
+	orders := m.RegisterCounter("orders_total", "Business orders.")
+	orders.Add(3)
+	m.RegisterGauge("queue_depth", "Queue depth.").Set(7)
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "app_orders_total 3") || !strings.Contains(body, "app_queue_depth 7") {
+		t.Fatalf("custom metrics missing:\n%s", body)
+	}
+}

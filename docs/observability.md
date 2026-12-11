@@ -1,5 +1,18 @@
 # 可观测性（Metrics / Health / Tracing / Pprof）
 
+## 业务自定义指标
+
+```go
+orders := m.RegisterCounter("orders_total", "Orders created.")
+orders.Add(1)
+m.RegisterGauge("queue_depth", "Queue depth.").Set(7)
+```
+
+- 自动加应用 namespace
+- 名称经 Prometheus 规范化
+- 应在启动阶段注册
+- 与内置指标一起输出
+
 ## 指标命名空间
 
 `metrics.New("my-app")` 会规范化为 `my_app`，数字开头会加 `app_` 前缀，确保符合
