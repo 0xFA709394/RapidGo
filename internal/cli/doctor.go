@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -27,6 +29,28 @@ func Doctor(cfg *config.Config) []Finding {
 			add("error", label+" 不存在: "+path)
 		}
 	}
+	checkCertKey := func(label, certPath, keyPath string) {
+		if certPath == "" || keyPath == "" {
+			return
+		}
+		if _, err := tls.LoadX509KeyPair(certPath, keyPath); err != nil {
+			add("error", label+" 证书/私钥无法加载: "+err.Error())
+		}
+	}
+	checkCA := func(label, path string) {
+		if path == "" {
+			return
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			add("error", label+" 无法读取: "+err.Error())
+			return
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(data) {
+			add("error", label+" 不含有效证书: "+path)
+		}
+	}
 	prod := cfg.App.Env == "prod"
 
 	if cfg.App.Name == "" {
@@ -46,6 +70,8 @@ func Doctor(cfg *config.Config) []Finding {
 	checkFile("http.tls.cert_file", cfg.HTTP.TLS.CertFile)
 	checkFile("http.tls.key_file", cfg.HTTP.TLS.KeyFile)
 	checkFile("http.tls.client_ca_file", cfg.HTTP.TLS.ClientCAFile)
+	checkCertKey("http", cfg.HTTP.TLS.CertFile, cfg.HTTP.TLS.KeyFile)
+	checkCA("http.tls.client_ca_file", cfg.HTTP.TLS.ClientCAFile)
 	if cfg.HTTP.TLS.CertFile != "" && cfg.HTTP.TLS.KeyFile == "" {
 		add("error", "http.tls.cert_file 已配置但 key_file 为空")
 	}
@@ -55,6 +81,8 @@ func Doctor(cfg *config.Config) []Finding {
 	checkFile("grpc.tls.cert_file", cfg.GRPC.TLS.CertFile)
 	checkFile("grpc.tls.key_file", cfg.GRPC.TLS.KeyFile)
 	checkFile("grpc.tls.client_ca_file", cfg.GRPC.TLS.ClientCAFile)
+	checkCertKey("grpc", cfg.GRPC.TLS.CertFile, cfg.GRPC.TLS.KeyFile)
+	checkCA("grpc.tls.client_ca_file", cfg.GRPC.TLS.ClientCAFile)
 	if cfg.GRPC.Enabled && cfg.GRPC.TLS.CertFile != "" && cfg.GRPC.TLS.KeyFile == "" {
 		add("error", "grpc.tls.cert_file 已配置但 key_file 为空")
 	}
@@ -90,6 +118,8 @@ func Doctor(cfg *config.Config) []Finding {
 	checkFile("redis.tls.ca_file", cfg.Redis.TLS.CAFile)
 	checkFile("redis.tls.cert_file", cfg.Redis.TLS.CertFile)
 	checkFile("redis.tls.key_file", cfg.Redis.TLS.KeyFile)
+	checkCA("redis.tls.ca_file", cfg.Redis.TLS.CAFile)
+	checkCertKey("redis", cfg.Redis.TLS.CertFile, cfg.Redis.TLS.KeyFile)
 	if cfg.Redis.Enabled && cfg.Redis.TLS.CertFile != "" && cfg.Redis.TLS.KeyFile == "" {
 		add("error", "redis.tls.cert_file 已配置但 key_file 为空")
 	}
@@ -106,6 +136,8 @@ func Doctor(cfg *config.Config) []Finding {
 		checkFile("mq.kafka.tls.ca_file", cfg.MQ.Kafka.TLS.CAFile)
 		checkFile("mq.kafka.tls.cert_file", cfg.MQ.Kafka.TLS.CertFile)
 		checkFile("mq.kafka.tls.key_file", cfg.MQ.Kafka.TLS.KeyFile)
+		checkCA("mq.kafka.tls.ca_file", cfg.MQ.Kafka.TLS.CAFile)
+		checkCertKey("mq.kafka", cfg.MQ.Kafka.TLS.CertFile, cfg.MQ.Kafka.TLS.KeyFile)
 		if cfg.MQ.Kafka.TLS.CertFile != "" && cfg.MQ.Kafka.TLS.KeyFile == "" {
 			add("error", "kafka.tls.cert_file 已配置但 key_file 为空")
 		}

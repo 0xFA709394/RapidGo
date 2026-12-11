@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,5 +73,30 @@ func TestDoctorChecksFiles(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected missing cert error: %+v", findings)
+	}
+}
+
+func TestDoctorRejectsInvalidCert(t *testing.T) {
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certPath, []byte("not a cert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.HTTP.TLS.CertFile = certPath
+	cfg.HTTP.TLS.KeyFile = keyPath
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "证书/私钥无法加载") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected invalid cert error: %+v", findings)
 	}
 }

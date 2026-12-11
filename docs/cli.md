@@ -45,7 +45,7 @@ cmd.Flags().Uint64Var(&count, "count", 1, "次数")
 - 复杂 CLI 仍可在业务项目中使用 Cobra；框架脚手架只依赖标准库与内部命令框架；
 - `rapidgo new` 生成的 `configs/config.yaml` 会通过框架 `config.Load` 校验，
   并在注入 JWT 密钥后通过 `doctor` 的 error 级检查；
-- `rapidgo doctor --config configs/config.yaml [--format json]` 检查生产风险（TLS 文件存在性、JWT、CORS、DB、MQ、限制）；
+- `rapidgo doctor --config configs/config.yaml [--format json]` 检查生产风险（TLS 文件存在性与可解析性、JWT、CORS、DB、MQ、限制）；
 - CI 中会执行 `go mod tidy` + `go build ./...` 验证生成工程可编译（`-short` 可跳过）；
 - CI 还会启动生成的服务并轮询 `/healthz`，验证默认配置可运行；
 - 使用 openssl 自签证书时还会验证 HTTPS TLS 启动与 healthz；
