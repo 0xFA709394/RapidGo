@@ -105,6 +105,8 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
   Webhook HMAC 验签与时间戳重放窗口（[docs/webhook.md](docs/webhook.md)）、出站 Webhook
   投递（事件 ID、签名、5xx/429 重试）、生产环境
   启动强制校验（JWT 密钥、IM 鉴权模式、日志级别等违规即拒绝启动）。
+- **API 弃用策略**：`middleware.Deprecated` 设置 Deprecation/Sunset/Link 头，
+  截止后可选 410 Gone，新增 `errorsx.CodeGone`。详见 [docs/api-deprecation.md](docs/api-deprecation.md)。
 - **管理端点**：受认证保护的 cron 查看/手动执行、Worker 统计与聚合健康检查，
   Authorizer 必填，支持自定义前缀与执行超时。详见 [docs/admin.md](docs/admin.md)。
 - **CLI 脚手架**：`rapidgo new` 生成完整工程，`rapidgo gen crud` 生成实体
@@ -194,7 +196,7 @@ webhook/              Webhook 入站 HMAC 验签 / 出站签名投递与重试
 httpx/                HTTP 组件：路由分组、Ctx 绑定校验、统一响应、路由清单
   client/             下游 JSON Client（超时、重试、OTel）
 openapi/              OpenAPI 3.0 文档生成 + Swagger UI
-  middleware/         recovery / requestid / accesslog / cors / timeout / ratelimit / jwt
+  middleware/         recovery / requestid / accesslog / cors / timeout / ratelimit / jwt / deprecation
 circuitbreaker/       三态下游熔断器（半开探测、代际凭证）
 bulkhead/             并发隔离与有界等待队列
 orm/                  GORM 组件（sqlite/mysql/postgres、分页、AutoMigrate、读写分离）

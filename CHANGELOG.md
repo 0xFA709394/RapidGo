@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **API 弃用策略**：`middleware.Deprecated` 发送 Deprecation/Sunset/Link/X-API-Version
+  头，支持 Sunset 后返回 410；新增 `errorsx.CodeGone`（HTTP 410 / gRPC NotFound）。
 - **Web Push**：`webpush` 实现 VAPID ES256 身份认证、RFC 8291 aes128gcm 载荷加密、
   TTL/Urgency/Topic 头、浏览器通知负载与 404/410 订阅失效识别、可选 5xx/429 重试。
 - **邮件模板渲染**：`mailer.Renderer` 支持主题/文本/HTML 模板、自定义函数、

@@ -42,7 +42,7 @@
 │  circuitbreaker    三态熔断：代际凭证 / 失败阈值 / 半开探测 / 并发上限           │
 │  bulkhead          舱壁隔离：并发上限 / 有界等待 / 取消 / Server·Client 接入       │
 │  httpx/middleware  recovery·requestid·accesslog·cors·timeout·ratelimit·jwt·     │
-│                    securityheaders·metrics·audit·gzip·etag                     │
+│                    securityheaders·metrics·audit·gzip·etag·deprecation          │
 │  orm               GORM：多驱动 / 慢查询 / Tx / Repo / 迁移 / 读写分离             │
 │  cache             Redis / 分布式锁 / Cache-Aside / 泛型回源合并                  │
 │  idempotency       HTTP 幂等：原子领取 / 并发合并 / 响应重放 / memory·Redis       │
