@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **敏感字段加密**：`cryptox` 提供 AES-256-GCM 认证加密、AAD 上下文绑定、版本化密文、
+  key ID 密钥环与平滑轮换、base64/hex 密钥解析及 JSON/字符串助手。
 - **分布式 ID**：`idgen` 提供 Snowflake（节点/序列/时钟回拨保护/时间戳耗尽检测）、
   时间有序 ULID（Crockford Base32、解析与别名兼容）和基于 crypto/rand 的随机短 ID。
 - **出站 Webhook**：`webhook.Sender` 支持签名投递（事件 ID、时间戳、HMAC-SHA256）、

@@ -27,6 +27,7 @@
 │  captcha           图形验证码：PNG 渲染 / 一次性校验 / memory·Redis 存储           │
 │  featureflag       特性开关 / 百分比灰度 / 白黑名单 / 文件热加载                    │
 │  idgen             Snowflake / ULID / 加密随机短 ID                               │
+│  cryptox           AES-256-GCM / AAD / 版本化密文 / 密钥轮换                       │
 │  httpx             net/http 路由 / Ctx / 统一响应 / Bind / 上传 / SSE / CSV       │
 │  openapi           OpenAPI 3.0 文档生成 / Swagger UI                              │
 │  httpx/client      下游 JSON Client：超时 / 幂等重试 / RequestID / OTel           │
