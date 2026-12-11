@@ -30,6 +30,8 @@
 - 弱密码拒绝激增
 - 安全拒绝事件激增
 - Outbox 续租失败
+- Outbox 租约冲突频繁
+- Outbox 租约冲突频繁
 - Kafka consumer lag
 - MQ 积压检查阈值
 - 安全事件导出观察者超时
