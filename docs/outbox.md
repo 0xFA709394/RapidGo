@@ -84,6 +84,23 @@ deleted, err := relay.Prune(ctx, time.Now().Add(-7*24*time.Hour))
 注意：Outbox 保证数据库提交与发布动作之间的可靠衔接，端到端可靠性仍取决于 MQ
 的确认语义、持久化配置和消费者幂等实现。框架的 memory 总线适合开发，不是持久化 MQ。
 
+## 指标
+
+```go
+relay.WithMetrics(metrics.New(cfg.App.Name))
+```
+
+后台轮询每 15 秒刷新：
+
+```text
+app_outbox_events{state="pending"} 12
+app_outbox_events{state="published"} 900
+app_outbox_events{state="failed"} 1
+app_outbox_events{state="leased"} 0
+```
+
+`pending` 持续增长说明投递跟不上或下游不可用；`failed` 需要人工 `RetryNow`。
+
 ## 监控与人工恢复
 
 Relay 提供状态统计和单事件运维入口：

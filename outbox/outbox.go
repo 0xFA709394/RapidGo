@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/rapidgo/rapidgo/logx"
+	"github.com/rapidgo/rapidgo/metrics"
 	"github.com/rapidgo/rapidgo/mq"
 )
 
@@ -67,9 +68,10 @@ type Relay struct {
 	leaseDuration time.Duration
 	maxPending    int64
 
-	mu     sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
+	metrics *metrics.Metrics
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	done    chan struct{}
 }
 
 // New 创建发件箱中继。调用前需通过 Migrate 或 orm.AutoMigrate 建好 Event 表。
@@ -161,6 +163,12 @@ func (r *Relay) Enqueue(ctx context.Context, tx *gorm.DB, msg mq.Message) error 
 	return nil
 }
 
+// WithMetrics 绑定 Outbox 积压指标。
+func (r *Relay) WithMetrics(m *metrics.Metrics) *Relay {
+	r.metrics = m
+	return r
+}
+
 // Name 组件名。
 func (r *Relay) Name() string { return "outbox" }
 
@@ -203,6 +211,14 @@ func (r *Relay) Stop(ctx context.Context) error {
 	}
 }
 
+func (r *Relay) recordStats(ctx context.Context) {
+	stats, err := r.Stats(ctx)
+	if err != nil {
+		return
+	}
+	r.metrics.RecordOutbox(stats.Pending, stats.Published, stats.Failed, stats.Leased)
+}
+
 func (r *Relay) validateReady(ctx context.Context) error {
 	var id uint64
 	err := r.db.WithContext(ctx).Raw("SELECT id FROM rapidgo_outbox_events LIMIT 1").Scan(&id).Error
@@ -215,9 +231,14 @@ func (r *Relay) validateReady(ctx context.Context) error {
 func (r *Relay) loop(ctx context.Context) {
 	ticker := time.NewTicker(r.pollInterval)
 	defer ticker.Stop()
+	lastStats := time.Time{}
 	for {
 		if _, err := r.Flush(ctx); err != nil && ctx.Err() == nil {
 			r.log.Error("flush failed", "err", err)
+		}
+		if r.metrics != nil && time.Since(lastStats) >= 15*time.Second {
+			r.recordStats(ctx)
+			lastStats = time.Now()
 		}
 		select {
 		case <-ctx.Done():

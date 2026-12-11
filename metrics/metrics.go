@@ -59,6 +59,7 @@ type Metrics struct {
 	RedisWaitDuration  *Counter
 	RedisCommands      *CounterVec
 	RedisDuration      *HistogramVec
+	OutboxEvents       *GaugeVec
 }
 
 // New 创建指标集合。namespace 一般取应用名。
@@ -119,6 +120,7 @@ func New(namespace string) *Metrics {
 		"Redis commands by command and result.", "command", "result")
 	m.RedisDuration = NewHistogramVec(namespace+"_redis_command_duration_seconds",
 		"Redis command latency by command.", DefBuckets, "command")
+	m.OutboxEvents = NewGaugeVec(namespace+"_outbox_events", "Current outbox events by state.", "state")
 	return m
 }
 
@@ -219,6 +221,17 @@ func (m *Metrics) RecordRedisCommand(command string, d time.Duration, err error)
 	if m.RedisDuration != nil {
 		m.RedisDuration.WithLabelValues(command).Observe(d.Seconds())
 	}
+}
+
+// RecordOutbox 更新 outbox 各状态数量。
+func (m *Metrics) RecordOutbox(pending, published, failed, leased int64) {
+	if m == nil || m.OutboxEvents == nil {
+		return
+	}
+	m.OutboxEvents.WithLabelValues("pending").Set(float64(pending))
+	m.OutboxEvents.WithLabelValues("published").Set(float64(published))
+	m.OutboxEvents.WithLabelValues("failed").Set(float64(failed))
+	m.OutboxEvents.WithLabelValues("leased").Set(float64(leased))
 }
 
 // RecordRedisPool 更新 Redis 连接池指标；wait 参数为增量。
@@ -376,6 +389,7 @@ func (m *Metrics) writeExposition(buf *bytes.Buffer) {
 	m.RedisWaitDuration.write(buf)
 	m.RedisCommands.write(buf)
 	m.RedisDuration.write(buf)
+	m.OutboxEvents.write(buf)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	writeSimpleMetric(buf, "go_goroutines", "gauge", "Number of goroutines.", float64(runtime.NumGoroutine()))
