@@ -3,10 +3,12 @@ package httpx
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -177,7 +179,23 @@ func (s *Server) buildTLSConfig() (*tls.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("httpx: load tls certificate: %w", err)
 	}
-	return reloader.TLSConfig(), nil
+	tlsConfig := reloader.TLSConfig()
+	if s.cfg.TLS.ClientCAFile != "" {
+		data, err := os.ReadFile(s.cfg.TLS.ClientCAFile)
+		if err != nil {
+			return nil, fmt.Errorf("httpx: read client CA: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(data) {
+			return nil, fmt.Errorf("httpx: client CA %s contains no certificate", s.cfg.TLS.ClientCAFile)
+		}
+		tlsConfig.ClientCAs = pool
+		tlsConfig.ClientAuth = tls.VerifyClientCertIfGiven
+		if s.cfg.TLS.RequireClientCert {
+			tlsConfig.ClientAuth = tls.RequireAndVerifyClientCert
+		}
+	}
+	return tlsConfig, nil
 }
 
 // Stop 优雅停机，先按 cfg.DrainDelay 等待摘流，再排空连接。

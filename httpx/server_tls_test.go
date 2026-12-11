@@ -177,3 +177,102 @@ func TestServerTLSReloadsCertificate(t *testing.T) {
 		t.Fatalf("reloaded serial = %s, want %s", got, secondSerial)
 	}
 }
+
+func writeMTLSCertificates(t *testing.T, dir string) (caFile, serverCert, serverKey, clientCert, clientKey string) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test-ca"},
+		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTemplate, caTemplate, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, der []byte, key *ecdsa.PrivateKey, typ string) (certPath, keyPath string) {
+		certPath = filepath.Join(dir, name+".pem")
+		keyPath = filepath.Join(dir, name+"-key.pem")
+		keyDER, err := x509.MarshalECPrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: keyDER}), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return certPath, keyPath
+	}
+	caFile, _ = write("ca", caDER, caKey, "EC PRIVATE KEY")
+	makeLeaf := func(serial int64, usage x509.ExtKeyUsage, ip net.IP) ([]byte, *ecdsa.PrivateKey) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		template := &x509.Certificate{
+			SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "127.0.0.1"},
+			NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+			KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+			ExtKeyUsage: []x509.ExtKeyUsage{usage},
+		}
+		if ip != nil {
+			template.IPAddresses = []net.IP{ip}
+		}
+		der, err := x509.CreateCertificate(rand.Reader, template, caCert, &key.PublicKey, caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der, key
+	}
+	serverDER, serverKeyPair := makeLeaf(2, x509.ExtKeyUsageServerAuth, net.ParseIP("127.0.0.1"))
+	serverCert, serverKey = write("server", serverDER, serverKeyPair, "EC PRIVATE KEY")
+	clientDER, clientKeyPair := makeLeaf(3, x509.ExtKeyUsageClientAuth, nil)
+	clientCert, clientKey = write("client", clientDER, clientKeyPair, "EC PRIVATE KEY")
+	return caFile, serverCert, serverKey, clientCert, clientKey
+}
+
+func TestServerMTLS(t *testing.T) {
+	caFile, serverCert, serverKey, clientCert, clientKey := writeMTLSCertificates(t, t.TempDir())
+	s := httpx.NewServer(config.HTTP{
+		Addr: "127.0.0.1:0",
+		TLS: config.TLS{
+			CertFile: serverCert, KeyFile: serverKey,
+			ClientCAFile: caFile, RequireClientCert: true,
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Router().GET("/", func(c *httpx.Ctx) error { return c.OK(nil) })
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop(t.Context())
+	without := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	if resp, err := without.Get("https://" + s.Addr() + "/"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("client without certificate should be rejected")
+	}
+	pair, err := tls.LoadX509KeyPair(clientCert, clientKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		InsecureSkipVerify: true, Certificates: []tls.Certificate{pair},
+	}}}
+	resp, err := with.Get("https://" + s.Addr() + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}

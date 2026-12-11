@@ -82,6 +82,12 @@ func (c *Config) Validate(strict bool) error {
 		if (c.HTTP.TLS.CertFile == "") != (c.HTTP.TLS.KeyFile == "") {
 			add("http.tls: cert_file 与 key_file 必须同时配置")
 		}
+		if c.HTTP.TLS.ClientCAFile != "" && (c.HTTP.TLS.CertFile == "" || c.HTTP.TLS.KeyFile == "") {
+			add("http.tls: 配置 client_ca_file 时必须同时配置服务端证书")
+		}
+		if c.HTTP.TLS.RequireClientCert && c.HTTP.TLS.ClientCAFile == "" {
+			add("http.tls: require_client_cert 需要 client_ca_file")
+		}
 		switch c.HTTP.TLS.MinVersion {
 		case "", "1.2", "1.3":
 		default:
@@ -242,9 +248,11 @@ type HTTP struct {
 }
 
 type TLS struct {
-	CertFile   string `yaml:"cert_file"`
-	KeyFile    string `yaml:"key_file"`
-	MinVersion string `yaml:"min_version"` // 1.2（默认）|1.3
+	CertFile          string `yaml:"cert_file"`
+	KeyFile           string `yaml:"key_file"`
+	ClientCAFile      string `yaml:"client_ca_file"`
+	RequireClientCert bool   `yaml:"require_client_cert"`
+	MinVersion        string `yaml:"min_version"` // 1.2（默认）|1.3
 }
 
 type GRPC struct {

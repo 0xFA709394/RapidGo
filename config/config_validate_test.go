@@ -217,3 +217,15 @@ func TestValidateKafkaSecurity(t *testing.T) {
 		t.Fatalf("valid kafka security should pass: %v", err)
 	}
 }
+
+func TestValidateHTTPMTLS(t *testing.T) {
+	cfg := devConfig()
+	cfg.HTTP.TLS.RequireClientCert = true
+	if err := cfg.Validate(false); err == nil || !strings.Contains(err.Error(), "require_client_cert") {
+		t.Fatalf("require client cert error = %v", err)
+	}
+	cfg.HTTP.TLS.ClientCAFile = "/tmp/ca.pem"
+	if err := cfg.Validate(false); err == nil || !strings.Contains(err.Error(), "client_ca_file") {
+		t.Fatalf("client ca without server cert error = %v", err)
+	}
+}
