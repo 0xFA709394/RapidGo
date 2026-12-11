@@ -293,3 +293,18 @@ func TestDoctorWarnsLocalDriversInProd(t *testing.T) {
 		t.Fatalf("expected local driver warnings: %+v", findings)
 	}
 }
+
+func TestDoctorSanitizesAppName(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Name = "my-app"
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if finding.Level == "info" && strings.Contains(finding.Message, "my_app") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected sanitized app name info: %+v", findings)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rapidgo/rapidgo/config"
+	"github.com/rapidgo/rapidgo/metrics"
 )
 
 // Finding 是 doctor 的一条检查结果。
@@ -106,6 +107,8 @@ func Doctor(cfg *config.Config) []Finding {
 
 	if cfg.App.Name == "" {
 		add("error", "app.name 为空")
+	} else if metrics.SanitizeNamespace(cfg.App.Name) != cfg.App.Name {
+		add("info", "app.name 含非法指标字符，将规范化为 "+metrics.SanitizeNamespace(cfg.App.Name))
 	}
 	if cfg.JWT.Secret == "" {
 		add("error", "jwt.secret 为空（生产环境必须配置）")

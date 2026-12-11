@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 新增
+- **doctor 提示指标 namespace 规范化**。
 - **doctor 提示生产本地驱动**：sqlite / memory 总线。
 - **doctor 检查 MQ 重试/并发配置**。
 - **doctor 检查 DB/Redis 容量与慢阈值**。
