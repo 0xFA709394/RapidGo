@@ -21,7 +21,9 @@ if err != nil {
 }
 ```
 
-- 只支持 TrueType 轮廓字体（TTF）；CFF/OTF 请先转换为 TTF；
+- 只支持 TrueType 轮廓字体（TTF）；CFF/OTTO 请先转换为 TTF；
+- 字体解析由框架内置 `pdf/ttf.go` 完成（head/hhea/hmtx/maxp/cmap/name），
+  不再依赖 `golang.org/x/image`；支持 cmap format 0/4/6/12；
 - 字体必须包含要显示的字符（中文字体需含对应汉字）；
 - 字体以完整文件嵌入，文件体积会包含字体大小；生产请确认字体许可证允许嵌入；
 - `Font` 由文档共享，同一字体只嵌入一次；不要并发复用同一个 Document。

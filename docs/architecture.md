@@ -59,7 +59,7 @@
 │  signature         开放 API HMAC 请求签名 / 时间戳 / nonce 防重放                  │
 │  storage/s3        S3·MinIO·OSS / SigV4 / 预签名 / Multipart / 列表                │
 │  xlsx              Excel 读写：Workbook/Sheet / 样式 / 共享字符串 / 资源限制         │
-│  pdf               PDF 生成：字体 / 图片 / 表格 / 自动分页 / 线条矩形               │
+│  pdf               PDF 生成：内置 TrueType / 图片 / 表格 / 分页 / 线条矩形           │
 │  mailer            SMTP：文本·HTML / CC·BCC / STARTTLS·隐式 TLS / Context          │
 │  sms               短信：阿里云 / 腾讯云 / Webhook / 内存 / E.164 规范化·脱敏       │
 │  notify            聊天告警：Slack / Telegram / Discord / 企业微信 / 钉钉           │

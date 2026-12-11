@@ -20,7 +20,7 @@ Golang 快速开发框架：**框架库 + CLI 脚手架 + 模板工程**三件�
 - **下游 HTTP Client**：JSON/表单/原始字节编解码、完整响应元数据、Cookie 会话、重定向控制、超时、有限退避重试、幂等方法策略、请求 ID、
   OTel 传播、三态[熔断器](docs/circuit-breaker.md)与[并发隔离](docs/bulkhead.md)。
   详见 [docs/http-client.md](docs/http-client.md)。
-- **PDF 生成**：嵌入 TrueType 字体（支持中文）、JPEG/PNG 图片与透明 SMask、表格、
+- **PDF 生成**：内置 TrueType 解析（支持中文）、JPEG/PNG 图片与透明 SMask、表格、
   自动分页报表、多页、文本/段落换行、线条矩形、颜色与元数据，零外部服务依赖。
   详见 [docs/pdf.md](docs/pdf.md)。
 - **Excel 读写**：零第三方依赖的 XLSX 构建与读取，支持多工作表、表头加粗/冻结、

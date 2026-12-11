@@ -10,20 +10,16 @@ import (
 	"math"
 	"os"
 	"strings"
-
-	xfont "golang.org/x/image/font"
-	"golang.org/x/image/font/sfnt"
-	"golang.org/x/image/math/fixed"
 )
 
 // Font 是嵌入 PDF 的 TrueType 字体。
 type Font struct {
-	face   *sfnt.Font
+	ttf    *ttfFont
 	source []byte
 	base   string
 	units  int
-	used   map[sfnt.GlyphIndex]rune
-	widths map[sfnt.GlyphIndex]int
+	used   map[uint16]rune
+	widths map[uint16]int
 }
 
 // LoadFont 解析 TrueType 字体数据；支持中文等 Unicode 字形（需字体本身包含）。
@@ -31,24 +27,23 @@ func LoadFont(data []byte) (*Font, error) {
 	if len(data) == 0 {
 		return nil, errors.New("pdf: empty font data")
 	}
-	face, err := sfnt.Parse(data)
+	face, err := parseTTF(data)
 	if err != nil {
 		return nil, fmt.Errorf("pdf: parse font: %w", err)
 	}
-	units := int(face.UnitsPerEm())
+	units := face.units
 	if units <= 0 {
 		return nil, errors.New("pdf: font missing unitsPerEm")
 	}
-	var buf sfnt.Buffer
-	name, err := face.Name(&buf, sfnt.NameIDPostScript)
-	if err != nil || strings.TrimSpace(name) == "" {
+	name := strings.TrimSpace(face.postScript)
+	if name == "" {
 		name = "RapidGoFont"
 	}
 	sum := sha256.Sum256(data)
 	base := sanitizeFontName(name) + "-" + hex.EncodeToString(sum[:3])
 	return &Font{
-		face: face, source: append([]byte(nil), data...), base: base, units: units,
-		used: map[sfnt.GlyphIndex]rune{}, widths: map[sfnt.GlyphIndex]int{},
+		ttf: face, source: append([]byte(nil), data...), base: base, units: units,
+		used: map[uint16]rune{}, widths: map[uint16]int{},
 	}, nil
 }
 
@@ -67,32 +62,41 @@ func (f *Font) BaseName() string { return f.base }
 // UnitsPerEm 返回字体 em 单位。
 func (f *Font) UnitsPerEm() int { return f.units }
 
-func (f *Font) glyph(r rune) sfnt.GlyphIndex {
-	var buf sfnt.Buffer
-	index, err := f.face.GlyphIndex(&buf, r)
-	if err != nil {
+func (f *Font) glyph(r rune) uint16 {
+	if f == nil || f.ttf == nil {
 		return 0
 	}
-	return index
+	return f.ttf.cmap[r]
 }
 
 // advanceUnits 返回字形在 1000 单位 em 下的宽度。
-func (f *Font) advanceUnits(glyph sfnt.GlyphIndex) int {
+func (f *Font) advanceUnits(glyph uint16) int {
 	if width, ok := f.widths[glyph]; ok {
 		return width
 	}
-	var buf sfnt.Buffer
-	advance, err := f.face.GlyphAdvance(&buf, glyph, fixed.I(f.units), xfont.HintingNone)
 	width := 1000
-	if err == nil {
-		units := float64(advance) / 64.0
-		width = int(math.Round(units * 1000.0 / float64(f.units)))
+	if f.ttf != nil && int(glyph) < len(f.ttf.advances) {
+		width = int(math.Round(float64(f.ttf.advances[glyph]) * 1000.0 / float64(f.units)))
 	}
 	f.widths[glyph] = width
 	return width
 }
 
-func (f *Font) advance(glyph sfnt.GlyphIndex, size float64) float64 {
+func (f *Font) ascent1000() float64 {
+	if f == nil || f.ttf == nil || f.units <= 0 {
+		return 800
+	}
+	return float64(f.ttf.ascent) * 1000 / float64(f.units)
+}
+
+func (f *Font) descent1000() float64 {
+	if f == nil || f.ttf == nil || f.units <= 0 {
+		return -200
+	}
+	return float64(f.ttf.descent) * 1000 / float64(f.units)
+}
+
+func (f *Font) advance(glyph uint16, size float64) float64 {
 	return float64(f.advanceUnits(glyph)) * size / 1000.0
 }
 

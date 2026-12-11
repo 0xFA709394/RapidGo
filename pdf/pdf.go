@@ -9,10 +9,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-
-	xfont "golang.org/x/image/font"
-	"golang.org/x/image/font/sfnt"
-	"golang.org/x/image/math/fixed"
 )
 
 const (
@@ -272,12 +268,7 @@ func writeFont(writer *objectWriter, font *Font) (int, error) {
 		return 0, errors.New("pdf: nil font")
 	}
 	fileID := writer.add(streamObject(font.source, fmt.Sprintf("/Length1 %d", len(font.source))))
-	var buf sfnt.Buffer
-	ascent, descent := 800.0, -200.0
-	if metrics, err := font.face.Metrics(&buf, fixed.I(font.units), xfont.HintingNone); err == nil {
-		ascent = float64(metrics.Ascent) / 64 * 1000 / float64(font.units)
-		descent = float64(metrics.Descent) / 64 * 1000 / float64(font.units)
-	}
+	ascent, descent := font.ascent1000(), font.descent1000()
 	descriptorID := writer.add([]byte(fmt.Sprintf(
 		"<< /Type /FontDescriptor /FontName /%s /Flags 32 /FontBBox [-500 %.3f 1500 %.3f] /ItalicAngle 0 /Ascent %.3f /Descent %.3f /CapHeight %.3f /StemV 80 /FontFile2 %d 0 R >>",
 		font.base, descent, ascent, ascent, descent, ascent*0.7, fileID)))
@@ -289,7 +280,7 @@ func writeFont(writer *objectWriter, font *Font) (int, error) {
 	sort.Ints(glyphs)
 	var widths strings.Builder
 	for _, glyph := range glyphs {
-		fmt.Fprintf(&widths, "%d [%d] ", glyph, font.advanceUnits(sfnt.GlyphIndex(glyph)))
+		fmt.Fprintf(&widths, "%d [%d] ", glyph, font.advanceUnits(uint16(glyph)))
 	}
 	cidID := writer.add([]byte(fmt.Sprintf(
 		"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s] /CIDToGIDMap /Identity >>",
@@ -351,7 +342,7 @@ func toUnicodeCMap(font *Font) string {
 		}
 		fmt.Fprintf(&out, "%d beginbfchar\n", end-start)
 		for _, glyph := range glyphs[start:end] {
-			fmt.Fprintf(&out, "<%04X> <%s>\n", glyph, utf16Hex(font.used[sfnt.GlyphIndex(glyph)]))
+			fmt.Fprintf(&out, "<%04X> <%s>\n", glyph, utf16Hex(font.used[uint16(glyph)]))
 		}
 		out.WriteString("endbfchar\n")
 	}

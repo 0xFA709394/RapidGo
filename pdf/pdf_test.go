@@ -7,16 +7,19 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
-
-	"golang.org/x/image/font/gofont/goregular"
 )
 
 func testFont(t *testing.T) *Font {
 	t.Helper()
-	font, err := LoadFont(goregular.TTF)
+	data, err := os.ReadFile("testdata/goregular.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	font, err := LoadFont(data)
 	if err != nil {
 		t.Fatal(err)
 	}
