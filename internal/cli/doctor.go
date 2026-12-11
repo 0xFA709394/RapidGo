@@ -180,6 +180,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if prod && cfg.HTTP.Enabled && !cfg.HTTP.AccessLog {
 		add("warn", "生产未启用 HTTP access_log")
 	}
+	if cfg.HTTP.AccessLogTrustProxy {
+		add("warn", "access_log_trust_proxy 已开启，确认只有可信反向代理可访问服务")
+	}
 	if cfg.HTTP.Enabled && cfg.HTTP.Addr == "" {
 		add("error", "http.addr 为空")
 	}

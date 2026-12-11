@@ -473,3 +473,18 @@ func TestDoctorWarnsAccessLog(t *testing.T) {
 		t.Fatalf("expected access_log warning: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsTrustProxy(t *testing.T) {
+	cfg := config.Default()
+	cfg.HTTP.AccessLogTrustProxy = true
+	findings := Doctor(cfg)
+	found := false
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "trust_proxy") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected trust_proxy warning: %+v", findings)
+	}
+}
