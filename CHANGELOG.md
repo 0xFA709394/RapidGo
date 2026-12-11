@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### 新增
+- **微信小程序**：`wechat` 提供 code2Session、用户数据 AES-CBC 解密与 watermark 校验、
+  access_token 缓存、订阅消息（token 失效重试）与手机号获取。
 - **用量配额**：`quota` 提供小时/天/月固定窗口、Redis Lua 原子扣减、内存 Store、
   配额 HTTP 中间件与 `X-Quota-*`/429/Retry-After 响应。
 - **审计持久化**：`audit.GormStore` 保存审计事件并支持条件查询，`audit.Sink` 提供
