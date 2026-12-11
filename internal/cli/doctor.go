@@ -178,6 +178,9 @@ func Doctor(cfg *config.Config) []Finding {
 	if cfg.DB.Enabled && cfg.DB.DSN == "" {
 		add("error", "db.dsn 为空")
 	}
+	if prod && cfg.DB.Enabled && cfg.DB.Driver == "sqlite" {
+		add("warn", "生产使用 sqlite，注意单机/备份/并发限制")
+	}
 	if cfg.DB.Enabled && cfg.DB.MaxOpenConns == 0 {
 		add("warn", "db.max_open_conns 为 0（不限制），建议按数据库容量设置")
 	}
@@ -206,6 +209,9 @@ func Doctor(cfg *config.Config) []Finding {
 	checkCertKey("redis", cfg.Redis.TLS.CertFile, cfg.Redis.TLS.KeyFile)
 	if cfg.Redis.Enabled && cfg.Redis.TLS.CertFile != "" && cfg.Redis.TLS.KeyFile == "" {
 		add("error", "redis.tls.cert_file 已配置但 key_file 为空")
+	}
+	if prod && cfg.MQ.Driver == "memory" {
+		add("warn", "生产使用进程内 memory 总线，重启会丢失消息")
 	}
 	if cfg.MQ.Driver == "kafka" {
 		if len(cfg.MQ.Brokers) == 0 {

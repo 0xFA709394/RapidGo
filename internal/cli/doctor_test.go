@@ -271,3 +271,25 @@ func TestDoctorWarnsMQRetry(t *testing.T) {
 		t.Fatalf("expected MQ warnings: %+v", findings)
 	}
 }
+
+func TestDoctorWarnsLocalDriversInProd(t *testing.T) {
+	cfg := config.Default()
+	cfg.App.Env = "prod"
+	cfg.DB.Enabled = true
+	cfg.DB.Driver = "sqlite"
+	cfg.DB.DSN = "file:test.db"
+	cfg.MQ.Driver = "memory"
+	findings := Doctor(cfg)
+	var sqliteWarn, memoryWarn bool
+	for _, finding := range findings {
+		if strings.Contains(finding.Message, "生产使用 sqlite") {
+			sqliteWarn = true
+		}
+		if strings.Contains(finding.Message, "生产使用进程内 memory") {
+			memoryWarn = true
+		}
+	}
+	if !sqliteWarn || !memoryWarn {
+		t.Fatalf("expected local driver warnings: %+v", findings)
+	}
+}
